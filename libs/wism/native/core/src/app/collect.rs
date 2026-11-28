@@ -17,6 +17,12 @@ pub struct Collector {
     root: PathBuf,
 }
 
+#[derive(Debug, Default)]
+pub struct Collected {
+    pub edges: Vec<Edge>,
+    pub not_utf8: Vec<String>,
+}
+
 impl Collector {
     #[must_use]
     pub fn new(root: PathBuf) -> Self {
@@ -24,7 +30,7 @@ impl Collector {
     }
 
     #[must_use]
-    pub fn collect(&self, files: &[String]) -> Vec<Edge> {
+    pub fn collect(&self, files: &[String]) -> Collected {
         let scripts = Scripts::new(&self.root);
         let crates = Crates::new(files);
         let parent = tracing::Span::current();
@@ -35,14 +41,21 @@ impl Collector {
                     || has_extension(path, &RUST)
                     || has_extension(path, &MARKDOWN)
             })
-            .flat_map_iter(|path| {
+            .map(|path| {
                 let _file =
                     info_span!(parent: &parent, "wism.file", "code.file.path" = path.as_str())
                         .entered();
-                let Ok(text) = std::fs::read_to_string(self.root.join(path)) else {
-                    return Vec::new();
+                let text = match std::fs::read_to_string(self.root.join(path)) {
+                    Ok(text) => text,
+                    Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+                        return Collected {
+                            edges: Vec::new(),
+                            not_utf8: vec![path.clone()],
+                        };
+                    }
+                    Err(_) => return Collected::default(),
                 };
-                if has_extension(path, &MARKDOWN) {
+                let edges = if has_extension(path, &MARKDOWN) {
                     links(path, &text)
                 } else if has_extension(path, &RUST) {
                     crates
@@ -50,17 +63,26 @@ impl Collector {
                         .map_or_else(Vec::new, |current| uses(path, &text, current))
                 } else {
                     scripts.edges(path, &text)
+                };
+                Collected {
+                    edges,
+                    not_utf8: Vec::new(),
                 }
             })
-            .collect()
+            .reduce(Collected::default, |mut all, mut one| {
+                all.edges.append(&mut one.edges);
+                all.not_utf8.append(&mut one.not_utf8);
+                all
+            })
     }
 }
 
 #[must_use]
 pub fn graph(root: PathBuf, files: Vec<String>) -> Vec<u32> {
-    let edges =
+    let collected =
         info_span!("wism.collect_imports").in_scope(|| Collector::new(root).collect(&files));
-    info_span!("wism.encode", "wism.edges" = edges.len()).in_scope(|| encode(files, &edges))
+    info_span!("wism.encode", "wism.edges" = collected.edges.len())
+        .in_scope(|| encode(files, &collected))
 }
 
 #[cfg(test)]
@@ -90,6 +112,7 @@ mod tests {
         let tree = Tree::new(&ENTRIES);
         let found: Vec<(String, String, usize)> = Collector::new(tree.root.clone())
             .collect(&Tree::names(&ENTRIES))
+            .edges
             .into_iter()
             .map(|edge| {
                 let target = match edge.target {
@@ -125,6 +148,16 @@ mod tests {
     fn skips_listed_files_that_cannot_be_read() {
         let tree = Tree::new(&[]);
         let found = Collector::new(tree.root.clone()).collect(&["gone.ts".to_owned()]);
-        assert_eq!(found.len(), 0);
+        assert_eq!((found.edges.len(), found.not_utf8.len()), (0, 0));
+    }
+
+    #[test]
+    fn lists_files_that_are_not_utf8() {
+        let tree = Tree::new(&[("ok.ts", "")]);
+        std::fs::write(tree.root.join("bad.ts"), [0xff, 0xfe])
+            .expect("the fixture file is written");
+        let found =
+            Collector::new(tree.root.clone()).collect(&["ok.ts".to_owned(), "bad.ts".to_owned()]);
+        assert_eq!(found.not_utf8, vec!["bad.ts".to_owned()]);
     }
 }

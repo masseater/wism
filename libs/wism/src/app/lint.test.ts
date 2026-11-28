@@ -4,7 +4,9 @@ import {
   Effect,
   FileSystem,
   ManagedRuntime,
+  Match,
   Path,
+  Predicate,
   Record as Rec,
   String as Str,
   pipe,
@@ -23,7 +25,7 @@ const MODULE = "export const value = 1;\n";
 const NOTHING: WismConfig = {};
 
 const lintTree = (
-  tree: Readonly<Record<string, string>>,
+  tree: Readonly<Record<string, string | Uint8Array>>,
   config: WismConfig = NOTHING,
 ): Effect.Effect<
   readonly Diagnostic[],
@@ -40,7 +42,10 @@ const lintTree = (
         Effect.gen(function* write() {
           const file = path.join(root, name);
           yield* fileSystem.makeDirectory(path.dirname(file), { recursive: true });
-          yield* fileSystem.writeFileString(file, text);
+          yield* Match.value(text).pipe(
+            Match.when(Predicate.isString, (written) => fileSystem.writeFileString(file, written)),
+            Match.orElse((bytes) => fileSystem.writeFile(file, bytes)),
+          );
         }),
       { concurrency: 1 },
     );
@@ -160,4 +165,24 @@ test("finds nothing without rules or files", () =>
     const withoutRules = yield* lintTree({ "libs/kit/kit.ts": MODULE });
     const withoutFiles = yield* lintTree({}, keeping(constVoid));
     expect([withoutRules, withoutFiles]).toStrictEqual([[], []]);
+  }).pipe(services.runPromise));
+
+const NOT_UTF8 = Buffer.from("fffe", "hex");
+
+test("reports a file that is not UTF-8 instead of skipping it", () =>
+  Effect.gen(function* notUtf8() {
+    const quiet = defineRule({ meta: { description: "Reports nothing" }, check: constVoid });
+    const diagnostics = yield* lintTree(
+      { "ok.ts": MODULE, "bad.ts": NOT_UTF8 },
+      {
+        plugins: { local: definePlugin({ rules: { quiet } }) },
+        rules: { "local/quiet": "error" },
+      },
+    );
+    expect(
+      pipe(
+        diagnostics,
+        Arr.map(({ path, rule, severity }) => `${severity} ${rule} ${path}`),
+      ),
+    ).toStrictEqual(["error utf8 bad.ts"]);
   }).pipe(services.runPromise));

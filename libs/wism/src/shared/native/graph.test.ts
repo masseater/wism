@@ -1,7 +1,7 @@
 import { Array as Arr, pipe } from "effect";
 import { expect, test } from "vite-plus/test";
 
-import { decodeGraph } from "./graph.ts";
+import { decodeGraph, decodeNotUtf8 } from "./graph.ts";
 
 const WORD = 4;
 const PADDING = 0;
@@ -26,7 +26,11 @@ const wordsOf = (edge: Words): readonly number[] => [
   edge.wildcard,
 ];
 
-const encode = (edges: readonly Words[], strings: readonly string[]): Uint32Array => {
+const encode = (
+  edges: readonly Words[],
+  strings: readonly string[],
+  notUtf8: readonly number[] = [],
+): Uint32Array => {
   const encoder = new TextEncoder();
   const bytes = pipe(
     strings,
@@ -50,9 +54,11 @@ const encode = (edges: readonly Words[], strings: readonly string[]): Uint32Arra
     edges.length,
     strings.length,
     blob.length,
+    notUtf8.length,
     ...pipe(edges, Arr.flatMap(wordsOf)),
     ...spans,
     ...new Uint32Array(padded.buffer),
+    ...notUtf8,
   ]);
 };
 
@@ -104,4 +110,12 @@ test("decodes non-ASCII paths", () => {
 
 test("decodes a graph without edges", () => {
   expect(decodeGraph(["a.ts"])(encode([], []))).toStrictEqual([]);
+});
+
+const SECOND = 1;
+
+test("decodes the files that are not UTF-8 after the strings", () => {
+  const words = encode([], ["abcde"], [SECOND]);
+  expect(decodeNotUtf8(["a.ts", "b.ts"])(words)).toStrictEqual(["b.ts"]);
+  expect(decodeNotUtf8(["a.ts"])(encode([], ["abcde"]))).toStrictEqual([]);
 });

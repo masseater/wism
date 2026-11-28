@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 
-use crate::entities::import::{Edge, Target};
+use crate::app::collect::Collected;
+use crate::entities::import::Target;
 
-pub const HEADER_WORDS: usize = 3;
+pub const HEADER_WORDS: usize = 4;
 pub const EDGE_WORDS: usize = 7;
 const WORD: usize = 4;
 const FILE: u32 = 0;
@@ -35,7 +36,8 @@ fn word(value: usize) -> u32 {
 }
 
 #[must_use]
-pub fn encode(files: Vec<String>, edges: &[Edge]) -> Vec<u32> {
+pub fn encode(files: Vec<String>, collected: &Collected) -> Vec<u32> {
+    let edges = &collected.edges;
     let positions: HashMap<String, u32> = files
         .into_iter()
         .enumerate()
@@ -62,12 +64,19 @@ pub fn encode(files: Vec<String>, edges: &[Edge]) -> Vec<u32> {
         ]);
     }
     let blob_words = strings.blob.len().div_ceil(WORD);
-    let mut out =
-        Vec::with_capacity(HEADER_WORDS + records.len() + strings.spans.len() + blob_words);
+    let not_utf8: Vec<u32> = collected
+        .not_utf8
+        .iter()
+        .map(|path| positions.get(path.as_str()).copied().unwrap_or(u32::MAX))
+        .collect();
+    let mut out = Vec::with_capacity(
+        HEADER_WORDS + records.len() + strings.spans.len() + blob_words + not_utf8.len(),
+    );
     out.extend_from_slice(&[
         word(edges.len()),
         word(strings.spans.len() / 2),
         word(strings.blob.len()),
+        word(not_utf8.len()),
     ]);
     out.extend_from_slice(&records);
     out.extend_from_slice(&strings.spans);
@@ -80,12 +89,14 @@ pub fn encode(files: Vec<String>, edges: &[Edge]) -> Vec<u32> {
             .iter()
             .map(|chunk| u32::from_le_bytes(*chunk)),
     );
+    out.extend(not_utf8);
     out
 }
 
 #[cfg(test)]
 mod tests {
     use super::{EDGE_WORDS, HEADER_WORDS, encode};
+    use crate::app::collect::Collected;
     use crate::entities::import::{Edge, Target};
     use crate::shared::fixture::files;
 
@@ -121,7 +132,13 @@ mod tests {
                 wildcard: false,
             },
         ];
-        let buffer = encode(files(&["a.ts", "b.ts", "src/x.rs"]), &edges);
+        let buffer = encode(
+            files(&["a.ts", "b.ts", "src/x.rs"]),
+            &Collected {
+                edges,
+                not_utf8: vec!["a.ts".to_owned()],
+            },
+        );
         assert_eq!(buffer[0], 2);
         assert_eq!(buffer[1], 4);
         let first = &buffer[HEADER_WORDS..HEADER_WORDS + EDGE_WORDS];
@@ -135,10 +152,12 @@ mod tests {
         assert_eq!((second[0], second[1], second[6]), (2, 1, 0));
         assert_eq!(text(&buffer, second[2]), "app");
         assert_eq!(text(&buffer, second[3]), "crate::app");
+        assert_eq!(buffer[3], 1);
+        assert_eq!(buffer.last(), Some(&0));
     }
 
     #[test]
     fn writes_only_the_header_without_edges() {
-        assert_eq!(encode(Vec::new(), &[]), vec![0, 0, 0]);
+        assert_eq!(encode(Vec::new(), &Collected::default()), vec![0, 0, 0, 0]);
     }
 }

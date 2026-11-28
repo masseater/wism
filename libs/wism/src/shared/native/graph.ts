@@ -3,11 +3,11 @@ import { Array as Arr, Option, String as Str, pipe } from "effect";
 
 import type { GraphEdge, ImportTarget } from "#/shared/config/index.ts";
 
-const HEADER_WORDS = 3;
+const HEADER_WORDS = 4;
 const EDGE_WORDS = 7;
 const UTF8 = "utf8";
 const BYTE = 1;
-const HEADER = { edges: 0, strings: 1 } as const;
+const HEADER = { edges: 0, strings: 1, blob: 2, notUtf8: 3 } as const;
 const FIELD = {
   from: 0,
   kind: 1,
@@ -21,8 +21,11 @@ const MODULE = 1;
 const WILDCARD = 1;
 const MODULE_SEPARATOR = "::";
 
+const spansStart = (words: Uint32Array): number =>
+  HEADER_WORDS + wordAt(words)(HEADER.edges) * EDGE_WORDS;
+
 const stringsOf = (words: Uint32Array): ((index: number) => string) => {
-  const spans = HEADER_WORDS + wordAt(words)(HEADER.edges) * EDGE_WORDS;
+  const spans = spansStart(words);
   const blob = new Uint8Array(
     words.buffer,
     words.byteOffset + (spans + wordAt(words)(HEADER.strings) * STRING_WORDS) * WORD,
@@ -55,5 +58,20 @@ export const decodeGraph =
         column: field(base, "column"),
         wildcard: field(base, "wildcard") === WILDCARD,
       })),
+    );
+  };
+
+export const decodeNotUtf8 =
+  (files: readonly string[]) =>
+  (words: Uint32Array): readonly string[] => {
+    const start =
+      spansStart(words) +
+      wordAt(words)(HEADER.strings) * STRING_WORDS +
+      Math.ceil(wordAt(words)(HEADER.blob) / WORD);
+    const count = wordAt(words)(HEADER.notUtf8);
+    return pipe(
+      Arr.makeBy(count, (index) => wordAt(words)(start + index)),
+      Arr.take(count),
+      Arr.flatMap((position) => Option.toArray(Arr.get(files, position))),
     );
   };
