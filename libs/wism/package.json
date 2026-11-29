@@ -1,6 +1,6 @@
 {
   "name": "@r_masseater/wism",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "A structure and dependency linter for TypeScript, Rust and Markdown, written in Rust and configured from vite.config.ts: directory kinds chosen by marker files, allowed layouts, FSD layers and import rules.",
   "keywords": [
     "architecture",
@@ -95,5 +95,12 @@
       "linux-x64-gnu",
       "win32-x64-msvc"
     ]
+  },
+  "upstream": {
+    "npm:@feature-sliced/steiger-plugin": {
+      "reviewed": "0.8.2",
+      "verdict": "adopted",
+      "reason": "The rule tests come from steiger commit ebbb3fb. This is the latest release at the time the record was introduced, so confirm the first update against that commit."
+    }
   }
 }
