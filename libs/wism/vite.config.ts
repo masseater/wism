@@ -1,4 +1,4 @@
-import { addonTasks } from "@masseater.dev/lint-host/vite";
+import { addonTasks, addonTest } from "@masseater.dev/lint-host/vite";
 import { otlp } from "@r_masseater/masseater-utils/vitest-otlp";
 import { DERIVATION_READS, cargoInputs } from "@r_masseater/msch/cargo-inputs";
 import { LOCKED } from "@r_masseater/msch/locked-inputs";
@@ -9,17 +9,19 @@ const CARGO_INPUTS = await cargoInputs({ directory: import.meta.dirname });
 export default defineConfig({
   run: {
     tasks: {
-      verify: { command: [], dependsOn: ["cargo", "test", "build"] },
+      verify: { command: [], dependsOn: ["cargo", "build"] },
       cargo: {
         command:
-          "cargo fmt -p wism-core -p wism-node --check && cargo clippy -p wism-core -p wism-node --all-targets --locked -- -D warnings && cargo test -p wism-core --locked",
+          "cargo fmt -p wism-core -p wism-node --check && cargo clippy -p wism-core -p wism-node --all-targets --locked -- -D warnings",
         cache: { input: [...CARGO_INPUTS], output: [] },
       },
       ...addonTasks({
         command: "node bin/build-native.ts",
+        cargoTest: "cargo test -p wism-core --locked",
         inputs: CARGO_INPUTS,
         locked: [...LOCKED.input, ...DERIVATION_READS],
       }),
+      test: addonTest([...LOCKED.input, ...DERIVATION_READS]),
     },
   },
   pack: {
