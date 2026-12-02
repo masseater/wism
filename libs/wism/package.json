@@ -1,6 +1,6 @@
 {
   "name": "@r_masseater/wism",
-  "version": "0.4.8",
+  "version": "0.5.0",
   "description": "A structure and dependency linter for TypeScript, Rust and Markdown, written in Rust and configured from vite.config.ts: directory kinds chosen by marker files, allowed layouts, FSD layers and import rules.",
   "keywords": [
     "architecture",
@@ -69,10 +69,10 @@
     "provenance": true
   },
   "dependencies": {
-    "@effect/platform-node": "catalog:",
     "@r_masseater/masseater-utils": "workspace:*"
   },
   "devDependencies": {
+    "@effect/platform-node": "catalog:",
     "@masseater.dev/lint-host": "workspace:*",
     "@masseater.dev/path-kit": "workspace:*",
     "@types/node": "catalog:",
@@ -81,6 +81,7 @@
     "vite-plus": "catalog:stack"
   },
   "peerDependencies": {
+    "@effect/platform-node": "^4.1.0",
     "effect": "^4.1.0",
     "vite": "*",
     "vite-plus": ">=1.8.0"

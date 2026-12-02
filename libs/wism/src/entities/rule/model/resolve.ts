@@ -1,5 +1,6 @@
 import { settingOf } from "@masseater.dev/lint-host";
 import type { Setting } from "@masseater.dev/lint-host";
+import { usageMeter } from "@r_masseater/masseater-utils/usage-meter";
 import { Array as Arr, Option, Record as Rec, String as Str, pipe } from "effect";
 
 import type { Plugin, Rule, RuleEntry, WismConfig } from "#/shared/config/index.ts";
@@ -30,13 +31,17 @@ const scriptOf =
       Option.filter(({ setting }) => setting.severity !== "off"),
     );
 
-export const resolve = (config: WismConfig): readonly ScriptRule[] =>
-  pipe(
+const meter = usageMeter(import.meta.url);
+
+export const resolve = (config: WismConfig): readonly ScriptRule[] => {
+  const plugins = meter.plugins(config.plugins ?? {});
+  return pipe(
     Rec.toEntries(config.rules ?? {}),
     Arr.filter(([id]) => isPluginRule(id)),
-    Arr.map(scriptOf(config.plugins ?? {})),
+    Arr.map(scriptOf(plugins)),
     Arr.getSomes,
   );
+};
 
 export const unknownRules = (config: WismConfig): readonly string[] => {
   const plugins = config.plugins ?? {};
