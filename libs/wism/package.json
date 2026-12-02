@@ -1,6 +1,6 @@
 {
   "name": "@r_masseater/wism",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "A structure and dependency linter for TypeScript, Rust and Markdown, written in Rust and configured from vite.config.ts: directory kinds chosen by marker files, allowed layouts, FSD layers and import rules.",
   "keywords": [
     "architecture",
@@ -48,20 +48,13 @@
   },
   "publishConfig": {
     "bin": {
-      "wism": "./dist/cli.mjs"
+      "wism": "./dist/wism.mjs"
     },
     "exports": {
-      ".": {
-        "types": "./dist/index.d.mts",
-        "default": "./dist/index.mjs"
-      },
-      "./presets": {
-        "types": "./dist/presets.d.mts",
-        "default": "./dist/presets.mjs"
-      },
+      ".": "./dist/index.mjs",
+      "./presets": "./dist/presets.mjs",
       "./vite": {
-        "types": "./dist/vite.d.mts",
-        "default": "./dist/vite.mjs"
+        "types": "./dist/vite.d.mts"
       },
       "./package.json": "./package.json"
     },
