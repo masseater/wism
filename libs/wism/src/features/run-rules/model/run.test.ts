@@ -35,6 +35,7 @@ test("turns each report into a diagnostic of the rule", () => {
       report({ path: "b.ts", line: 3, column: 7, message: "placed" });
     }),
   ])(graph);
+
   expect(diagnostics).toStrictEqual([
     {
       path: "a.ts",

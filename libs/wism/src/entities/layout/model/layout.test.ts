@@ -130,6 +130,7 @@ test("tells loose, outside and ignored files apart", () => {
 
 test("limits a kind to its paths", () => {
   const limited = makeLayout([{ ...WORKSPACE, paths: ["libs/*"] }])(FILES);
+
   expect(
     pipe(
       limited.instances,

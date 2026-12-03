@@ -23,6 +23,7 @@ const CLI_TIMEOUT = 120_000;
 const MISPLACED_COUNT = 2;
 
 const services = ManagedRuntime.make(nodeServices);
+
 afterAll(() => services.dispose());
 
 const PLUGIN = `{ rules: { "outside-src": { meta: { description: "Scripts sit in src/" }, check: ({ files, report }) => { for (const path of files) { if (path.endsWith(".ts") && !path.includes("/src/")) { report({ path, message: "sits outside src/." }); } } } } } }`;
@@ -110,6 +111,7 @@ test(
         "libs/kit/package.json": "{}\n",
         "libs/kit/src/index.ts": "export const ok = 1;\n",
       });
+
       expect(ran).toStrictEqual(CLEAN);
     }).pipe(services.runPromise),
   CLI_TIMEOUT,
@@ -120,6 +122,7 @@ test(
   () =>
     Effect.gen(function* errors() {
       const ran = yield* run({ "vite.config.mjs": configWith(""), ...MISPLACED });
+
       expect(ran.status).toBe(FAILED);
       expect(linesOf(ran.stdout)).toStrictEqual([
         "libs/kit/kit.ts:1:1 error local/outside-src sits outside src/.",
@@ -137,6 +140,7 @@ test(
         "vite.config.mjs": configWith("", "warn"),
         ...MISPLACED,
       });
+
       expect(ran.status).toBe(PASSED);
       expect(linesOf(ran.stdout)).toHaveLength(MISPLACED_COUNT);
     }).pipe(services.runPromise),
@@ -157,6 +161,7 @@ test(
         },
         ["libs/kit", "libs/vendor"],
       );
+
       expect(ran).toStrictEqual(CLEAN);
     }).pipe(services.runPromise),
   CLI_TIMEOUT,
@@ -167,6 +172,7 @@ test(
   () =>
     Effect.gen(function* unconfigured() {
       const ran = yield* run(MISPLACED);
+
       expect(ran).toStrictEqual(CLEAN);
     }).pipe(services.runPromise),
   CLI_TIMEOUT,
@@ -181,6 +187,7 @@ test(
     Effect.gen(function* traced() {
       yield* run({ "vite.config.mjs": configWith(""), ...MISPLACED });
       const spans = yield* waitForSpans({ where: isLint });
+
       expect(Arr.isReadonlyArrayNonEmpty(spans)).toBe(true);
     }).pipe(services.runPromise),
   CLI_TIMEOUT,

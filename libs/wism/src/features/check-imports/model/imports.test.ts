@@ -171,6 +171,7 @@ test("reports where the import is written", () => {
     column: 21,
   };
   const found = check([upward]);
+
   expect(
     pipe(
       found,

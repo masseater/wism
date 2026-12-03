@@ -250,6 +250,7 @@ const verdictOf = (known: readonly string[], outcomes: readonly Outcome[]): Verd
 };
 
 const services = ManagedRuntime.make(nodeServices);
+
 afterAll(() => services.dispose());
 
 test("finds what steiger finds in every check of its tests that wism has a rule for", () =>
@@ -260,5 +261,6 @@ test("finds what steiger finds in every check of its tests that wism has a rule 
     const checks = yield* recorded;
     const outcomes = yield* Effect.forEach(checks, outcomeOf, SEQUENTIAL);
     const known = yield* fileSystem.readFileString(path.join(dir, KNOWN));
+
     expect(verdictOf(knownIds(known), outcomes)).toStrictEqual({ unexpected: [], fixed: [] });
   }).pipe(services.runPromise));

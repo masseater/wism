@@ -20,6 +20,7 @@ import type { WismError } from "#/shared/lib/errors.ts";
 import { structure } from "./preset.ts";
 
 const services = ManagedRuntime.make(nodeServices);
+
 afterAll(() => services.dispose());
 
 const MODULE = "export const value = 1;\n";
@@ -83,6 +84,7 @@ test("accepts a layered workspace, crate and skill", () =>
       "skills/write/SKILL.md": "# write\n\n[style](references/style.md)\n",
       "skills/write/references/style.md": "# style\n",
     });
+
     expect(found(diagnostics)).toStrictEqual([]);
   }).pipe(services.runPromise));
 
@@ -105,6 +107,7 @@ test("reports files outside the layout and imports against the layers", () =>
       "skills/write/SKILL.md": "# write\n",
       "skills/write/notes.txt": "x\n",
     });
+
     expect(found(diagnostics)).toStrictEqual([
       "structure/layer-import libs/core/src/entities/note.rs:1",
       "structure/link-target libs/kit/README.md:1",
@@ -146,6 +149,7 @@ test("follows what the presets allow and forbid", () =>
       "skills/write/scripts/check.ts": MODULE,
       "skills/write/assets/logo.svg": "<svg/>\n",
     });
+
     expect(found(diagnostics)).toStrictEqual([
       "structure/placement libs/core/examples/demo.rs:1",
       "structure/placement libs/kit/scripts/build.ts:1",
@@ -164,6 +168,7 @@ test("follows the severities set over the preset and keeps its ignores", () =>
       ...PRESET,
       rules: { ...PRESET.rules, "structure/placement": "warn", "structure/loose-file": "off" },
     });
+
     expect(
       pipe(
         diagnostics,
@@ -187,6 +192,7 @@ test("turns on only the rules of the chosen presets", () =>
       },
       structure({ kinds, presets: ["placement", "links"] }),
     );
+
     expect(found(diagnostics)).toStrictEqual([
       "structure/link-target libs/kit/README.md:1",
       "structure/placement libs/kit/kit.ts:1",

@@ -75,6 +75,7 @@ test("decodes file and module edges with their positions", () => {
       "crate::entities::note",
     ],
   );
+
   expect(decodeGraph(["src/lib.rs", "src/app/index.ts"])(words)).toStrictEqual([
     {
       from: "src/app/index.ts",
@@ -100,6 +101,7 @@ test("decodes non-ASCII paths", () => {
     [{ from: 0, kind: 0, target: 0, specifier: 0, line: 1, column: 1, wildcard: 0 }],
     ["docs/読み.md"],
   );
+
   expect(
     pipe(
       decodeGraph(["README.md"])(words),
@@ -116,6 +118,7 @@ const SECOND = 1;
 
 test("decodes the files that are not UTF-8 after the strings", () => {
   const words = encode([], ["abcde"], [SECOND]);
+
   expect(decodeNotUtf8(["a.ts", "b.ts"])(words)).toStrictEqual(["b.ts"]);
   expect(decodeNotUtf8(["a.ts"])(encode([], ["abcde"]))).toStrictEqual([]);
 });

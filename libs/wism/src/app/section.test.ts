@@ -11,6 +11,7 @@ const UNOWNED = [
 
 test("reads the wism section of a vite config", () => {
   const section = { rules: { placement: "warn" } };
+
   expect(wismSection({ wism: section, test: {} })).toBe(section);
   expect(wismSection({ test: {} })).toStrictEqual({});
   expect(wismSection({ wism: "nope" })).toStrictEqual({});

@@ -19,6 +19,7 @@ import { definePlugin, defineRule, lint } from "./index.ts";
 import type { Diagnostic, GraphEdge, RuleContext, WismConfig, WismError } from "./index.ts";
 
 const services = ManagedRuntime.make(nodeServices);
+
 afterAll(() => services.dispose());
 
 const MODULE = "export const value = 1;\n";
@@ -80,6 +81,7 @@ test("runs plugin rules on the graph and follows rule severities", () =>
         rules: { "local/no-job": "warn", "local/quiet": "off" },
       },
     );
+
     expect(
       pipe(
         diagnostics,
@@ -138,6 +140,7 @@ test("hands plugin rules the root, files and edges", () =>
         seen.push(context);
       }),
     );
+
     expect(
       pipe(
         seen,
@@ -157,6 +160,7 @@ test("fails when rules name a plugin that is not configured", () =>
     const failure = yield* Effect.flip(
       lintTree({ "libs/kit/package.json": "{}" }, { rules: { "gone/rule": "error" } }),
     );
+
     expect(failure.message).toContain("gone");
   }).pipe(services.runPromise));
 
@@ -164,6 +168,7 @@ test("finds nothing without rules or files", () =>
   Effect.gen(function* empty() {
     const withoutRules = yield* lintTree({ "libs/kit/kit.ts": MODULE });
     const withoutFiles = yield* lintTree({}, keeping(constVoid));
+
     expect([withoutRules, withoutFiles]).toStrictEqual([[], []]);
   }).pipe(services.runPromise));
 
@@ -179,6 +184,7 @@ test("reports a file that is not UTF-8 instead of skipping it", () =>
         rules: { "local/quiet": "error" },
       },
     );
+
     expect(
       pipe(
         diagnostics,
