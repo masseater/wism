@@ -5,13 +5,6 @@ description: >
   placement, links) to turn on, declaring directory kinds with marker files, laying out TypeScript
   workspaces or Rust crates in Feature-Sliced Design layers, or fixing what its structure/ rules
   report.
-metadata:
-  type: core
-  library: "@r_masseater/wism"
-sources:
-  - src/app/presets.ts
-  - src/app/presets/preset.ts
-  - src/entities/kind/model/presets.ts
 ---
 
 # lint-presets
@@ -62,3 +55,5 @@ in FSD and the Agent Skill layout.
 - Move a module down a layer or into its own slice when `layer-import` or `cross-slice` fires.
 - Import a slice through its `index.*` when `public-api` fires.
 - Track the linked file or fix the path when `link-target` fires.
+
+This skill describes [`src/app/presets.ts`](../../src/app/presets.ts), [`src/app/presets/preset.ts`](../../src/app/presets/preset.ts) and [`src/entities/kind/model/presets.ts`](../../src/entities/kind/model/presets.ts).

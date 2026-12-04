@@ -4,12 +4,6 @@ description: >
   Use when setting up @r_masseater/wism in vite.config.ts, writing a structure or dependency rule
   in TypeScript with defineRule and definePlugin, reading the import graph a rule receives, or
   running wism on a repository.
-metadata:
-  type: core
-  library: "@r_masseater/wism"
-sources:
-  - src/app/index.ts
-  - src/shared/config/types.ts
 ---
 
 # lint-structure
@@ -68,3 +62,5 @@ written `specifier`, its `line` and `column`, `wildcard` for `export *`, and a `
 either `{ type: "file", value: path }` for a resolved script import or a Markdown link, or
 `{ type: "module", value: ["features", "sync"] }` for a Rust `crate::`, `self::` or `super::` path
 inside its crate.
+
+This skill describes [`src/app/index.ts`](../../src/app/index.ts) and [`src/shared/config/types.ts`](../../src/shared/config/types.ts).
