@@ -154,11 +154,8 @@ const tsconfigText = Effect.fn("tsconfigText")(function* tsconfigText({
 });
 
 const treeOf = Effect.fn("treeOf")(function* treeOf(check: Case) {
-  const tsconfig = yield* Effect.forEach(
-    Option.toArray(Option.fromNullishOr(check.tsconfig)),
-    tsconfigText,
-    SEQUENTIAL,
-  );
+  const tsconfigs = pipe(check.tsconfig, Option.fromNullishOr, Option.toArray);
+  const tsconfig = yield* Effect.forEach(tsconfigs, tsconfigText, SEQUENTIAL);
   const sources = pipe(
     [...Rec.toEntries(check.files), ...placeholders(check)],
     Arr.map(([file, text]) => [`${SOURCE}/${file}`, text] as const),
@@ -211,9 +208,9 @@ const failureKeys = ({ message }: { readonly message: string }): readonly string
 ];
 
 const outcomeOf = (check: Case): Effect.Effect<Outcome, never, FileSystem.FileSystem | Path.Path> =>
-  Effect.map(
-    Effect.match(linted(check), { onFailure: failureKeys, onSuccess: haveOf(check) }),
-    (have) => ({ id: check.id, want: wantOf(check), have }),
+  linted(check).pipe(
+    Effect.match({ onFailure: failureKeys, onSuccess: haveOf(check) }),
+    Effect.map((have) => ({ id: check.id, want: wantOf(check), have })),
   );
 
 const differs = (outcome: Outcome): boolean =>
