@@ -15,7 +15,9 @@ import { constVoid } from "effect/Function";
 import type { PlatformError } from "effect/PlatformError";
 import { afterAll, expect, test } from "vite-plus/test";
 
-import { definePlugin, defineRule, lint } from "./index.ts";
+import { definePlugin, defineRule } from "#/entities/rule/index.ts";
+
+import { lint } from "./index.ts";
 import type { Diagnostic, GraphEdge, RuleContext, WismConfig, WismError } from "./index.ts";
 
 const services = ManagedRuntime.make(nodeServices);

@@ -1,5 +1,3 @@
-export { definePlugin, defineRule } from "#/entities/rule/index.ts";
-export { format } from "./format.ts";
 export { lint } from "./lint.ts";
 export type { LintInput } from "./lint.ts";
 export { wismPathspecs, wismSection } from "./section.ts";
