@@ -11,11 +11,11 @@ without its own native build. The official presets are the `@r_masseater/wism/pr
 
 ```ts
 import "@r_masseater/wism/vite";
-import { definePlugin, defineRule } from "@r_masseater/wism";
+import type { Rule } from "@r_masseater/wism";
 import { skill, structure, workspace } from "@r_masseater/wism/presets";
 import { defineConfig } from "vite-plus";
 
-const noSharedToApp = defineRule({
+const noSharedToApp: Rule = {
   meta: { description: "shared never links into app" },
   check: ({ edges, report }) => {
     for (const edge of edges) {
@@ -24,7 +24,7 @@ const noSharedToApp = defineRule({
       }
     }
   },
-});
+};
 
 const layout = structure({ kinds: [workspace({ paths: ["libs/*"] }), skill()] });
 
@@ -33,7 +33,7 @@ export default defineConfig({
     ...layout,
     plugins: {
       ...layout.plugins,
-      local: definePlugin({ rules: { "no-shared-to-app": noSharedToApp } }),
+      local: { rules: { "no-shared-to-app": noSharedToApp } },
     },
     rules: { ...layout.rules, "local/no-shared-to-app": "error" },
     ignores: ["**/fixtures/**"],
