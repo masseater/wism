@@ -12,6 +12,10 @@ description: >
 wism-presets is the official set of wism presets. Its rules belong to the plugin `structure`, are
 named `structure/<rule>`, and run on the import graph the wism engine has already read.
 
+## 前提
+
+- <skill:@r_masseater/wism#lint-structure>
+
 ## Setup
 
 ```ts
