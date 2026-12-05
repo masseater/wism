@@ -2,7 +2,7 @@
 name: lint-structure
 description: >
   Use when setting up @r_masseater/wism in vite.config.ts, writing a structure or dependency rule
-  in TypeScript with defineRule and definePlugin, reading the import graph a rule receives, or
+  in TypeScript as Rule and Plugin objects, reading the import graph a rule receives, or
   running wism on a repository.
 ---
 
@@ -37,9 +37,9 @@ prints `path:line:column severity rule message` and exits with 1 when any error 
 ## Rules in TypeScript
 
 ```ts
-import { definePlugin, defineRule } from "@r_masseater/wism";
+import type { Plugin, Rule } from "@r_masseater/wism";
 
-const noOrphans = defineRule({
+const noOrphans: Rule = {
   meta: { description: "Every TypeScript file is imported by something" },
   check: ({ files, edges, report }) => {
     const used = new Set(edges.map((edge) => edge.target.value));
@@ -49,9 +49,9 @@ const noOrphans = defineRule({
       }
     }
   },
-});
+};
 
-export const local = definePlugin({ rules: { "no-orphans": noOrphans } });
+export const local: Plugin = { rules: { "no-orphans": noOrphans } };
 ```
 
 Register it as `plugins: { local }` and turn it on with `"local/no-orphans": "error"`. Every rule is
