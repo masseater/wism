@@ -5,3 +5,5 @@ declare module "vite" {
     readonly wism?: WismConfig;
   }
 }
+
+export type { WismConfig } from "#/shared/config/index.ts";
