@@ -1,4 +1,4 @@
-import { callAddon, notUtf8, present, sortByPosition, traceparent } from "@masseater.dev/lint-host";
+import { callAddon, notUtf8, present, sortByPosition, traceparent } from "@r_masseater/lint-host";
 import { Array as Arr, Effect, pipe } from "effect";
 
 import type { Diagnostic, WismConfig } from "#/config/index.ts";

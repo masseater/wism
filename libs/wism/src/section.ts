@@ -1,4 +1,4 @@
-import { pathspecsOf, sectionOf } from "@masseater.dev/lint-host";
+import { pathspecsOf, sectionOf } from "@r_masseater/lint-host";
 
 import type { WismConfig } from "#/config/index.ts";
 

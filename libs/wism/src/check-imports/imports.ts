@@ -1,4 +1,4 @@
-import { baseName, below } from "@masseater.dev/path-kit";
+import { baseName, below } from "@r_masseater/path-kit";
 import { Array as Arr, Equal, Option, pipe } from "effect";
 
 import type { GraphEdge } from "#/config/index.ts";

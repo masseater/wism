@@ -1,4 +1,4 @@
-import { baseName, below, matcher, segments } from "@masseater.dev/path-kit";
+import { baseName, below, matcher, segments } from "@r_masseater/path-kit";
 import { Array as Arr, Equal, Option, pipe } from "effect";
 
 import { isParted } from "./layers.ts";

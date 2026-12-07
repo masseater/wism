@@ -1,4 +1,4 @@
-import { STRING_WORDS, WORD, spanText, wordAt } from "@masseater.dev/lint-host";
+import { STRING_WORDS, WORD, spanText, wordAt } from "@r_masseater/lint-host";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
 import type { GraphEdge, ImportTarget } from "#/config/index.ts";

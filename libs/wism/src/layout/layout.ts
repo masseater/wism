@@ -1,5 +1,5 @@
-import { ancestors, baseName, below, join, matcher, parent } from "@masseater.dev/path-kit";
-import type { Matcher } from "@masseater.dev/path-kit";
+import { ancestors, baseName, below, join, matcher, parent } from "@r_masseater/path-kit";
+import type { Matcher } from "@r_masseater/path-kit";
 import { Array as Arr, Option, Record as Rec, String as Str, pipe } from "effect";
 
 import type { Kind, Layers } from "#/kind/index.ts";

@@ -1,4 +1,4 @@
-import { joinAll, segments } from "@masseater.dev/path-kit";
+import { joinAll, segments } from "@r_masseater/path-kit";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
 import { PUBLIC_API, WILDCARD_EXPORT } from "#/check-imports/index.ts";

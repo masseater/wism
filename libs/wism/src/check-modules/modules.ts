@@ -1,4 +1,4 @@
-import { baseName, matcher, segments } from "@masseater.dev/path-kit";
+import { baseName, matcher, segments } from "@r_masseater/path-kit";
 import { Array as Arr, Option, pipe } from "effect";
 
 import { PUBLIC_API, WILDCARD_EXPORT } from "#/check-imports/index.ts";

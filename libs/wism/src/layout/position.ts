@@ -1,5 +1,5 @@
-import { joinAll, matcher, segments, stem } from "@masseater.dev/path-kit";
-import type { Matcher } from "@masseater.dev/path-kit";
+import { joinAll, matcher, segments, stem } from "@r_masseater/path-kit";
+import type { Matcher } from "@r_masseater/path-kit";
 import { Array as Arr, Option, pipe } from "effect";
 
 import { isLayer, isParted } from "#/kind/index.ts";

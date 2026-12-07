@@ -1,5 +1,5 @@
-import { below, join, matcher } from "@masseater.dev/path-kit";
-import type { Matcher } from "@masseater.dev/path-kit";
+import { below, join, matcher } from "@r_masseater/path-kit";
+import type { Matcher } from "@r_masseater/path-kit";
 import { Array as Arr, Option, Record as Rec, pipe } from "effect";
 
 import { atFile } from "#/finding.ts";

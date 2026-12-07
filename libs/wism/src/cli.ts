@@ -1,4 +1,4 @@
-import { runCli as runLinter } from "@masseater.dev/lint-host";
+import { runCli as runLinter } from "@r_masseater/lint-host";
 import manifest from "@r_masseater/wism/package.json" with { type: "json" };
 
 import { failedWith } from "#/errors.ts";

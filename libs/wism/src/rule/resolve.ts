@@ -1,6 +1,6 @@
-import { settingOf } from "@masseater.dev/lint-host";
-import type { Setting } from "@masseater.dev/lint-host";
-import { usageMeter } from "@r_masseater/masseater-utils/usage-meter";
+import { settingOf } from "@r_masseater/lint-host";
+import type { Setting } from "@r_masseater/lint-host";
+import { usageMeter } from "@r_masseater/node-repo/usage-meter";
 import { Array as Arr, Option, Record as Rec, String as Str, pipe } from "effect";
 
 import type { Plugin, Rule, RuleEntry, WismConfig } from "#/config/index.ts";
