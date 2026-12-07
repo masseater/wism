@@ -19,12 +19,14 @@ vp add -D @r_masseater/wism
 
 ```ts
 import "@r_masseater/wism/vite";
-import { rustCrate, skill, structure, workspace } from "@r_masseater/wism/presets";
+import { moduleTree, skill, structure } from "@r_masseater/wism/presets";
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
   wism: {
-    ...structure({ kinds: [workspace({ paths: ["apps/*", "libs/*"] }), rustCrate(), skill()] }),
+    ...structure({
+      kinds: [moduleTree({ paths: ["libs/*"] }), moduleTree({ language: "rust" }), skill()],
+    }),
     ignores: ["**/fixtures/**"],
   },
 });
@@ -63,4 +65,4 @@ either `{ type: "file", value: path }` for a resolved script import or a Markdow
 `{ type: "module", value: ["features", "sync"] }` for a Rust `crate::`, `self::` or `super::` path
 inside its crate.
 
-This skill describes [`src/app/index.ts`](../../src/app/index.ts) and [`src/shared/config/types.ts`](../../src/shared/config/types.ts).
+This skill describes [`src/index.ts`](../../src/index.ts) and [`src/config/types.ts`](../../src/config/types.ts).

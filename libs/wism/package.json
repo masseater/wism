@@ -1,15 +1,15 @@
 {
   "name": "@r_masseater/wism",
-  "version": "0.6.4",
-  "description": "A structure and dependency linter for TypeScript, Rust and Markdown, written in Rust and configured from vite.config.ts: directory kinds chosen by marker files, allowed layouts, FSD layers and import rules.",
+  "version": "0.7.0",
+  "description": "A structure and dependency linter for TypeScript, Rust and Markdown, written in Rust and configured from vite.config.ts: directory kinds chosen by marker files, vertical slices, module trees and import rules.",
   "keywords": [
     "architecture",
-    "feature-sliced-design",
-    "fsd",
     "lint",
+    "module-tree",
     "presets",
     "structure",
     "tanstack-intent",
+    "vertical-slice-architecture",
     "vite-plus"
   ],
   "homepage": "https://github.com/masseater/ecosystems/tree/main/libs/wism#readme",
@@ -38,10 +38,10 @@
     "#/*": "./src/*"
   },
   "exports": {
-    ".": "./src/app/index.ts",
-    "./presets": "./src/app/presets.ts",
+    ".": "./src/index.ts",
+    "./presets": "./src/presets/index.ts",
     "./vite": {
-      "types": "./src/app/vite.ts"
+      "types": "./src/vite.ts"
     },
     "./native/*": "./native/*",
     "./package.json": "./package.json"
@@ -89,12 +89,5 @@
       "linux-x64-gnu",
       "win32-x64-msvc"
     ]
-  },
-  "upstream": {
-    "npm:@feature-sliced/steiger-plugin": {
-      "reviewed": "0.8.2",
-      "verdict": "adopted",
-      "reason": "The rule tests come from steiger commit ebbb3fb. This is the latest release at the time the record was introduced, so confirm the first update against that commit."
-    }
   }
 }

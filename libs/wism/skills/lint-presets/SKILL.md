@@ -1,10 +1,10 @@
 ---
 name: lint-presets
 description: >
-  Use when applying @r_masseater/wism/presets to a repository, choosing which presets (fsd,
-  placement, links) to turn on, declaring directory kinds with marker files, laying out TypeScript
-  workspaces or Rust crates in Feature-Sliced Design layers, or fixing what its structure/ rules
-  report.
+  Use when applying @r_masseater/wism/presets to a repository, choosing which presets (layers,
+  slices, entries, cycles, placement, links) to turn on, declaring directory kinds with marker
+  files, laying out TypeScript workspaces or Rust crates as vertical slices or a module tree, or
+  fixing what its structure/ rules report.
 ---
 
 # lint-presets
@@ -20,20 +20,25 @@ named `structure/<rule>`, and run on the import graph the wism engine has alread
 
 ```ts
 import "@r_masseater/wism/vite";
-import { rustCrate, skill, structure, workspace } from "@r_masseater/wism/presets";
+import { moduleTree, skill, structure, verticalSliceArchitecture } from "@r_masseater/wism/presets";
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
   wism: structure({
-    kinds: [workspace({ paths: ["apps/*", "libs/*"] }), rustCrate(), skill()],
-    presets: ["fsd", "placement", "links"],
+    kinds: [
+      verticalSliceArchitecture({ paths: ["apps/*"] }),
+      moduleTree({ paths: ["libs/*"] }),
+      moduleTree({ language: "rust" }),
+      skill(),
+    ],
   }),
 });
 ```
 
-`presets` picks the concerns and defaults to all of them: `fsd` turns on `layer-name`,
-`loose-file`, `layer-import`, `cross-slice`, `public-api` and `wildcard-export`, `placement` turns
-on `placement`, and `links` turns on `link-target`. Each chosen rule is an error. Override one with
+`presets` picks the concerns and defaults to all of them: `layers` turns on `layer-name`,
+`loose-file` and `layer-import`, `slices` turns on `cross-slice` and `crowded-slice`, `entries`
+turns on `public-api` and `wildcard-export`, `cycles` turns on `module-cycle`, `placement` turns on
+`placement`, and `links` turns on `link-target`. Each chosen rule is an error. Override one with
 `rules`, such as `"structure/link-target": "warn"`.
 
 ## Kinds
@@ -45,19 +50,26 @@ match. A file belongs to the innermost directory that holds a marker.
   `structure/placement` error.
 - `layers` split `dir` into the ordered layers `order`. `sliced` layers hold slices, `segmented`
   layers hold segments, `entries` are a slice's public API, `open` globs may be imported directly,
-  `cross` names the folder for cross-imports such as `@x`, and `moduleFiles` lets Rust use
-  `features.rs` next to `features/`.
+  `crowded` caps the modules of a layer or slice, and `moduleFiles` lets Rust use `features.rs`
+  next to `features/`.
+- `tree` makes every folder under `dir` a module used only through its `entries`, with no cycles
+  between the modules of one folder.
 
-The presets `workspace`, `rustCrate` and `skill` cover package.json workspaces in FSD, Cargo crates
-in FSD and the Agent Skill layout.
+`verticalSliceArchitecture` lays out `app`, `features` and `shared`, where the folders of
+`features` are slices that never import each other and are used through `index.*` or a
+`*.server.*` file. `moduleTree` has no layers. `language: "rust"` makes either kind read a Cargo
+crate, whose module entries are `mod.rs` or `<module>.rs`. `skill` covers the Agent Skill layout.
 
 ## Rules
 
-`placement`, `loose-file`, `layer-name`, `layer-import`, `cross-slice`, `public-api`,
-`wildcard-export` and `link-target`.
+`placement`, `loose-file`, `layer-name`, `layer-import`, `cross-slice`, `crowded-slice`,
+`public-api`, `wildcard-export`, `module-cycle` and `link-target`.
 
-- Move a module down a layer or into its own slice when `layer-import` or `cross-slice` fires.
-- Import a slice through its `index.*` when `public-api` fires.
+- Move a module down a layer or into `shared` when `layer-import` or `cross-slice` fires.
+- Split `app` or a slice into more slices of `features` when `crowded-slice` fires.
+- Import a slice or module through its entry file, and export what others use from there, when
+  `public-api` fires.
+- Move what two modules share into a third module that both import when `module-cycle` fires.
 - Track the linked file or fix the path when `link-target` fires.
 
-This skill describes [`src/app/presets.ts`](../../src/app/presets.ts), [`src/app/presets/preset.ts`](../../src/app/presets/preset.ts) and [`src/entities/kind/model/presets.ts`](../../src/entities/kind/model/presets.ts).
+This skill describes [`src/presets`](../../src/presets/index.ts), [`src/presets/preset.ts`](../../src/presets/preset.ts) and [`src/kind/presets.ts`](../../src/kind/presets.ts).
