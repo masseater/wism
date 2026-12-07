@@ -61,19 +61,21 @@ Run `wism` to check the files git tracks, or call `lint` from code.
 
 ## Presets
 
-| Preset      | Rules                                      |
-| ----------- | ------------------------------------------ |
-| `layers`    | `layer-name`, `loose-file`, `layer-import` |
-| `slices`    | `cross-slice`, `crowded-slice`             |
-| `entries`   | `public-api`, `wildcard-export`            |
-| `cycles`    | `module-cycle`                             |
-| `placement` | `placement`                                |
-| `links`     | `link-target`                              |
+| Preset      | Rules                                                      |
+| ----------- | ---------------------------------------------------------- |
+| `layers`    | `layer-name`, `loose-file`, `layer-import`, `layered-tree` |
+| `slices`    | `cross-slice`, `crowded-slice`                             |
+| `entries`   | `public-api`, `wildcard-export`                            |
+| `cycles`    | `module-cycle`                                             |
+| `placement` | `placement`                                                |
+| `links`     | `link-target`                                              |
 
 `presets` defaults to all of them. Every rule of a chosen preset is an error, named
 `structure/<rule>`. Override one with `rules`, such as `"structure/link-target": "warn"`.
 `crowded-slice` reports `app` or a slice that holds more than 40 modules, not counting tests and
-fixtures.
+fixtures. `layered-tree` reports a folder at the top of a module tree named after a layer of
+Feature-Sliced Design or vertical slices (`app`, `processes`, `pages`, `widgets`, `features`,
+`entities`, `shared`), because a module tree has no layers.
 
 The preset rules run in TypeScript on the import graph that the engine has read, so they need no native build of their own.
 

@@ -32,6 +32,7 @@ export interface Tree {
   readonly files: readonly string[];
   readonly entries: readonly string[];
   readonly language: Language;
+  readonly layerNames: readonly string[];
 }
 
 export interface Kind {

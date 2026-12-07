@@ -2,9 +2,17 @@ import { Array as Arr, Order, pipe } from "effect";
 import { expect, test } from "vite-plus/test";
 
 import { moduleTree, skill, verticalSliceArchitecture } from "#/kind/index.ts";
+import type { Kind } from "#/kind/index.ts";
 import { makeLayout } from "#/layout/index.ts";
 
-import { CROWDED_SLICE, LAYER_NAME, LOOSE_FILE, PLACEMENT, checkPlacement } from "./placement.ts";
+import {
+  CROWDED_SLICE,
+  LAYERED_TREE,
+  LAYER_NAME,
+  LOOSE_FILE,
+  PLACEMENT,
+  checkPlacement,
+} from "./placement.ts";
 
 const KINDS = [
   verticalSliceArchitecture({ paths: ["libs/kit"] }),
@@ -13,9 +21,18 @@ const KINDS = [
   skill(),
 ];
 
-const found = (files: readonly string[]): readonly (readonly [string, string])[] =>
+const TREES = [
+  moduleTree({ paths: ["libs/tree"] }),
+  moduleTree({ paths: ["plugins/*"], dir: "" }),
+  moduleTree({ language: "rust" }),
+];
+
+const found = (
+  files: readonly string[],
+  kinds: readonly Kind[] = KINDS,
+): readonly (readonly [string, string])[] =>
   pipe(
-    checkPlacement(makeLayout(KINDS)(files)),
+    checkPlacement(makeLayout(kinds)(files)),
     Arr.map(({ path, rule }) => [path, rule] as const),
     Arr.sortWith(([path]) => path, Order.String),
   );
@@ -85,6 +102,45 @@ test("accepts any directory under src in a module tree", () => {
       "libs/tree/src/parse/tokens.ts",
     ]),
   ).toStrictEqual([]);
+});
+
+test("reports a layer of feature-sliced design or vertical slices in a module tree", () => {
+  expect(
+    found(
+      [
+        "libs/tree/package.json",
+        "libs/tree/src/index.ts",
+        "libs/tree/src/app/index.ts",
+        "libs/tree/src/entities/note/index.ts",
+        "libs/tree/src/entities/note/model/note.ts",
+        "libs/tree/src/features/parse/index.ts",
+        "libs/tree/src/pages/home/index.ts",
+        "libs/tree/src/processes/sync/index.ts",
+        "libs/tree/src/shared/lib/text.ts",
+        "libs/tree/src/widgets/menu/index.ts",
+        "libs/tree/src/parse/shared/index.ts",
+        "libs/tree/src/shared.ts",
+        "plugins/kit/.claude-plugin/plugin.json",
+        "plugins/kit/package.json",
+        "plugins/kit/hooks/index.ts",
+        "plugins/kit/shared/index.ts",
+        "crates/core/Cargo.toml",
+        "crates/core/src/lib.rs",
+        "crates/core/src/widgets/mod.rs",
+      ],
+      TREES,
+    ),
+  ).toStrictEqual([
+    ["crates/core/src/widgets", LAYERED_TREE],
+    ["libs/tree/src/app", LAYERED_TREE],
+    ["libs/tree/src/entities", LAYERED_TREE],
+    ["libs/tree/src/features", LAYERED_TREE],
+    ["libs/tree/src/pages", LAYERED_TREE],
+    ["libs/tree/src/processes", LAYERED_TREE],
+    ["libs/tree/src/shared", LAYERED_TREE],
+    ["libs/tree/src/widgets", LAYERED_TREE],
+    ["plugins/kit/shared", LAYERED_TREE],
+  ]);
 });
 
 const FIRST_PART = 1;

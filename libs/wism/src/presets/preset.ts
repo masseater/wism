@@ -11,6 +11,7 @@ import {
 import { MODULE_CYCLE, checkModules } from "#/check-modules/index.ts";
 import {
   CROWDED_SLICE,
+  LAYERED_TREE,
   LAYER_NAME,
   LOOSE_FILE,
   PLACEMENT,
@@ -27,6 +28,7 @@ export const STRUCTURE_PLUGIN = "structure";
 const DESCRIPTIONS: Readonly<Record<string, string>> = {
   [PLACEMENT]: "Each file sits where its kind allows",
   [LOOSE_FILE]: "No module sits directly in the layers directory",
+  [LAYERED_TREE]: "A module tree has no directory named after a layer",
   [LAYER_NAME]: "Each directory under the layers directory is a layer",
   [LAYER_IMPORT]: "A layer only uses the layers below it",
   [CROSS_SLICE]: "Slices of one layer do not use each other",
@@ -40,7 +42,7 @@ const DESCRIPTIONS: Readonly<Record<string, string>> = {
 const ERROR: RuleEntry = "error";
 
 export const PRESETS = {
-  layers: [LAYER_NAME, LOOSE_FILE, LAYER_IMPORT],
+  layers: [LAYER_NAME, LOOSE_FILE, LAYER_IMPORT, LAYERED_TREE],
   slices: [CROSS_SLICE, CROWDED_SLICE],
   entries: [PUBLIC_API, WILDCARD_EXPORT],
   cycles: [MODULE_CYCLE],

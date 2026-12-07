@@ -1,4 +1,4 @@
-import { below, join, matcher } from "@r_masseater/path-kit";
+import { below, join, matcher, segments } from "@r_masseater/path-kit";
 import type { Matcher } from "@r_masseater/path-kit";
 import { Array as Arr, Option, Record as Rec, pipe } from "effect";
 
@@ -12,6 +12,11 @@ export const PLACEMENT = "placement";
 export const LOOSE_FILE = "loose-file";
 export const LAYER_NAME = "layer-name";
 export const CROWDED_SLICE = "crowded-slice";
+export const LAYERED_TREE = "layered-tree";
+
+const ONE_PART = 1;
+const LAYERED_TREE_MESSAGE =
+  "is a layer, and a module tree has no layers. Move each module in it up to its own directory, named after what it does.";
 
 interface Compiled {
   readonly files: Matcher;
@@ -69,17 +74,36 @@ const positionFindings = (path: string, { instance, position }: Located): readon
   return [atFile({ path: reported, rule: LAYER_NAME, message: layerMessage(kind) })];
 };
 
+const treeFindings = ({ instance }: Located, within: string): readonly Finding[] =>
+  pipe(
+    Option.fromNullishOr(instance.kind.tree),
+    Option.flatMap((tree) =>
+      pipe(
+        below(tree.dir)(within),
+        Option.map(segments),
+        Option.filter((parts) => parts.length > ONE_PART),
+        Option.flatMap(Arr.head),
+        Option.filter((first) => Arr.contains(tree.layerNames, first)),
+        Option.map((first) => join(join(instance.dir)(tree.dir))(first)),
+      ),
+    ),
+    Option.match({
+      onNone: (): readonly Finding[] => [],
+      onSome: (dir) => [atFile({ path: dir, rule: LAYERED_TREE, message: LAYERED_TREE_MESSAGE })],
+    }),
+  );
+
 const findingsAt =
   (layout: Layout, compiled: (kind: Kind) => readonly Compiled[]) =>
   (path: string): readonly Finding[] =>
     pipe(
       layout.located(path),
       Arr.flatMap((located) => {
-        const own = (within: string): readonly Finding[] =>
-          Arr.appendAll(
-            placementFindings(compiled, path)(within, located.instance.kind),
-            positionFindings(path, located),
-          );
+        const own = (within: string): readonly Finding[] => [
+          ...placementFindings(compiled, path)(within, located.instance.kind),
+          ...positionFindings(path, located),
+          ...treeFindings(located, within),
+        ];
         return Option.match(layout.inner(located.instance)(path), {
           onNone: (): readonly Finding[] => [],
           onSome: own,

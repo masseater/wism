@@ -36,7 +36,7 @@ export default defineConfig({
 ```
 
 `presets` picks the concerns and defaults to all of them: `layers` turns on `layer-name`,
-`loose-file` and `layer-import`, `slices` turns on `cross-slice` and `crowded-slice`, `entries`
+`loose-file`, `layer-import` and `layered-tree`, `slices` turns on `cross-slice` and `crowded-slice`, `entries`
 turns on `public-api` and `wildcard-export`, `cycles` turns on `module-cycle`, `placement` turns on
 `placement`, and `links` turns on `link-target`. Each chosen rule is an error. Override one with
 `rules`, such as `"structure/link-target": "warn"`.
@@ -53,7 +53,7 @@ match. A file belongs to the innermost directory that holds a marker.
   `crowded` caps the modules of a layer or slice, and `moduleFiles` lets Rust use `features.rs`
   next to `features/`.
 - `tree` makes every folder under `dir` a module used only through its `entries`, with no cycles
-  between the modules of one folder.
+  between the modules of one folder, and no folder at the top of `dir` named in `layerNames`.
 
 `verticalSliceArchitecture` lays out `app`, `features` and `shared`, where the folders of
 `features` are slices that never import each other and are used through `index.*` or a
@@ -62,11 +62,14 @@ crate, whose module entries are `mod.rs` or `<module>.rs`. `skill` covers the Ag
 
 ## Rules
 
-`placement`, `loose-file`, `layer-name`, `layer-import`, `cross-slice`, `crowded-slice`,
-`public-api`, `wildcard-export`, `module-cycle` and `link-target`.
+`placement`, `loose-file`, `layer-name`, `layer-import`, `layered-tree`, `cross-slice`,
+`crowded-slice`, `public-api`, `wildcard-export`, `module-cycle` and `link-target`.
 
 - Move a module down a layer or into `shared` when `layer-import` or `cross-slice` fires.
 - Split `app` or a slice into more slices of `features` when `crowded-slice` fires.
+- Move each module of the layer up to its own folder under `src/`, named after what it does, when
+  `layered-tree` fires. `moduleTree` names the layers of Feature-Sliced Design and vertical slices
+  in `layerNames`.
 - Import a slice or module through its entry file, and export what others use from there, when
   `public-api` fires.
 - Move what two modules share into a third module that both import when `module-cycle` fires.

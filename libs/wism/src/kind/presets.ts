@@ -8,6 +8,16 @@ export const MODULE_TREE = "module-tree";
 
 export const SLICE_LAYERS: readonly string[] = ["app", "features", "shared"];
 
+const FEATURE_SLICED_LAYERS: readonly string[] = [
+  "app",
+  "processes",
+  "pages",
+  "widgets",
+  "features",
+  "entities",
+  "shared",
+];
+
 const SCRIPTS: readonly string[] = ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"];
 const RUST: readonly string[] = ["**/*.rs"];
 const TESTS: readonly string[] = ["**/*.test.*", "**/*.test.*.*", "**/fixtures/**"];
@@ -101,8 +111,20 @@ export const moduleTree = (options: PresetOptions = {}): Kind => {
     ...pathsOf(options),
     ...treePlacements(options),
     tree: byLanguage(options, {
-      rust: { dir, files: RUST, entries: ["mod.rs"], language: "rust" },
-      typescript: { dir, files: SCRIPTS, entries: ["index.*"], language: "typescript" },
+      rust: {
+        dir,
+        files: RUST,
+        entries: ["mod.rs"],
+        language: "rust",
+        layerNames: FEATURE_SLICED_LAYERS,
+      },
+      typescript: {
+        dir,
+        files: SCRIPTS,
+        entries: ["index.*"],
+        language: "typescript",
+        layerNames: FEATURE_SLICED_LAYERS,
+      },
     }),
   };
 };
