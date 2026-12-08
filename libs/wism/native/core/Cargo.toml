@@ -10,7 +10,7 @@ publish = false
 [dependencies]
 oxc_allocator = "=0.161.0"
 oxc_parser = "=0.161.0"
-oxc_resolver = "=11.24.3"
+oxc_resolver = "=11.25.0"
 oxc_span = "=0.161.0"
 oxc_syntax = "=0.161.0"
 proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
