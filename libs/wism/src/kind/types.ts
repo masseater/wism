@@ -4,25 +4,6 @@ export interface Placement {
   readonly message?: string;
 }
 
-export interface Crowded {
-  readonly layers: readonly string[];
-  readonly most: number;
-  readonly ignored: readonly string[];
-}
-
-export interface Layers {
-  readonly dir: string;
-  readonly files: readonly string[];
-  readonly order: readonly string[];
-  readonly sliced?: readonly string[];
-  readonly segmented?: readonly string[];
-  readonly loose?: readonly string[];
-  readonly entries?: readonly string[];
-  readonly open?: readonly string[];
-  readonly moduleFiles?: boolean;
-  readonly crowded?: Crowded;
-}
-
 /** @hime5 wism.kind-types.markers */
 export const MARKERS = { typescript: "package.json", rust: "Cargo.toml" } as const;
 
@@ -41,6 +22,5 @@ export interface Kind {
   readonly marker: string;
   readonly paths?: readonly string[];
   readonly placements?: readonly Placement[];
-  readonly layers?: Layers;
   readonly tree?: Tree;
 }

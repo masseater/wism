@@ -1,24 +1,14 @@
 import { below, join, matcher, segments } from "@r_masseater/path-kit";
 import type { Matcher } from "@r_masseater/path-kit";
-import { Array as Arr, Option, Record as Rec, pipe } from "effect";
+import { Array as Arr, Option, pipe } from "effect";
 
 import { atFile } from "#/finding.ts";
 import type { Finding } from "#/finding.ts";
 import type { Kind } from "#/kind/index.ts";
-import { asLayer } from "#/layout/index.ts";
-import type { Instance, Layout, Located } from "#/layout/index.ts";
+import type { Instance, Layout } from "#/layout/index.ts";
 
 /** @hime5 wism.placement.placement */
 export const PLACEMENT = "placement";
-
-/** @hime5 wism.placement.loose-file */
-export const LOOSE_FILE = "loose-file";
-
-/** @hime5 wism.placement.layer-name */
-export const LAYER_NAME = "layer-name";
-
-/** @hime5 wism.placement.crowded-slice */
-export const CROWDED_SLICE = "crowded-slice";
 
 /** @hime5 wism.placement.layered-tree */
 export const LAYERED_TREE = "layered-tree";
@@ -46,24 +36,6 @@ const compile = (kind: Kind): readonly Compiled[] =>
     })),
   );
 
-const layersDir = (kind: Kind): string =>
-  pipe(
-    Option.fromNullishOr(kind.layers),
-    Option.map(({ dir }) => dir),
-    Option.getOrElse(() => ""),
-  );
-
-const layerMessage = (kind: Kind): string =>
-  pipe(
-    Option.fromNullishOr(kind.layers),
-    Option.map(({ order }) => Arr.join(order, ", ")),
-    Option.getOrElse(() => ""),
-    (names) => `is not a layer. Use one of ${names}.`,
-  );
-
-const looseMessage = (kind: Kind): string =>
-  `sits directly in ${layersDir(kind)}/. Put it in a layer.`;
-
 const placementFindings =
   (compiled: (kind: Kind) => readonly Compiled[], path: string) =>
   (within: string, kind: Kind): readonly Finding[] =>
@@ -73,20 +45,7 @@ const placementFindings =
       Arr.map(({ message }) => atFile({ path, rule: PLACEMENT, message })),
     );
 
-const positionFindings = (path: string, { instance, position }: Located): readonly Finding[] => {
-  const { kind } = instance;
-  if (position.type === "loose") {
-    return [atFile({ path, rule: LOOSE_FILE, message: looseMessage(kind) })];
-  }
-  if (position.type !== "unknownLayer") {
-    return [];
-  }
-  const base = join(instance.dir)(join(layersDir(kind))(position.layer));
-  const reported = Option.match(below(base)(path), { onNone: () => path, onSome: () => base });
-  return [atFile({ path: reported, rule: LAYER_NAME, message: layerMessage(kind) })];
-};
-
-const treeFindings = ({ instance }: Located, within: string): readonly Finding[] =>
+const treeFindings = (instance: Instance, within: string): readonly Finding[] =>
   pipe(
     Option.fromNullishOr(instance.kind.tree),
     Option.flatMap((tree) =>
@@ -109,14 +68,13 @@ const findingsAt =
   (layout: Layout, compiled: (kind: Kind) => readonly Compiled[]) =>
   (path: string): readonly Finding[] =>
     pipe(
-      layout.located(path),
-      Arr.flatMap((located) => {
+      layout.owners(path),
+      Arr.flatMap((instance) => {
         const own = (within: string): readonly Finding[] => [
-          ...placementFindings(compiled, path)(within, located.instance.kind),
-          ...positionFindings(path, located),
-          ...treeFindings(located, within),
+          ...placementFindings(compiled, path)(within, instance.kind),
+          ...treeFindings(instance, within),
         ];
-        return Option.match(layout.inner(located.instance)(path), {
+        return Option.match(layout.inner(instance)(path), {
           onNone: (): readonly Finding[] => [],
           onSome: own,
         });
@@ -124,49 +82,6 @@ const findingsAt =
     );
 
 const keyOf = ({ path, rule, message }: Finding): string => `${path}\0${rule}\0${message}`;
-
-const crowdedAt =
-  (layout: Layout) =>
-  (instance: Instance): readonly Finding[] =>
-    pipe(
-      Option.fromNullishOr(instance.kind.layers),
-      Option.flatMap((layers) =>
-        Option.map(Option.fromNullishOr(layers.crowded), (crowded) => ({ layers, crowded })),
-      ),
-      Option.map(({ layers, crowded }) => {
-        const ignored = matcher(crowded.ignored);
-        const counted = pipe(
-          layout.files,
-          Arr.filter((file) => !ignored(file)),
-          Arr.flatMap((file) =>
-            pipe(
-              asLayer(layout.locate(instance)(file)),
-              Option.filter(({ layer }) => Arr.contains(crowded.layers, layer)),
-              Option.map(({ layer, slice }) =>
-                slice.pipe(
-                  Option.match({ onNone: () => layer, onSome: join(layer) }),
-                  join(join(instance.dir)(layers.dir)),
-                ),
-              ),
-              Option.toArray,
-            ),
-          ),
-        );
-        return pipe(
-          Arr.groupBy(counted, (dir) => dir),
-          Rec.toEntries,
-          Arr.filter(([, members]) => members.length > crowded.most),
-          Arr.map(([dir, members]) =>
-            atFile({
-              path: dir,
-              rule: CROWDED_SLICE,
-              message: `holds ${String(members.length)} modules, more than ${String(crowded.most)}. Split it into slices of features, one for each thing the code does.`,
-            }),
-          ),
-        );
-      }),
-      Option.getOrElse((): readonly Finding[] => []),
-    );
 
 export const checkPlacement = (layout: Layout): readonly Finding[] => {
   const compiled = new Map(
@@ -181,5 +96,5 @@ export const checkPlacement = (layout: Layout): readonly Finding[] => {
     Arr.flatMap(findingsAt(layout, lookup)),
     Arr.map((item) => [keyOf(item), item] as const),
   );
-  return [...new Map(keyed).values(), ...pipe(layout.instances, Arr.flatMap(crowdedAt(layout)))];
+  return [...new Map(keyed).values()];
 };

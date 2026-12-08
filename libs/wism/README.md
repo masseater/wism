@@ -12,27 +12,22 @@ without its own native build. The official presets are the `@r_masseater/wism/pr
 ```ts
 import "@r_masseater/wism/vite";
 import type { Rule } from "@r_masseater/wism";
-import { moduleTree, skill, structure, verticalSliceArchitecture } from "@r_masseater/wism/presets";
+import { moduleTree, skill, structure } from "@r_masseater/wism/presets";
 import { defineConfig } from "vite-plus";
 
-const noSharedToApp: Rule = {
-  meta: { description: "shared never links into app" },
+const noGenerated: Rule = {
+  meta: { description: "nothing imports the generated folder" },
   check: ({ edges, report }) => {
     for (const edge of edges) {
-      if (edge.from.includes("/shared/") && edge.specifier.includes("/app/")) {
-        report({ path: edge.from, line: edge.line, message: "points into app" });
+      if (edge.specifier.includes("/generated/")) {
+        report({ path: edge.from, line: edge.line, message: "imports generated code" });
       }
     }
   },
 };
 
 const layout = structure({
-  kinds: [
-    verticalSliceArchitecture({ paths: ["apps/*"] }),
-    moduleTree({ paths: ["libs/*"] }),
-    moduleTree({ language: "rust" }),
-    skill(),
-  ],
+  kinds: [moduleTree({ paths: ["apps/*", "libs/*"] }), moduleTree({ language: "rust" }), skill()],
 });
 
 export default defineConfig({
@@ -40,9 +35,9 @@ export default defineConfig({
     ...layout,
     plugins: {
       ...layout.plugins,
-      local: { rules: { "no-shared-to-app": noSharedToApp } },
+      local: { rules: { "no-generated": noGenerated } },
     },
-    rules: { ...layout.rules, "local/no-shared-to-app": "error" },
+    rules: { ...layout.rules, "local/no-generated": "error" },
     ignores: ["**/fixtures/**"],
   },
 });
@@ -52,30 +47,26 @@ Run `wism` to check the files git tracks, or call `lint` from code.
 
 ## Kinds
 
-| Kind                               | Layout                                                                                                                                                                |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `verticalSliceArchitecture`        | `src/app`, `src/features` and `src/shared`. Each folder of `features` is a slice used only through its `index.*` or a `*.server.*` file, and `shared` holds segments. |
-| `moduleTree`                       | No layers. Each folder under `src/` is a module used only through its `index.*`, and modules never import each other in a cycle.                                      |
-| `moduleTree({ language: "rust" })` | The same tree for a Cargo crate, where a module is used only through its `mod.rs` or `<module>.rs`.                                                                   |
-| `skill`                            | The Agent Skill layout.                                                                                                                                               |
+| Kind                               | Layout                                                                                                                           |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `moduleTree`                       | No layers. Each folder under `src/` is a module used only through its `index.*`, and modules never import each other in a cycle. |
+| `moduleTree({ language: "rust" })` | The same tree for a Cargo crate, where a module is used only through its `mod.rs` or `<module>.rs`.                              |
+| `skill`                            | The Agent Skill layout.                                                                                                          |
 
 ## Presets
 
-| Preset      | Rules                                                      |
-| ----------- | ---------------------------------------------------------- |
-| `layers`    | `layer-name`, `loose-file`, `layer-import`, `layered-tree` |
-| `slices`    | `cross-slice`, `crowded-slice`                             |
-| `entries`   | `public-api`, `wildcard-export`                            |
-| `cycles`    | `module-cycle`                                             |
-| `placement` | `placement`                                                |
-| `links`     | `link-target`                                              |
+| Preset      | Rules                           |
+| ----------- | ------------------------------- |
+| `entries`   | `public-api`, `wildcard-export` |
+| `cycles`    | `module-cycle`                  |
+| `placement` | `placement`, `layered-tree`     |
+| `links`     | `link-target`                   |
 
 `presets` defaults to all of them. Every rule of a chosen preset is an error, named
 `structure/<rule>`. Override one with `rules`, such as `"structure/link-target": "warn"`.
-`crowded-slice` reports `app` or a slice that holds more than 40 modules, not counting tests and
-fixtures. `layered-tree` reports a folder at the top of a module tree named after a layer of
-Feature-Sliced Design or vertical slices (`app`, `processes`, `pages`, `widgets`, `features`,
-`entities`, `shared`), because a module tree has no layers.
+`layered-tree` reports a folder at the top of a module tree named after a layer of
+Feature-Sliced Design (`app`, `processes`, `pages`, `widgets`, `features`, `entities`, `shared`),
+because a module tree has no layers.
 
 The preset rules run in TypeScript on the import graph that the engine has read, so they need no native build of their own.
 

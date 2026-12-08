@@ -14,7 +14,7 @@ import { afterAll, expect, test } from "vite-plus/test";
 
 import type { Diagnostic, WismConfig } from "#/config/index.ts";
 import type { WismError } from "#/errors.ts";
-import { moduleTree, skill, verticalSliceArchitecture } from "#/kind/index.ts";
+import { moduleTree, skill } from "#/kind/index.ts";
 import { lint } from "#/lint.ts";
 
 import { structure } from "./preset.ts";
@@ -30,10 +30,8 @@ const MODULE = "export const value = 1;\n";
 /** @hime5 wism.test.preset.preset */
 const PRESET: WismConfig = structure({
   kinds: [
-    verticalSliceArchitecture({ paths: ["libs/kit"] }),
-    verticalSliceArchitecture({ paths: ["libs/core"], language: "rust" }),
-    moduleTree({ paths: ["libs/tree"] }),
-    moduleTree({ paths: ["libs/tcore"], language: "rust" }),
+    moduleTree({ paths: ["libs/kit", "libs/tree"] }),
+    moduleTree({ paths: ["libs/core", "libs/tcore"], language: "rust" }),
     skill(),
   ],
 });
@@ -73,96 +71,60 @@ const found = (diagnostics: readonly Diagnostic[]): readonly string[] =>
     Arr.map(({ rule, path, line }) => `${rule} ${path}:${String(line)}`),
   );
 
-test("accepts a layered workspace, crate and skill", () =>
+test("accepts a workspace, crate and skill laid out as modules", () =>
   Effect.gen(function* accepts() {
     const diagnostics = yield* lintTree({
       "libs/kit/package.json": `{ "name": "kit" }`,
       "libs/kit/vite.config.ts": MODULE,
-      "libs/kit/bin/kit.ts": `import { run } from "../src/app/index.ts";\nrun();\n`,
-      "libs/kit/src/app/index.ts": `export { run } from "#/features/run-kit/index.ts";\n`,
-      "libs/kit/src/features/run-kit/index.ts": `export { run } from "./model/run.ts";\n`,
-      "libs/kit/src/features/run-kit/model/run.ts": `import { job } from "../../../shared/job/index.ts";\nexport const run = () => job;\n`,
-      "libs/kit/src/shared/job/index.ts": `export const job = 1;\n`,
-      "libs/kit/src/shared/lib/text.ts": MODULE,
-      "libs/kit/README.md": "[run](./src/app/index.ts)\n",
-      "libs/core/Cargo.toml": `[package]\nname = "core"\n`,
-      "libs/core/src/lib.rs": "mod features;\nmod shared;\n",
-      "libs/core/src/features/mod.rs": "pub mod sync_notes;\n",
-      "libs/core/src/features/sync_notes/mod.rs": "use crate::shared::note::Note;\n",
-      "libs/core/src/shared/mod.rs": "pub mod note;\n",
-      "libs/core/src/shared/note.rs": "pub struct Note;\n",
-      "skills/write/SKILL.md": "# write\n\n[style](references/style.md)\n",
-      "skills/write/references/style.md": "# style\n",
-    });
-
-    expect(found(diagnostics)).toStrictEqual([]);
-  }).pipe(services.runPromise));
-
-test("reports files outside the layout and imports against the layers", () =>
-  Effect.gen(function* reports() {
-    const diagnostics = yield* lintTree({
-      "libs/kit/package.json": `{ "name": "kit" }`,
-      "libs/kit/kit.ts": MODULE,
-      "libs/kit/src/index.ts": MODULE,
-      "libs/kit/src/utils/a.ts": MODULE,
-      "libs/kit/src/shared/job/index.ts": `import { run } from "../../features/run-kit/index.ts";\nexport const job = run;\n`,
-      "libs/kit/src/features/run-kit/index.ts": `export * from "./model/run.ts";\n`,
-      "libs/kit/src/features/run-kit/model/run.ts": `export { read as run } from "../../read-kit/model/read.ts";\n`,
-      "libs/kit/src/features/read-kit/index.ts": MODULE,
-      "libs/kit/src/features/read-kit/model/read.ts": `export const read = 1;\n`,
-      "libs/kit/README.md": "[gone](./docs/gone.md)\n",
-      "libs/core/Cargo.toml": `[package]\nname = "core"\n`,
-      "libs/core/src/lib.rs": "mod shared;\n",
-      "libs/core/src/shared/note.rs": "pub fn note() { log!(crate::features::sync::go()); }\n",
-      "skills/write/SKILL.md": "# write\n",
-      "skills/write/notes.txt": "x\n",
-    });
-
-    expect(found(diagnostics)).toStrictEqual([
-      "structure/layer-import libs/core/src/shared/note.rs:1",
-      "structure/link-target libs/kit/README.md:1",
-      "structure/placement libs/kit/kit.ts:1",
-      "structure/wildcard-export libs/kit/src/features/run-kit/index.ts:1",
-      "structure/cross-slice libs/kit/src/features/run-kit/model/run.ts:1",
-      "structure/loose-file libs/kit/src/index.ts:1",
-      "structure/layer-import libs/kit/src/shared/job/index.ts:1",
-      "structure/layer-name libs/kit/src/utils:1",
-      "structure/placement skills/write/notes.txt:1",
-    ]);
-  }).pipe(services.runPromise));
-
-test("follows what the presets allow and forbid", () =>
-  Effect.gen(function* presets() {
-    const diagnostics = yield* lintTree({
-      "libs/kit/package.json": `{ "name": "kit", "imports": { "#/*": "./src/*" } }`,
       "libs/kit/alchemy.run.ts": MODULE,
       "libs/kit/env.d.ts": MODULE,
-      "libs/kit/scripts/build.ts": MODULE,
-      "libs/kit/src/app/index.ts": `import { login } from "#/features/auth/login/index.js";\nimport pkg from "pkg";\nimport fs from "node:fs";\nexport const app = [login, pkg, fs];\n`,
-      "libs/kit/src/features/auth/login/index.ts": `export { login } from "./model/login.ts";\n`,
-      "libs/kit/src/features/auth/login/model/login.ts": `import { button } from "../../../../shared/ui/button.ts";\nimport { types } from "../../../../shared/config/types.ts";\nexport const login = [button, types];\n`,
-      "libs/kit/src/features/auth/login/save.server.ts": MODULE,
-      "libs/kit/src/app/generated.ts": `import { value } from "../features/auth/login/save.server.ts";\nexport const saved = value;\n`,
-      "libs/kit/src/shared/ui/button.ts": `export const button = 1;\n`,
-      "libs/kit/src/shared/config/index.ts": MODULE,
-      "libs/kit/src/shared/config/types.ts": `export const types = 1;\n`,
-      "libs/kit/node_modules/pkg/package.json": `{ "name": "pkg", "main": "index.js" }`,
-      "libs/kit/node_modules/pkg/index.js": MODULE,
+      "libs/kit/bin/kit.ts": `import { run } from "../src/index.ts";\nrun();\n`,
+      "libs/kit/src/index.ts": `export { run } from "./run-kit/index.ts";\n`,
+      "libs/kit/src/run-kit/index.ts": `export { run } from "./run.ts";\n`,
+      "libs/kit/src/run-kit/run.ts": `import { job } from "../job/index.ts";\nexport const run = () => job;\n`,
+      "libs/kit/src/job/index.ts": `export const job = 1;\n`,
+      "libs/kit/README.md": "[run](./src/index.ts)\n",
       "libs/core/Cargo.toml": `[package]\nname = "core"\n`,
-      "libs/core/src/main.rs": "fn main() {}\n",
+      "libs/core/src/lib.rs": "mod sync_notes;\nmod note;\n",
+      "libs/core/src/sync_notes/mod.rs": "use crate::note::Note;\n",
+      "libs/core/src/note.rs": "pub struct Note;\n",
       "libs/core/tests/run.rs": "#[test]\nfn run() {}\n",
       "libs/core/benches/speed.rs": "fn main() {}\n",
-      "libs/core/examples/demo.rs": "fn main() {}\n",
-      "skills/write/SKILL.md": "# write\n",
+      "skills/write/SKILL.md": "# write\n\n[style](references/style.md)\n",
+      "skills/write/references/style.md": "# style\n",
       "skills/write/usecases/draft.md": "# draft\n",
       "skills/write/scripts/check.ts": MODULE,
       "skills/write/assets/logo.svg": "<svg/>\n",
     });
 
+    expect(found(diagnostics)).toStrictEqual([]);
+  }).pipe(services.runPromise));
+
+test("reports files outside the layout, layers and missing link targets", () =>
+  Effect.gen(function* reports() {
+    const diagnostics = yield* lintTree({
+      "libs/kit/package.json": `{ "name": "kit" }`,
+      "libs/kit/kit.ts": MODULE,
+      "libs/kit/scripts/build.ts": MODULE,
+      "libs/kit/src/index.ts": MODULE,
+      "libs/kit/src/features/run-kit/index.ts": MODULE,
+      "libs/kit/README.md": "[gone](./docs/gone.md)\n",
+      "libs/core/Cargo.toml": `[package]\nname = "core"\n`,
+      "libs/core/src/lib.rs": "mod shared;\n",
+      "libs/core/src/shared/mod.rs": "pub struct Note;\n",
+      "libs/core/examples/demo.rs": "fn main() {}\n",
+      "skills/write/SKILL.md": "# write\n",
+      "skills/write/notes.txt": "x\n",
+    });
+
     expect(found(diagnostics)).toStrictEqual([
       "structure/placement libs/core/examples/demo.rs:1",
+      "structure/layered-tree libs/core/src/shared:1",
+      "structure/link-target libs/kit/README.md:1",
+      "structure/placement libs/kit/kit.ts:1",
       "structure/placement libs/kit/scripts/build.ts:1",
-      "structure/public-api libs/kit/src/features/auth/login/model/login.ts:2",
+      "structure/layered-tree libs/kit/src/features:1",
+      "structure/placement skills/write/notes.txt:1",
     ]);
   }).pipe(services.runPromise));
 
@@ -171,11 +133,11 @@ test("follows the severities set over the preset and keeps its ignores", () =>
     const tree = {
       "libs/kit/package.json": `{ "name": "kit" }`,
       "libs/kit/kit.ts": MODULE,
-      "libs/kit/src/index.ts": MODULE,
+      "libs/kit/src/shared/index.ts": MODULE,
     };
     const diagnostics = yield* lintTree(tree, {
       ...PRESET,
-      rules: { ...PRESET.rules, "structure/placement": "warn", "structure/loose-file": "off" },
+      rules: { ...PRESET.rules, "structure/placement": "warn", "structure/layered-tree": "off" },
     });
 
     expect(
@@ -191,12 +153,13 @@ test("follows the severities set over the preset and keeps its ignores", () =>
 
 test("turns on only the rules of the chosen presets", () =>
   Effect.gen(function* chosen() {
-    const kinds = [verticalSliceArchitecture({ paths: ["libs/*"] })];
+    const kinds = [moduleTree({ paths: ["libs/*"] })];
     const diagnostics = yield* lintTree(
       {
         "libs/kit/package.json": `{ "name": "kit" }`,
         "libs/kit/kit.ts": MODULE,
-        "libs/kit/src/index.ts": MODULE,
+        "libs/kit/src/index.ts": `export * from "./ask/index.ts";\n`,
+        "libs/kit/src/ask/index.ts": MODULE,
         "libs/kit/README.md": "[gone](./gone.md)\n",
       },
       structure({ kinds, presets: ["placement", "links"] }),

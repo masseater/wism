@@ -1,22 +1,8 @@
 import { Array as Arr, Option, Record as Rec, pipe } from "effect";
 
-import {
-  CROSS_SLICE,
-  LAYER_IMPORT,
-  LINK_TARGET,
-  PUBLIC_API,
-  WILDCARD_EXPORT,
-  checkImports,
-} from "#/check-imports/index.ts";
+import { LINK_TARGET, PUBLIC_API, WILDCARD_EXPORT, checkImports } from "#/check-imports/index.ts";
 import { MODULE_CYCLE, checkModules } from "#/check-modules/index.ts";
-import {
-  CROWDED_SLICE,
-  LAYERED_TREE,
-  LAYER_NAME,
-  LOOSE_FILE,
-  PLACEMENT,
-  checkPlacement,
-} from "#/check-placement/index.ts";
+import { LAYERED_TREE, PLACEMENT, checkPlacement } from "#/check-placement/index.ts";
 import type { GraphEdge, Plugin, Rule, RuleEntry, WismConfig } from "#/config/index.ts";
 import type { Finding } from "#/finding.ts";
 import type { Kind } from "#/kind/index.ts";
@@ -29,13 +15,8 @@ export const STRUCTURE_PLUGIN = "structure";
 /** @hime5 wism.preset.descriptions */
 const DESCRIPTIONS: Readonly<Record<string, string>> = {
   [PLACEMENT]: "Each file sits where its kind allows",
-  [LOOSE_FILE]: "No module sits directly in the layers directory",
   [LAYERED_TREE]: "A module tree has no directory named after a layer",
-  [LAYER_NAME]: "Each directory under the layers directory is a layer",
-  [LAYER_IMPORT]: "A layer only uses the layers below it",
-  [CROSS_SLICE]: "Slices of one layer do not use each other",
-  [CROWDED_SLICE]: "No slice or app layer holds most of the modules",
-  [PUBLIC_API]: "Other slices and modules are used through their entry file",
+  [PUBLIC_API]: "Other modules are used through their entry file",
   [WILDCARD_EXPORT]: "An entry file names what it exports",
   [MODULE_CYCLE]: "Modules of one directory do not import each other in a cycle",
   [LINK_TARGET]: "A Markdown link points at a tracked file",
@@ -46,18 +27,16 @@ const ERROR: RuleEntry = "error";
 
 /** @hime5 wism.preset.presets */
 export const PRESETS = {
-  layers: [LAYER_NAME, LOOSE_FILE, LAYER_IMPORT, LAYERED_TREE],
-  slices: [CROSS_SLICE, CROWDED_SLICE],
   entries: [PUBLIC_API, WILDCARD_EXPORT],
   cycles: [MODULE_CYCLE],
-  placement: [PLACEMENT],
+  placement: [PLACEMENT, LAYERED_TREE],
   links: [LINK_TARGET],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
 export type PresetName = keyof typeof PRESETS;
 
 /** @hime5 wism.preset.all */
-const ALL: readonly PresetName[] = ["layers", "slices", "entries", "cycles", "placement", "links"];
+const ALL: readonly PresetName[] = ["entries", "cycles", "placement", "links"];
 
 export interface StructureOptions {
   readonly kinds: readonly Kind[];
