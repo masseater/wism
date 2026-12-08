@@ -3,19 +3,12 @@ import { expect, test } from "vite-plus/test";
 
 import { decodeGraph, decodeNotUtf8 } from "./graph.ts";
 
-/**
- * Bytes in one 32-bit word of the encoded graph buffer.
- * @hime5 wism.test.graph.word
- */
+/** @hime5 wism.test.graph.word Bytes in one 32-bit word of the encoded graph buffer. */
 const WORD = 4;
 
-/**
- * Starting byte offset of the first string in the encoded string table.
- * @hime5 wism.test.graph.padding
- */
+/** @hime5 wism.test.graph.padding Starting byte offset of the first string in the encoded string table. */
 const PADDING = 0;
 
-/** Numeric fields of one encoded import edge as the native addon writes them. */
 interface Words {
   readonly from: number;
   readonly kind: number;
@@ -26,7 +19,6 @@ interface Words {
   readonly wildcard: number;
 }
 
-/** Flattens an edge into the word order of the encoded buffer. */
 const wordsOf = (edge: Words): readonly number[] => [
   edge.from,
   edge.kind,
@@ -37,10 +29,6 @@ const wordsOf = (edge: Words): readonly number[] => [
   edge.wildcard,
 ];
 
-/**
- * Encodes edges, strings and non-UTF-8 file indexes into the buffer layout the native graph decoder
- * reads.
- */
 const encode = (
   edges: readonly Words[],
   strings: readonly string[],
@@ -129,10 +117,7 @@ test("decodes a graph without edges", () => {
   expect(decodeGraph(["a.ts"])(encode([], []))).toStrictEqual([]);
 });
 
-/**
- * Index of the second file, marked as not UTF-8 in the decoding test.
- * @hime5 wism.test.graph.second
- */
+/** @hime5 wism.test.graph.second Index of the second file, marked as not UTF-8 in the decoding test. */
 const SECOND = 1;
 
 test("decodes the files that are not UTF-8 after the strings", () => {

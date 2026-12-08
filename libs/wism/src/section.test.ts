@@ -3,11 +3,7 @@ import { expect, test } from "vite-plus/test";
 import { format } from "./format.ts";
 import { wismPathspecs, wismSection } from "./section.ts";
 
-/**
- * Git pathspecs that leave out vendored, generated and documentation files, which every listing of
- * the repository is expected to end with.
- * @hime5 wism.test.section.unowned-excludes
- */
+/** @hime5 wism.test.section.unowned-excludes Git pathspecs that leave out vendored, generated and documentation files, which every listing of the repository is expected to end with. */
 const UNOWNED = [
   ":(exclude,attr:linguist-vendored)",
   ":(exclude,attr:linguist-generated)",

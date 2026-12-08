@@ -20,27 +20,17 @@ import { definePlugin, defineRule } from "#/rule/index.ts";
 import { lint } from "./index.ts";
 import type { Diagnostic, GraphEdge, RuleContext, WismConfig, WismError } from "./index.ts";
 
-/**
- * Node file system and path runtime shared by the wism lint tests.
- * @hime5 wism.test.lint.services
- */
+/** @hime5 wism.test.lint.services Node file system and path runtime shared by the wism lint tests. */
 const services = ManagedRuntime.make(nodeServices);
 
 afterAll(() => services.dispose());
 
-/**
- * Trivial module source used for every script file in the fixtures.
- * @hime5 wism.test.lint.module-source
- */
+/** @hime5 wism.test.lint.module-source Trivial module source used for every script file in the fixtures. */
 const MODULE = "export const value = 1;\n";
 
-/**
- * Config with no plugins and no rules.
- * @hime5 wism.test.lint.empty-config
- */
+/** @hime5 wism.test.lint.empty-config Config with no plugins and no rules. */
 const NOTHING: WismConfig = {};
 
-/** Writes files into a temporary repository and lints them with a config. */
 const lintTree = (
   tree: Readonly<Record<string, string | Uint8Array>>,
   config: WismConfig = NOTHING,
@@ -106,10 +96,7 @@ test("runs plugin rules on the graph and follows rule severities", () =>
     ).toStrictEqual(["warn local/no-job"]);
   }).pipe(services.runPromise));
 
-/**
- * TypeScript and Rust workspaces whose imports make the expected graph.
- * @hime5 wism.test.lint.graph-tree
- */
+/** @hime5 wism.test.lint.graph-tree TypeScript and Rust workspaces whose imports make the expected graph. */
 const GRAPH_TREE: Readonly<Record<string, string>> = {
   "libs/kit/package.json": `{ "name": "kit" }`,
   "libs/kit/src/app/index.ts": `export * from "../entities/job/index.ts";\n`,
@@ -118,10 +105,7 @@ const GRAPH_TREE: Readonly<Record<string, string>> = {
   "libs/core/src/features/sync.rs": "use crate::entities::note::Note;\n",
 };
 
-/**
- * Import edges rules must receive for the graph fixture, one to a file and one to a Rust module.
- * @hime5 wism.test.lint.graph-edges
- */
+/** @hime5 wism.test.lint.graph-edges Import edges rules must receive for the graph fixture, one to a file and one to a Rust module. */
 const GRAPH_EDGES: readonly GraphEdge[] = [
   {
     from: "libs/kit/src/app/index.ts",
@@ -141,7 +125,6 @@ const GRAPH_EDGES: readonly GraphEdge[] = [
   },
 ];
 
-/** Config with one rule that passes its context to a callback, so the test can inspect it. */
 const keeping = (keep: (context: RuleContext) => void): WismConfig => ({
   plugins: {
     local: definePlugin({
@@ -197,10 +180,7 @@ test("finds nothing without rules or files", () =>
     expect([withoutRules, withoutFiles]).toStrictEqual([[], []]);
   }).pipe(services.runPromise));
 
-/**
- * Bytes that are not valid UTF-8, to check such a file is reported.
- * @hime5 wism.test.lint.not-utf8-bytes
- */
+/** @hime5 wism.test.lint.not-utf8-bytes Bytes that are not valid UTF-8, to check such a file is reported. */
 const NOT_UTF8 = Buffer.from("fffe", "hex");
 
 test("reports a file that is not UTF-8 instead of skipping it", () =>

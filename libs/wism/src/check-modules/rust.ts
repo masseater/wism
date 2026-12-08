@@ -20,37 +20,21 @@ import {
 } from "./paths.ts";
 import type { Found, Owned } from "./paths.ts";
 
-/**
- * Recognizes a Rust source file.
- * @hime5 wism.rust.rust-file
- */
+/** @hime5 wism.rust.rust-file Recognizes a Rust source file. */
 const RUST_FILE = /\.rs$/u;
 
-/**
- * File name that makes a directory a Rust module.
- * @hime5 wism.rust.module-index
- */
+/** @hime5 wism.rust.module-index File name that makes a directory a Rust module. */
 const MODULE_INDEX = "mod";
 
-/**
- * Crate root files, which are the module at the top of the tree.
- * @hime5 wism.rust.roots
- */
+/** @hime5 wism.rust.roots Crate root files, which are the module at the top of the tree. */
 const ROOTS: readonly string[] = ["lib", "main"];
 
-/**
- * Directory of extra binaries, each its own crate root.
- * @hime5 wism.rust.binaries
- */
+/** @hime5 wism.rust.binaries Directory of extra binaries, each its own crate root. */
 const BINARIES = "bin";
 
-/**
- * Count of no path segments.
- * @hime5 wism.rust.zero
- */
+/** @hime5 wism.rust.zero Count of no path segments. */
 const ZERO = 0;
 
-/** Finds the module path a Rust file defines. */
 export const moduleOf = (rest: string): Option.Option<readonly string[]> => {
   const parts = segments(Str.replace(RUST_FILE, "")(rest));
   if (Option.contains(Arr.head(parts), BINARIES) && parts.length > ONE) {
@@ -65,7 +49,6 @@ export const moduleOf = (rest: string): Option.Option<readonly string[]> => {
   return Option.some(parts);
 };
 
-/** Finds the deepest known module an import path names. */
 const longestModule = (known: ReadonlySet<string>, target: readonly string[]): readonly string[] =>
   pipe(
     Arr.range(ZERO, target.length),
@@ -75,7 +58,6 @@ const longestModule = (known: ReadonlySet<string>, target: readonly string[]): r
     Option.getOrElse((): readonly string[] => []),
   );
 
-/** Judges a Rust import that reaches into a module past its entry. */
 const rustFound =
   (owned: Owned, edge: GraphEdge, to: readonly string[]) =>
   (from: readonly string[]): Found => {
@@ -100,7 +82,6 @@ const rustFound =
     };
   };
 
-/** Judges a Rust import between modules of one crate. */
 export const rustEdge =
   (layout: Layout, modules: (instance: Instance) => ReadonlySet<string>) =>
   (edge: GraphEdge, target: readonly string[]): Found =>
@@ -119,7 +100,6 @@ export const rustEdge =
       merged,
     );
 
-/** Lists the modules each crate defines. */
 export const modulesBy = (layout: Layout): ((instance: Instance) => ReadonlySet<string>) => {
   const byInstance = new Map<Instance, Set<string>>();
   const known = pipe(

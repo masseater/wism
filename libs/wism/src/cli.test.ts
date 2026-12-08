@@ -17,52 +17,30 @@ import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
 import { afterAll, expect, test } from "vite-plus/test";
 
-/**
- * Exit status of a run without errors.
- * @hime5 wism.test.cli.passed
- */
+/** @hime5 wism.test.cli.passed Exit status of a run without errors. */
 const PASSED = 0;
 
-/**
- * Exit status of a run that found errors.
- * @hime5 wism.test.cli.failed
- */
+/** @hime5 wism.test.cli.failed Exit status of a run that found errors. */
 const FAILED = 1;
 
-/**
- * Time allowed for a test that spawns the command and git.
- * @hime5 wism.test.cli.timeout
- */
+/** @hime5 wism.test.cli.timeout Time allowed for a test that spawns the command and git. */
 const CLI_TIMEOUT = 120_000;
 
-/**
- * Count of misplaced scripts in the fixture repository.
- * @hime5 wism.test.cli.misplaced-count
- */
+/** @hime5 wism.test.cli.misplaced-count Count of misplaced scripts in the fixture repository. */
 const MISPLACED_COUNT = 2;
 
-/**
- * Node runtime shared by the command tests.
- * @hime5 wism.test.cli.services
- */
+/** @hime5 wism.test.cli.services Node runtime shared by the command tests. */
 const services = ManagedRuntime.make(nodeServices);
 
 afterAll(() => services.dispose());
 
-/**
- * Inline plugin source with one rule reporting TypeScript files outside src.
- * @hime5 wism.test.cli.plugin-source
- */
+/** @hime5 wism.test.cli.plugin-source Inline plugin source with one rule reporting TypeScript files outside src. */
 const PLUGIN = `{ rules: { "outside-src": { meta: { description: "Scripts sit in src/" }, check: ({ files, report }) => { for (const path of files) { if (path.endsWith(".ts") && !path.includes("/src/")) { report({ path, message: "sits outside src/." }); } } } } } }`;
 
-/** Vite config source that enables the inline rule at a severity, with extra section text. */
 const configWith = (section: string, severity = "error"): string =>
   `export default {\n  wism: {\n    plugins: { local: ${PLUGIN} },\n    rules: { "local/outside-src": "${severity}" },\n    ${section}\n  },\n};\n`;
 
-/**
- * Two workspaces, each with one script outside src.
- * @hime5 wism.test.cli.misplaced-tree
- */
+/** @hime5 wism.test.cli.misplaced-tree Two workspaces, each with one script outside src. */
 const MISPLACED: Readonly<Record<string, string>> = {
   "libs/kit/package.json": "{}\n",
   "libs/kit/src/index.ts": "export const ok = 1;\n",
@@ -71,25 +49,19 @@ const MISPLACED: Readonly<Record<string, string>> = {
   "libs/other/other.ts": "export const loose = 1;\n",
 };
 
-/** Decodes a byte stream into one string. */
 const textOf = <Err, Req>(
   stream: Stream.Stream<Uint8Array, Err, Req>,
 ): Effect.Effect<string, Err, Req> => stream.pipe(Stream.decodeText(), Stream.mkString);
 
-/** Output and exit status of one command run. */
 interface Ran {
   readonly stdout: string;
   readonly stderr: string;
   readonly status: number;
 }
 
-/**
- * Result of a run with no output that passes.
- * @hime5 wism.test.cli.clean-run
- */
+/** @hime5 wism.test.cli.clean-run Result of a run with no output that passes. */
 const CLEAN: Ran = { stdout: "", stderr: "", status: PASSED };
 
-/** Writes files under a root, creating their folders. */
 const writeTree = (
   root: string,
   tree: Readonly<Record<string, string>>,
@@ -109,7 +81,6 @@ const writeTree = (
     );
   });
 
-/** Runs the command in a temporary git repository with the given files and arguments. */
 const run = (
   tree: Readonly<Record<string, string>>,
   args: readonly string[] = [],
@@ -139,7 +110,6 @@ const run = (
     return ran;
   }).pipe(Effect.scoped);
 
-/** Non-empty lines of the command output. */
 const linesOf = (stdout: string): readonly string[] =>
   pipe(Str.trimEnd(stdout), Str.split("\n"), Arr.filter(Str.isNonEmpty));
 
@@ -219,7 +189,6 @@ test(
   CLI_TIMEOUT,
 );
 
-/** Tells whether a received span is the lint span of the wism service. */
 const isLint = (span: ReceivedSpan): boolean =>
   span.resource["service.name"] === "wism" && span.name === "wism.lint";
 

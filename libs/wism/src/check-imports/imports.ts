@@ -8,49 +8,27 @@ import type { Layers } from "#/kind/index.ts";
 import { asLayer } from "#/layout/index.ts";
 import type { Instance, LayerPosition, Layout, Located } from "#/layout/index.ts";
 
-/**
- * Rule that a layer uses only the layers below it.
- * @hime5 wism.imports.layer-import
- */
+/** @hime5 wism.imports.layer-import Rule that a layer uses only the layers below it. */
 export const LAYER_IMPORT = "layer-import";
 
-/**
- * Rule that slices of one layer do not use each other.
- * @hime5 wism.imports.cross-slice
- */
+/** @hime5 wism.imports.cross-slice Rule that slices of one layer do not use each other. */
 export const CROSS_SLICE = "cross-slice";
 
-/**
- * Rule that code outside a slice imports only its entry.
- * @hime5 wism.imports.public-api
- */
+/** @hime5 wism.imports.public-api Rule that code outside a slice imports only its entry. */
 export const PUBLIC_API = "public-api";
 
-/**
- * Rule against entries that re-export everything from a module.
- * @hime5 wism.imports.wildcard-export
- */
+/** @hime5 wism.imports.wildcard-export Rule against entries that re-export everything from a module. */
 export const WILDCARD_EXPORT = "wildcard-export";
 
-/**
- * Rule that a document link points at a tracked file.
- * @hime5 wism.imports.link-target
- */
+/** @hime5 wism.imports.link-target Rule that a document link points at a tracked file. */
 export const LINK_TARGET = "link-target";
 
-/**
- * Recognizes a Markdown document, whose links are checked.
- * @hime5 wism.imports.markdown
- */
+/** @hime5 wism.imports.markdown Recognizes a Markdown document, whose links are checked. */
 const MARKDOWN = /\.md$/iu;
 
-/**
- * Index of the module name after its layer in an import path.
- * @hime5 wism.imports.one
- */
+/** @hime5 wism.imports.one Index of the module name after its layer in an import path. */
 const ONE = 1;
 
-/** One import between two places in a layered layout. */
 interface Hop {
   readonly layers: Layers;
   readonly edge: GraphEdge;
@@ -58,14 +36,12 @@ interface Hop {
   readonly target: LayerPosition;
 }
 
-/** Where an import starts and the file it reaches, within one layout instance. */
 interface Reach {
   readonly instance: Instance;
   readonly from: LayerPosition;
   readonly target: string;
 }
 
-/** Builds a finding about one import. */
 const finding = (edge: GraphEdge, rule: string, message: string): Finding => ({
   path: edge.from,
   line: edge.line,
@@ -74,7 +50,6 @@ const finding = (edge: GraphEdge, rule: string, message: string): Finding => ({
   message,
 });
 
-/** Tells whether an import reaches into another slice of a sliced layer. */
 const otherSlice = ({ layers, source, target }: Omit<Hop, "edge">): boolean =>
   isSliced(layers)(target.layer) &&
   pipe(
@@ -82,11 +57,9 @@ const otherSlice = ({ layers, source, target }: Omit<Hop, "edge">): boolean =>
     Option.exists(([from, to]) => from !== to),
   );
 
-/** Finds the position of a layer in the layer order. */
 const indexIn = (layers: Layers, layer: string): Option.Option<number> =>
   Arr.findFirstIndex(layers.order, (name) => name === layer);
 
-/** Builds the finding for an import that goes up the layers. */
 const upward = ({ layers, edge, source, target }: Hop): Finding =>
   finding(
     edge,
@@ -94,7 +67,6 @@ const upward = ({ layers, edge, source, target }: Hop): Finding =>
     `uses the ${target.layer} layer from the ${source.layer} layer (${edge.specifier}). A layer may only use the layers below it: ${Arr.join(layers.order, ", ")}.`,
   );
 
-/** Builds the finding for an import between slices of one layer. */
 const sideways = ({ edge, source, target }: Hop): Finding =>
   finding(
     edge,
@@ -102,7 +74,6 @@ const sideways = ({ edge, source, target }: Hop): Finding =>
     `uses the ${target.layer} slice ${Option.getOrElse(target.slice, () => "")} from the slice ${Option.getOrElse(source.slice, () => "")} (${edge.specifier}). Slices of one layer must not use each other; move what they share down a layer.`,
   );
 
-/** Reports an import that goes up the layers or sideways between slices. */
 const direction = (hop: Hop): Option.Option<Finding> =>
   pipe(
     Option.all({
@@ -120,7 +91,6 @@ const direction = (hop: Hop): Option.Option<Finding> =>
     }),
   );
 
-/** Reports an entry that re-exports everything from a module. */
 const wildcardFinding = (
   layout: Layout,
   edge: GraphEdge,
@@ -138,7 +108,6 @@ const wildcardFinding = (
     ),
   );
 
-/** Reads the path of an import target below its layer directory. */
 const restOf = (layout: Layout, layers: Layers, { instance, target }: Reach): string =>
   pipe(
     layout.inner(instance)(target),
@@ -146,7 +115,6 @@ const restOf = (layout: Layout, layers: Layers, { instance, target }: Reach): st
     Option.getOrElse(() => ""),
   );
 
-/** Tells whether an import reaches past a slice's entry into its internals. */
 const hidden =
   (layout: Layout, reach: Reach) =>
   (to: LayerPosition, layers: Layers): boolean =>
@@ -161,27 +129,23 @@ const hidden =
       ),
     );
 
-/** The layers and position an import lands on. */
 interface Target {
   readonly layers: Layers;
   readonly to: LayerPosition;
 }
 
-/** Places the file an import reaches in its layout. */
 const targetOf = (layout: Layout, { instance, target }: Reach): Option.Option<Target> => {
   const layers = Option.fromNullishOr(instance.kind.layers);
   const to = asLayer(layout.locate(instance)(target));
   return Option.all({ layers, to });
 };
 
-/** Names the slice an import reaches, with its layer. */
 const sliceName = ({ to }: Target): Option.Option<string> =>
   pipe(
     to.slice,
     Option.map((slice) => `${to.layer}/${slice}`),
   );
 
-/** Reports an import that skips a slice's entry. */
 const publicApiFinding = (layout: Layout, edge: GraphEdge, reach: Reach): Option.Option<Finding> =>
   pipe(
     targetOf(layout, reach),
@@ -196,7 +160,6 @@ const publicApiFinding = (layout: Layout, edge: GraphEdge, reach: Reach): Option
     ),
   );
 
-/** Reports what is wrong with an import between files of one layout. */
 const importFinding = (layout: Layout, edge: GraphEdge, reach: Reach): Option.Option<Finding> =>
   pipe(
     targetOf(layout, reach),
@@ -208,7 +171,6 @@ const importFinding = (layout: Layout, edge: GraphEdge, reach: Reach): Option.Op
     ),
   );
 
-/** Reports what is wrong with an import of a file. */
 const fileFindings = (layout: Layout, edge: GraphEdge, target: string): readonly Finding[] =>
   pipe(
     layout.located(edge.from),
@@ -226,7 +188,6 @@ const fileFindings = (layout: Layout, edge: GraphEdge, target: string): readonly
     }),
   );
 
-/** Places an import through a path alias in the layer it names. */
 const moduleTarget = (layers: Layers, target: readonly string[]): Option.Option<LayerPosition> =>
   pipe(
     Arr.head(target),
@@ -239,7 +200,6 @@ const moduleTarget = (layers: Layers, target: readonly string[]): Option.Option<
     })),
   );
 
-/** Reports an import through a path alias that breaks the layer order. */
 const moduleHop =
   (edge: GraphEdge, target: readonly string[]) =>
   (found: Omit<Hop, "edge" | "target">): Option.Option<Finding> =>
@@ -248,7 +208,6 @@ const moduleHop =
       Option.flatMap((to) => direction({ ...found, edge, target: to })),
     );
 
-/** Reports what is wrong with an import through a path alias. */
 const moduleFindings = (
   layout: Layout,
   edge: GraphEdge,
@@ -267,7 +226,6 @@ const moduleFindings = (
     }),
   );
 
-/** Reports a document link to a file that does not exist. */
 const linkFindings = (layout: Layout, edge: GraphEdge, target: string): readonly Finding[] => {
   if (layout.exists(target)) {
     return [];
@@ -275,7 +233,6 @@ const linkFindings = (layout: Layout, edge: GraphEdge, target: string): readonly
   return [finding(edge, LINK_TARGET, `links to ${edge.specifier}, where no file is tracked.`)];
 };
 
-/** Checks every import and link of the repository against its layouts. */
 export const checkImports =
   (edges: readonly GraphEdge[]) =>
   (layout: Layout): readonly Finding[] =>

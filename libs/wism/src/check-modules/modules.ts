@@ -25,16 +25,11 @@ import {
 import type { Found, Owned } from "./paths.ts";
 import { modulesBy, rustEdge } from "./rust.ts";
 
-/**
- * Recognizes a Markdown document, whose links are not module imports.
- * @hime5 wism.modules.markdown
- */
+/** @hime5 wism.modules.markdown Recognizes a Markdown document, whose links are not module imports. */
 const MARKDOWN = /\.md$/iu;
 
-/** Lists the directories of a path within its tree. */
 const dirsOf = (rest: string): readonly string[] => Arr.dropRight(segments(rest), ONE);
 
-/** One import inside a module tree, with what is needed to judge it. */
 interface ScriptHop {
   readonly owned: Owned;
   readonly edge: GraphEdge;
@@ -42,7 +37,6 @@ interface ScriptHop {
   readonly entry: (name: string) => boolean;
 }
 
-/** Judges an import inside a module tree: whether it reaches into a module past its entry. */
 const scriptFound =
   ({ owned, edge, fromRest, entry }: ScriptHop) =>
   (rest: string): Found => {
@@ -78,7 +72,6 @@ const scriptFound =
     };
   };
 
-/** Judges an import between files of one TypeScript module tree. */
 const scriptEdge = (layout: Layout, edge: GraphEdge, target: string): Found =>
   pipe(
     ownedTrees(layout, edge.from),
@@ -102,7 +95,6 @@ const scriptEdge = (layout: Layout, edge: GraphEdge, target: string): Found =>
     merged,
   );
 
-/** Checks imports inside module trees and finds cycles between modules. */
 export const checkModules =
   (edges: readonly GraphEdge[]) =>
   (layout: Layout): readonly Finding[] => {

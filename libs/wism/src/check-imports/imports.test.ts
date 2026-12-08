@@ -15,11 +15,7 @@ import {
   checkImports,
 } from "./imports.ts";
 
-/**
- * Repository file list for a TypeScript kit and a Rust crate that the import rules are checked
- * against.
- * @hime5 wism.test.imports.files
- */
+/** @hime5 wism.test.imports.files Repository file list for a TypeScript kit and a Rust crate that the import rules are checked against. */
 const FILES: readonly string[] = [
   "libs/kit/package.json",
   "libs/kit/README.md",
@@ -40,17 +36,13 @@ const FILES: readonly string[] = [
   "crates/core/src/features/read_notes/mod.rs",
 ];
 
-/**
- * Module layout built from the fixture files with sliced TypeScript, sliced Rust and skill kinds.
- * @hime5 wism.test.imports.layout
- */
+/** @hime5 wism.test.imports.layout Module layout built from the fixture files with sliced TypeScript, sliced Rust and skill kinds. */
 const layout = makeLayout([
   verticalSliceArchitecture(),
   verticalSliceArchitecture({ language: "rust" }),
   skill(),
 ])(FILES);
 
-/** Builds an import graph edge from one file to another, optionally a wildcard re-export. */
 const file = (from: string, to: string, wildcard = false): GraphEdge => ({
   from,
   specifier: to,
@@ -60,7 +52,6 @@ const file = (from: string, to: string, wildcard = false): GraphEdge => ({
   wildcard,
 });
 
-/** Builds a Rust import graph edge from a file to a module path. */
 const module = (from: string, path: readonly string[]): GraphEdge => ({
   from,
   specifier: Arr.join(path, "::"),
@@ -70,10 +61,8 @@ const module = (from: string, path: readonly string[]): GraphEdge => ({
   wildcard: false,
 });
 
-/** Runs the import checks on the given edges against the fixture layout. */
 const check = (edges: readonly GraphEdge[]): readonly Finding[] => checkImports(edges)(layout);
 
-/** Lists the rule ids that the import checks report for the given edges. */
 const rules = (edges: readonly GraphEdge[]): readonly string[] =>
   pipe(
     check(edges),

@@ -14,11 +14,7 @@ import {
   checkPlacement,
 } from "./placement.ts";
 
-/**
- * Default layout for the placement cases: two vertical-slice workspaces (one TypeScript, one Rust),
- * a module-tree workspace and the skill kind.
- * @hime5 wism.test.placement.kinds
- */
+/** @hime5 wism.test.placement.kinds Default layout for the placement cases: two vertical-slice workspaces (one TypeScript, one Rust), a module-tree workspace and the skill kind. */
 const KINDS = [
   verticalSliceArchitecture({ paths: ["libs/kit"] }),
   verticalSliceArchitecture({ language: "rust" }),
@@ -26,21 +22,13 @@ const KINDS = [
   skill(),
 ];
 
-/**
- * Module-tree layouts in a workspace, a plugin glob with no source directory and Rust crates, used
- * to check that layer names are refused inside trees.
- * @hime5 wism.test.placement.trees
- */
+/** @hime5 wism.test.placement.trees Module-tree layouts in a workspace, a plugin glob with no source directory and Rust crates, used to check that layer names are refused inside trees. */
 const TREES = [
   moduleTree({ paths: ["libs/tree"] }),
   moduleTree({ paths: ["plugins/*"], dir: "" }),
   moduleTree({ language: "rust" }),
 ];
 
-/**
- * Runs the placement check over a list of files under a layout and returns each finding as a sorted
- * path and rule pair for easy comparison.
- */
 const found = (
   files: readonly string[],
   kinds: readonly Kind[] = KINDS,
@@ -157,20 +145,12 @@ test("reports a layer of feature-sliced design or vertical slices in a module tr
   ]);
 });
 
-/**
- * Index of the first generated module file when filling a directory past its module limit.
- * @hime5 wism.test.placement.first-part
- */
+/** @hime5 wism.test.placement.first-part Index of the first generated module file when filling a directory past its module limit. */
 const FIRST_PART = 1;
 
-/**
- * Count of generated modules that exceeds what an app layer or slice may hold, so the crowded-slice
- * rule fires.
- * @hime5 wism.test.placement.parts-over-limit
- */
+/** @hime5 wism.test.placement.parts-over-limit Count of generated modules that exceeds what an app layer or slice may hold, so the crowded-slice rule fires. */
 const PARTS_OVER_LIMIT = 41;
 
-/** Generates enough module file paths in one directory to go over the per-slice module limit. */
 const many = (dir: string): readonly string[] =>
   pipe(
     Arr.range(FIRST_PART, PARTS_OVER_LIMIT),

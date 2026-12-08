@@ -23,16 +23,10 @@ import type { Kind } from "#/kind/index.ts";
 import { makeLayout } from "#/layout/index.ts";
 import { definePlugin, defineRule } from "#/rule/index.ts";
 
-/**
- * Name the structure rules are registered under.
- * @hime5 wism.preset.structure-plugin
- */
+/** @hime5 wism.preset.structure-plugin Name the structure rules are registered under. */
 export const STRUCTURE_PLUGIN = "structure";
 
-/**
- * What each structure rule requires, shown with its findings.
- * @hime5 wism.preset.descriptions
- */
+/** @hime5 wism.preset.descriptions What each structure rule requires, shown with its findings. */
 const DESCRIPTIONS: Readonly<Record<string, string>> = {
   [PLACEMENT]: "Each file sits where its kind allows",
   [LOOSE_FILE]: "No module sits directly in the layers directory",
@@ -47,16 +41,10 @@ const DESCRIPTIONS: Readonly<Record<string, string>> = {
   [LINK_TARGET]: "A Markdown link points at a tracked file",
 };
 
-/**
- * Severity every structure rule runs at.
- * @hime5 wism.preset.error
- */
+/** @hime5 wism.preset.error Severity every structure rule runs at. */
 const ERROR: RuleEntry = "error";
 
-/**
- * Groups of structure rules that a repository turns on together.
- * @hime5 wism.preset.presets
- */
+/** @hime5 wism.preset.presets Groups of structure rules that a repository turns on together. */
 export const PRESETS = {
   layers: [LAYER_NAME, LOOSE_FILE, LAYER_IMPORT, LAYERED_TREE],
   slices: [CROSS_SLICE, CROWDED_SLICE],
@@ -66,26 +54,19 @@ export const PRESETS = {
   links: [LINK_TARGET],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
-/** Name of a group of structure rules. */
 export type PresetName = keyof typeof PRESETS;
 
-/**
- * Every group of structure rules, the default.
- * @hime5 wism.preset.all
- */
+/** @hime5 wism.preset.all Every group of structure rules, the default. */
 const ALL: readonly PresetName[] = ["layers", "slices", "entries", "cycles", "placement", "links"];
 
-/** How a repository sets up the structure rules: its kinds of directories, groups and ignores. */
 export interface StructureOptions {
   readonly kinds: readonly Kind[];
   readonly presets?: readonly PresetName[];
   readonly ignores?: readonly string[];
 }
 
-/** Structure findings grouped by rule. */
 type Grouped = Readonly<Record<string, readonly Finding[]>>;
 
-/** Computes every structure finding once per set of files and reuses it for each rule. */
 const analyze = (
   kinds: readonly Kind[],
 ): ((files: readonly string[], edges: readonly GraphEdge[]) => Grouped) => {
@@ -103,7 +84,6 @@ const analyze = (
     Option.getOrElse(Option.fromNullishOr(cache.get(files)), () => compute(files, edges));
 };
 
-/** Builds the plugin whose rules report the structure findings. */
 export const structurePlugin = (kinds: readonly Kind[]): Plugin => {
   const findings = analyze(kinds);
   const ruleOf = (description: string, name: string): Rule =>
@@ -118,7 +98,6 @@ export const structurePlugin = (kinds: readonly Kind[]): Plugin => {
   return definePlugin({ rules: pipe(DESCRIPTIONS, Rec.map(ruleOf)) });
 };
 
-/** Turns groups of structure rules into the rule settings that enable them. */
 const rulesOf = (presets: readonly PresetName[]): Readonly<Record<string, RuleEntry>> =>
   pipe(
     presets,
@@ -128,7 +107,6 @@ const rulesOf = (presets: readonly PresetName[]): Readonly<Record<string, RuleEn
     Rec.fromEntries,
   );
 
-/** Builds the wism config that checks a repository's layout. */
 export const structure = ({ kinds, presets = ALL, ignores }: StructureOptions): WismConfig => ({
   plugins: { [STRUCTURE_PLUGIN]: structurePlugin(kinds) },
   rules: rulesOf(presets),
