@@ -23,7 +23,7 @@ export interface Layers {
   readonly crowded?: Crowded;
 }
 
-/** @hime5 wism.kind-types.markers Manifest file that marks a workspace of each language. */
+/** @hime5 wism.kind-types.markers */
 export const MARKERS = { typescript: "package.json", rust: "Cargo.toml" } as const;
 
 export type Language = keyof typeof MARKERS;

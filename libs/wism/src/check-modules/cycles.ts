@@ -4,7 +4,7 @@ import type { GraphEdge } from "#/config/index.ts";
 import type { Finding } from "#/finding.ts";
 import { memoize } from "#/memo.ts";
 
-/** @hime5 wism.cycles.module-cycle Rule that modules of one tree do not import each other in a cycle. */
+/** @hime5 wism.cycles.module-cycle */
 export const MODULE_CYCLE = "module-cycle";
 
 export interface Step {

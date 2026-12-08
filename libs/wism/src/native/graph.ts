@@ -3,22 +3,22 @@ import { Array as Arr, Option, String as Str, pipe } from "effect";
 
 import type { GraphEdge, ImportTarget } from "#/config/index.ts";
 
-/** @hime5 wism.graph.header-words Count of words at the start of the native graph buffer that hold section counts. */
+/** @hime5 wism.graph.header-words */
 const HEADER_WORDS = 4;
 
-/** @hime5 wism.graph.edge-words Count of words each import edge takes in the native graph buffer. */
+/** @hime5 wism.graph.edge-words */
 const EDGE_WORDS = 7;
 
-/** @hime5 wism.graph.utf8 Encoding the string blob of the native graph buffer is decoded with. */
+/** @hime5 wism.graph.utf8 */
 const UTF8 = "utf8";
 
-/** @hime5 wism.graph.byte Unit string spans in the native graph buffer are measured in. */
+/** @hime5 wism.graph.byte */
 const BYTE = 1;
 
-/** @hime5 wism.graph.header Positions of the edge, string, blob and non-UTF-8 counts in the buffer header. */
+/** @hime5 wism.graph.header */
 const HEADER = { edges: 0, strings: 1, blob: 2, notUtf8: 3 } as const;
 
-/** @hime5 wism.graph.field Offsets of each property within an encoded import edge. */
+/** @hime5 wism.graph.field */
 const FIELD = {
   from: 0,
   kind: 1,
@@ -29,13 +29,13 @@ const FIELD = {
   wildcard: 6,
 } as const;
 
-/** @hime5 wism.graph.module-kind Kind code of an edge that targets a module path rather than a file. */
+/** @hime5 wism.graph.module-kind */
 const MODULE = 1;
 
-/** @hime5 wism.graph.wildcard Flag value marking an edge that imports with a wildcard. */
+/** @hime5 wism.graph.wildcard */
 const WILDCARD = 1;
 
-/** @hime5 wism.graph.module-separator Separator between segments of a module path in an encoded target. */
+/** @hime5 wism.graph.module-separator */
 const MODULE_SEPARATOR = "::";
 
 const spansStart = (words: Uint32Array): number =>

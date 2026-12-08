@@ -3,10 +3,10 @@ import { expect, test } from "vite-plus/test";
 
 import { decodeGraph, decodeNotUtf8 } from "./graph.ts";
 
-/** @hime5 wism.test.graph.word Bytes in one 32-bit word of the encoded graph buffer. */
+/** @hime5 wism.test.graph.word */
 const WORD = 4;
 
-/** @hime5 wism.test.graph.padding Starting byte offset of the first string in the encoded string table. */
+/** @hime5 wism.test.graph.padding */
 const PADDING = 0;
 
 interface Words {
@@ -117,7 +117,7 @@ test("decodes a graph without edges", () => {
   expect(decodeGraph(["a.ts"])(encode([], []))).toStrictEqual([]);
 });
 
-/** @hime5 wism.test.graph.second Index of the second file, marked as not UTF-8 in the decoding test. */
+/** @hime5 wism.test.graph.second */
 const SECOND = 1;
 
 test("decodes the files that are not UTF-8 after the strings", () => {

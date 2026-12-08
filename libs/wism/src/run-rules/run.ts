@@ -3,7 +3,7 @@ import { Array as Arr, Match, Option, pipe } from "effect";
 import type { Diagnostic, GraphEdge, Report } from "#/config/index.ts";
 import type { ScriptRule } from "#/rule/index.ts";
 
-/** @hime5 wism.run.first Line and column a finding is placed at when its rule gives no position. */
+/** @hime5 wism.run.first */
 const FIRST = 1;
 
 export interface Graph {

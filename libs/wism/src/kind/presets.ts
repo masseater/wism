@@ -3,16 +3,16 @@ import { Option } from "effect";
 import { MARKERS } from "./types.ts";
 import type { Kind, Language, Layers, Placement } from "./types.ts";
 
-/** @hime5 wism.kind-presets.vertical-slice-architecture Name of the layout that splits a workspace into app, features and shared layers. */
+/** @hime5 wism.kind-presets.vertical-slice-architecture */
 export const VERTICAL_SLICE_ARCHITECTURE = "vertical-slice-architecture";
 
-/** @hime5 wism.kind-presets.module-tree Name of the layout where each module is a directory with its own entry. */
+/** @hime5 wism.kind-presets.module-tree */
 export const MODULE_TREE = "module-tree";
 
-/** @hime5 wism.kind-presets.slice-layers Layers of the vertical slice layout, from the top down. */
+/** @hime5 wism.kind-presets.slice-layers */
 export const SLICE_LAYERS: readonly string[] = ["app", "features", "shared"];
 
-/** @hime5 wism.kind-presets.feature-sliced-layers Layer names of Feature-Sliced Design, refused inside a module tree. */
+/** @hime5 wism.kind-presets.feature-sliced-layers */
 const FEATURE_SLICED_LAYERS: readonly string[] = [
   "app",
   "processes",
@@ -23,16 +23,16 @@ const FEATURE_SLICED_LAYERS: readonly string[] = [
   "shared",
 ];
 
-/** @hime5 wism.kind-presets.scripts Globs of script files, whose placement is checked. */
+/** @hime5 wism.kind-presets.scripts */
 const SCRIPTS: readonly string[] = ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"];
 
-/** @hime5 wism.kind-presets.rust Globs of Rust files, whose placement is checked. */
+/** @hime5 wism.kind-presets.rust */
 const RUST: readonly string[] = ["**/*.rs"];
 
-/** @hime5 wism.kind-presets.tests Globs of tests and fixtures, which do not count toward a crowded directory. */
+/** @hime5 wism.kind-presets.tests */
 const TESTS: readonly string[] = ["**/*.test.*", "**/*.test.*.*", "**/fixtures/**"];
 
-/** @hime5 wism.kind-presets.most-files Most files a feature directory may hold before it must be split. */
+/** @hime5 wism.kind-presets.most-files */
 const MOST_FILES = 40;
 
 export interface PresetOptions {
@@ -71,7 +71,7 @@ const markerOf = (options: PresetOptions): string => byLanguage(options, MARKERS
 const placementOf = (options: PresetOptions, where: string): Placement =>
   byLanguage(options, { rust: rustPlacement, typescript: scriptPlacement })(where);
 
-/** @hime5 wism.kind-presets.crowded Layers whose directories may not hold too many files, leaving tests out. */
+/** @hime5 wism.kind-presets.crowded */
 const crowded: Layers["crowded"] = {
   layers: ["app", "features"],
   most: MOST_FILES,
@@ -105,7 +105,7 @@ export const verticalSliceArchitecture = (options: PresetOptions = {}): Kind => 
   layers: sliceLayers(options),
 });
 
-/** @hime5 wism.kind-presets.source Default source directory of a module tree. */
+/** @hime5 wism.kind-presets.source */
 const SOURCE = "src";
 
 const treePlacements = (options: PresetOptions): Pick<Kind, "placements"> => {

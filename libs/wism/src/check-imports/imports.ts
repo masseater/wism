@@ -8,25 +8,25 @@ import type { Layers } from "#/kind/index.ts";
 import { asLayer } from "#/layout/index.ts";
 import type { Instance, LayerPosition, Layout, Located } from "#/layout/index.ts";
 
-/** @hime5 wism.imports.layer-import Rule that a layer uses only the layers below it. */
+/** @hime5 wism.imports.layer-import */
 export const LAYER_IMPORT = "layer-import";
 
-/** @hime5 wism.imports.cross-slice Rule that slices of one layer do not use each other. */
+/** @hime5 wism.imports.cross-slice */
 export const CROSS_SLICE = "cross-slice";
 
-/** @hime5 wism.imports.public-api Rule that code outside a slice imports only its entry. */
+/** @hime5 wism.imports.public-api */
 export const PUBLIC_API = "public-api";
 
-/** @hime5 wism.imports.wildcard-export Rule against entries that re-export everything from a module. */
+/** @hime5 wism.imports.wildcard-export */
 export const WILDCARD_EXPORT = "wildcard-export";
 
-/** @hime5 wism.imports.link-target Rule that a document link points at a tracked file. */
+/** @hime5 wism.imports.link-target */
 export const LINK_TARGET = "link-target";
 
-/** @hime5 wism.imports.markdown Recognizes a Markdown document, whose links are checked. */
+/** @hime5 wism.imports.markdown */
 const MARKDOWN = /\.md$/iu;
 
-/** @hime5 wism.imports.one Index of the module name after its layer in an import path. */
+/** @hime5 wism.imports.one */
 const ONE = 1;
 
 interface Hop {

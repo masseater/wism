@@ -23,10 +23,10 @@ import type { Kind } from "#/kind/index.ts";
 import { makeLayout } from "#/layout/index.ts";
 import { definePlugin, defineRule } from "#/rule/index.ts";
 
-/** @hime5 wism.preset.structure-plugin Name the structure rules are registered under. */
+/** @hime5 wism.preset.structure-plugin */
 export const STRUCTURE_PLUGIN = "structure";
 
-/** @hime5 wism.preset.descriptions What each structure rule requires, shown with its findings. */
+/** @hime5 wism.preset.descriptions */
 const DESCRIPTIONS: Readonly<Record<string, string>> = {
   [PLACEMENT]: "Each file sits where its kind allows",
   [LOOSE_FILE]: "No module sits directly in the layers directory",
@@ -41,10 +41,10 @@ const DESCRIPTIONS: Readonly<Record<string, string>> = {
   [LINK_TARGET]: "A Markdown link points at a tracked file",
 };
 
-/** @hime5 wism.preset.error Severity every structure rule runs at. */
+/** @hime5 wism.preset.error */
 const ERROR: RuleEntry = "error";
 
-/** @hime5 wism.preset.presets Groups of structure rules that a repository turns on together. */
+/** @hime5 wism.preset.presets */
 export const PRESETS = {
   layers: [LAYER_NAME, LOOSE_FILE, LAYER_IMPORT, LAYERED_TREE],
   slices: [CROSS_SLICE, CROWDED_SLICE],
@@ -56,7 +56,7 @@ export const PRESETS = {
 
 export type PresetName = keyof typeof PRESETS;
 
-/** @hime5 wism.preset.all Every group of structure rules, the default. */
+/** @hime5 wism.preset.all */
 const ALL: readonly PresetName[] = ["layers", "slices", "entries", "cycles", "placement", "links"];
 
 export interface StructureOptions {

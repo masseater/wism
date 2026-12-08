@@ -6,7 +6,7 @@ export interface Finding {
   readonly message: string;
 }
 
-/** @hime5 wism.finding.first Line and column of a finding that concerns a whole file. */
+/** @hime5 wism.finding.first */
 const FIRST = 1;
 
 export interface FileFinding {

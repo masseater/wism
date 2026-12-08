@@ -4,16 +4,16 @@ import { Array as Arr, Equal, Option, pipe } from "effect";
 import { isParted } from "./layers.ts";
 import type { Kind, Layers, Tree } from "./types.ts";
 
-/** @hime5 wism.kind-entries.command Recognizes a command file in bin, which is a public entry. */
+/** @hime5 wism.kind-entries.command */
 const COMMAND = /^bin\/[^/]+$/u;
 
-/** @hime5 wism.kind-entries.one A module directly in the tree directory is an entry. */
+/** @hime5 wism.kind-entries.one */
 const ONE = 1;
 
-/** @hime5 wism.kind-entries.two Depth of an entry file one directory into a layer or module. */
+/** @hime5 wism.kind-entries.two */
 const TWO = 2;
 
-/** @hime5 wism.kind-entries.three Depth of an entry file inside a slice. */
+/** @hime5 wism.kind-entries.three */
 const THREE = 3;
 
 const layeredEntry =

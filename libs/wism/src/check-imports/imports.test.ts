@@ -15,7 +15,7 @@ import {
   checkImports,
 } from "./imports.ts";
 
-/** @hime5 wism.test.imports.files Repository file list for a TypeScript kit and a Rust crate that the import rules are checked against. */
+/** @hime5 wism.test.imports.files */
 const FILES: readonly string[] = [
   "libs/kit/package.json",
   "libs/kit/README.md",
@@ -36,7 +36,7 @@ const FILES: readonly string[] = [
   "crates/core/src/features/read_notes/mod.rs",
 ];
 
-/** @hime5 wism.test.imports.layout Module layout built from the fixture files with sliced TypeScript, sliced Rust and skill kinds. */
+/** @hime5 wism.test.imports.layout */
 const layout = makeLayout([
   verticalSliceArchitecture(),
   verticalSliceArchitecture({ language: "rust" }),

@@ -14,7 +14,7 @@ import {
   checkPlacement,
 } from "./placement.ts";
 
-/** @hime5 wism.test.placement.kinds Default layout for the placement cases: two vertical-slice workspaces (one TypeScript, one Rust), a module-tree workspace and the skill kind. */
+/** @hime5 wism.test.placement.kinds */
 const KINDS = [
   verticalSliceArchitecture({ paths: ["libs/kit"] }),
   verticalSliceArchitecture({ language: "rust" }),
@@ -22,7 +22,7 @@ const KINDS = [
   skill(),
 ];
 
-/** @hime5 wism.test.placement.trees Module-tree layouts in a workspace, a plugin glob with no source directory and Rust crates, used to check that layer names are refused inside trees. */
+/** @hime5 wism.test.placement.trees */
 const TREES = [
   moduleTree({ paths: ["libs/tree"] }),
   moduleTree({ paths: ["plugins/*"], dir: "" }),
@@ -145,10 +145,10 @@ test("reports a layer of feature-sliced design or vertical slices in a module tr
   ]);
 });
 
-/** @hime5 wism.test.placement.first-part Index of the first generated module file when filling a directory past its module limit. */
+/** @hime5 wism.test.placement.first-part */
 const FIRST_PART = 1;
 
-/** @hime5 wism.test.placement.parts-over-limit Count of generated modules that exceeds what an app layer or slice may hold, so the crowded-slice rule fires. */
+/** @hime5 wism.test.placement.parts-over-limit */
 const PARTS_OVER_LIMIT = 41;
 
 const many = (dir: string): readonly string[] =>

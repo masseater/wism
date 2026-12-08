@@ -25,7 +25,7 @@ import {
 import type { Found, Owned } from "./paths.ts";
 import { modulesBy, rustEdge } from "./rust.ts";
 
-/** @hime5 wism.modules.markdown Recognizes a Markdown document, whose links are not module imports. */
+/** @hime5 wism.modules.markdown */
 const MARKDOWN = /\.md$/iu;
 
 const dirsOf = (rest: string): readonly string[] => Arr.dropRight(segments(rest), ONE);

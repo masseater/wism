@@ -17,30 +17,30 @@ import type { ChildProcessSpawner } from "effect/process";
 import { ChildProcess } from "effect/process";
 import { afterAll, expect, test } from "vite-plus/test";
 
-/** @hime5 wism.test.cli.passed Exit status of a run without errors. */
+/** @hime5 wism.test.cli.passed */
 const PASSED = 0;
 
-/** @hime5 wism.test.cli.failed Exit status of a run that found errors. */
+/** @hime5 wism.test.cli.failed */
 const FAILED = 1;
 
-/** @hime5 wism.test.cli.timeout Time allowed for a test that spawns the command and git. */
+/** @hime5 wism.test.cli.timeout */
 const CLI_TIMEOUT = 120_000;
 
-/** @hime5 wism.test.cli.misplaced-count Count of misplaced scripts in the fixture repository. */
+/** @hime5 wism.test.cli.misplaced-count */
 const MISPLACED_COUNT = 2;
 
-/** @hime5 wism.test.cli.services Node runtime shared by the command tests. */
+/** @hime5 wism.test.cli.services */
 const services = ManagedRuntime.make(nodeServices);
 
 afterAll(() => services.dispose());
 
-/** @hime5 wism.test.cli.plugin-source Inline plugin source with one rule reporting TypeScript files outside src. */
+/** @hime5 wism.test.cli.plugin-source */
 const PLUGIN = `{ rules: { "outside-src": { meta: { description: "Scripts sit in src/" }, check: ({ files, report }) => { for (const path of files) { if (path.endsWith(".ts") && !path.includes("/src/")) { report({ path, message: "sits outside src/." }); } } } } } }`;
 
 const configWith = (section: string, severity = "error"): string =>
   `export default {\n  wism: {\n    plugins: { local: ${PLUGIN} },\n    rules: { "local/outside-src": "${severity}" },\n    ${section}\n  },\n};\n`;
 
-/** @hime5 wism.test.cli.misplaced-tree Two workspaces, each with one script outside src. */
+/** @hime5 wism.test.cli.misplaced-tree */
 const MISPLACED: Readonly<Record<string, string>> = {
   "libs/kit/package.json": "{}\n",
   "libs/kit/src/index.ts": "export const ok = 1;\n",
@@ -59,7 +59,7 @@ interface Ran {
   readonly status: number;
 }
 
-/** @hime5 wism.test.cli.clean-run Result of a run with no output that passes. */
+/** @hime5 wism.test.cli.clean-run */
 const CLEAN: Ran = { stdout: "", stderr: "", status: PASSED };
 
 const writeTree = (

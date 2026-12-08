@@ -19,15 +19,15 @@ import { lint } from "#/lint.ts";
 
 import { structure } from "./preset.ts";
 
-/** @hime5 wism.test.preset.services Runtime with the Node file system and path services that every fixture tree in these tests runs on, disposed after the suite. */
+/** @hime5 wism.test.preset.services */
 const services = ManagedRuntime.make(nodeServices);
 
 afterAll(() => services.dispose());
 
-/** @hime5 wism.test.preset.module-source Minimal TypeScript source used as the content of every module file in the fixture trees. */
+/** @hime5 wism.test.preset.module-source */
 const MODULE = "export const value = 1;\n";
 
-/** @hime5 wism.test.preset.preset Structure preset under test, covering TypeScript and Rust vertical slices, module trees and skills at fixed paths. */
+/** @hime5 wism.test.preset.preset */
 const PRESET: WismConfig = structure({
   kinds: [
     verticalSliceArchitecture({ paths: ["libs/kit"] }),

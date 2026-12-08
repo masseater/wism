@@ -6,7 +6,7 @@ import type { ScriptRule } from "#/rule/index.ts";
 
 import { runScriptRules } from "./run.ts";
 
-/** @hime5 wism.test.run.graph Import graph of two files without edges that the script rules run against. */
+/** @hime5 wism.test.run.graph */
 const graph = {
   root: "/repo",
   files: ["a.ts", "b.ts"],

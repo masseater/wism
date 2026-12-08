@@ -20,15 +20,15 @@ import { definePlugin, defineRule } from "#/rule/index.ts";
 import { lint } from "./index.ts";
 import type { Diagnostic, GraphEdge, RuleContext, WismConfig, WismError } from "./index.ts";
 
-/** @hime5 wism.test.lint.services Node file system and path runtime shared by the wism lint tests. */
+/** @hime5 wism.test.lint.services */
 const services = ManagedRuntime.make(nodeServices);
 
 afterAll(() => services.dispose());
 
-/** @hime5 wism.test.lint.module-source Trivial module source used for every script file in the fixtures. */
+/** @hime5 wism.test.lint.module-source */
 const MODULE = "export const value = 1;\n";
 
-/** @hime5 wism.test.lint.empty-config Config with no plugins and no rules. */
+/** @hime5 wism.test.lint.empty-config */
 const NOTHING: WismConfig = {};
 
 const lintTree = (
@@ -96,7 +96,7 @@ test("runs plugin rules on the graph and follows rule severities", () =>
     ).toStrictEqual(["warn local/no-job"]);
   }).pipe(services.runPromise));
 
-/** @hime5 wism.test.lint.graph-tree TypeScript and Rust workspaces whose imports make the expected graph. */
+/** @hime5 wism.test.lint.graph-tree */
 const GRAPH_TREE: Readonly<Record<string, string>> = {
   "libs/kit/package.json": `{ "name": "kit" }`,
   "libs/kit/src/app/index.ts": `export * from "../entities/job/index.ts";\n`,
@@ -105,7 +105,7 @@ const GRAPH_TREE: Readonly<Record<string, string>> = {
   "libs/core/src/features/sync.rs": "use crate::entities::note::Note;\n",
 };
 
-/** @hime5 wism.test.lint.graph-edges Import edges rules must receive for the graph fixture, one to a file and one to a Rust module. */
+/** @hime5 wism.test.lint.graph-edges */
 const GRAPH_EDGES: readonly GraphEdge[] = [
   {
     from: "libs/kit/src/app/index.ts",
@@ -180,7 +180,7 @@ test("finds nothing without rules or files", () =>
     expect([withoutRules, withoutFiles]).toStrictEqual([[], []]);
   }).pipe(services.runPromise));
 
-/** @hime5 wism.test.lint.not-utf8-bytes Bytes that are not valid UTF-8, to check such a file is reported. */
+/** @hime5 wism.test.lint.not-utf8-bytes */
 const NOT_UTF8 = Buffer.from("fffe", "hex");
 
 test("reports a file that is not UTF-8 instead of skipping it", () =>

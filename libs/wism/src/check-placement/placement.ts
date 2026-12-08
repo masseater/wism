@@ -8,25 +8,25 @@ import type { Kind } from "#/kind/index.ts";
 import { asLayer } from "#/layout/index.ts";
 import type { Instance, Layout, Located } from "#/layout/index.ts";
 
-/** @hime5 wism.placement.placement Rule that each file sits where its kind of directory allows. */
+/** @hime5 wism.placement.placement */
 export const PLACEMENT = "placement";
 
-/** @hime5 wism.placement.loose-file Rule that no module sits directly in the layers directory. */
+/** @hime5 wism.placement.loose-file */
 export const LOOSE_FILE = "loose-file";
 
-/** @hime5 wism.placement.layer-name Rule that each directory under the layers directory is a layer. */
+/** @hime5 wism.placement.layer-name */
 export const LAYER_NAME = "layer-name";
 
-/** @hime5 wism.placement.crowded-slice Rule that a directory of a crowded layer holds no more files than the limit. */
+/** @hime5 wism.placement.crowded-slice */
 export const CROWDED_SLICE = "crowded-slice";
 
-/** @hime5 wism.placement.layered-tree Rule that a module tree has no directory named after a layer. */
+/** @hime5 wism.placement.layered-tree */
 export const LAYERED_TREE = "layered-tree";
 
-/** @hime5 wism.placement.one-part A path of one part sits directly in its directory. */
+/** @hime5 wism.placement.one-part */
 const ONE_PART = 1;
 
-/** @hime5 wism.placement.layered-tree-message Asks to move the modules of a layer-named directory up into directories named after what they do. */
+/** @hime5 wism.placement.layered-tree-message */
 const LAYERED_TREE_MESSAGE =
   "is a layer, and a module tree has no layers. Move each module in it up to its own directory, named after what it does.";
 

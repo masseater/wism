@@ -33,19 +33,19 @@ export interface Scope {
   readonly isSlice: (path: string) => boolean;
 }
 
-/** @hime5 wism.position.one One path segment. */
+/** @hime5 wism.position.one */
 const ONE = 1;
 
-/** @hime5 wism.position.ignored Position of a file the layout does not cover. */
+/** @hime5 wism.position.ignored */
 export const IGNORED: Position = { type: "ignored" };
 
-/** @hime5 wism.position.outside Position of a file outside the layers directory. */
+/** @hime5 wism.position.outside */
 export const OUTSIDE: Position = { type: "outside" };
 
-/** @hime5 wism.position.root Position of a file allowed directly in the layers directory. */
+/** @hime5 wism.position.root */
 const ROOT: Position = { type: "root" };
 
-/** @hime5 wism.position.loose Position of a module that sits directly in the layers directory. */
+/** @hime5 wism.position.loose */
 const LOOSE: Position = { type: "loose" };
 
 const layerAt = (

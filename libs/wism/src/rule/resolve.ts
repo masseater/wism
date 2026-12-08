@@ -5,10 +5,10 @@ import { Array as Arr, Option, Record as Rec, String as Str, pipe } from "effect
 
 import type { Plugin, Rule, RuleEntry, WismConfig } from "#/config/index.ts";
 
-/** @hime5 wism.resolve.separator Separates the plugin name from the rule name in a rule id. */
+/** @hime5 wism.resolve.separator */
 const SEPARATOR = "/";
 
-/** @hime5 wism.resolve.name-start Index where the rule name begins in a split rule id. */
+/** @hime5 wism.resolve.name-start */
 const NAME_START = 1;
 
 export interface ScriptRule {
@@ -34,7 +34,7 @@ const scriptOf =
       Option.filter(({ setting }) => setting.severity !== "off"),
     );
 
-/** @hime5 wism.resolve.meter Counts calls into the plugins wism loads, to find unused rules. */
+/** @hime5 wism.resolve.meter */
 const meter = usageMeter(import.meta.url);
 
 export const resolve = (config: WismConfig): readonly ScriptRule[] => {

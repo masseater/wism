@@ -6,10 +6,10 @@ import type { Plugin, Rule } from "#/config/index.ts";
 import { definePlugin, defineRule } from "./define.ts";
 import { resolve, unknownRules } from "./resolve.ts";
 
-/** @hime5 wism.test.resolve.rule Rule that never reports, used to check that resolution finds rules by name. */
+/** @hime5 wism.test.resolve.rule */
 const rule: Rule = defineRule({ meta: { description: "does nothing" }, check: constVoid });
 
-/** @hime5 wism.test.resolve.plugin Plugin with a plain and a nested rule name, to check how plugin rule ids are resolved. */
+/** @hime5 wism.test.resolve.plugin */
 const plugin: Plugin = definePlugin({ rules: { quiet: rule, "nested/name": rule } });
 
 test("finds plugin rules with their settings and drops the ones turned off", () => {

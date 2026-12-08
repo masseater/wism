@@ -20,7 +20,7 @@ const isNative = (value: unknown): value is Native =>
   Predicate.hasProperty(value, "flushTelemetry") &&
   Predicate.isFunction(value.flushTelemetry);
 
-/** @hime5 wism.native.addon Loads the platform's Rust addon from the installed package, failing with a wism error when it is missing. */
+/** @hime5 wism.native.addon */
 export const native: Effect.Effect<Native, WismError> = loadAddon({
   packageName: "@r_masseater/wism",
   binary: "wism",

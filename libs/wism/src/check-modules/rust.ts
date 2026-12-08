@@ -20,19 +20,19 @@ import {
 } from "./paths.ts";
 import type { Found, Owned } from "./paths.ts";
 
-/** @hime5 wism.rust.rust-file Recognizes a Rust source file. */
+/** @hime5 wism.rust.rust-file */
 const RUST_FILE = /\.rs$/u;
 
-/** @hime5 wism.rust.module-index File name that makes a directory a Rust module. */
+/** @hime5 wism.rust.module-index */
 const MODULE_INDEX = "mod";
 
-/** @hime5 wism.rust.roots Crate root files, which are the module at the top of the tree. */
+/** @hime5 wism.rust.roots */
 const ROOTS: readonly string[] = ["lib", "main"];
 
-/** @hime5 wism.rust.binaries Directory of extra binaries, each its own crate root. */
+/** @hime5 wism.rust.binaries */
 const BINARIES = "bin";
 
-/** @hime5 wism.rust.zero Count of no path segments. */
+/** @hime5 wism.rust.zero */
 const ZERO = 0;
 
 export const moduleOf = (rest: string): Option.Option<readonly string[]> => {

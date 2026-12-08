@@ -8,10 +8,10 @@ import type { Instance, Layout } from "#/layout/index.ts";
 
 import type { Step } from "./cycles.ts";
 
-/** @hime5 wism.paths.one One path segment. */
+/** @hime5 wism.paths.one */
 export const ONE = 1;
 
-/** @hime5 wism.paths.two Two path segments. */
+/** @hime5 wism.paths.two */
 export const TWO = 2;
 
 export interface Owned {
@@ -35,7 +35,7 @@ export interface Found {
   readonly steps: readonly Step[];
 }
 
-/** @hime5 wism.paths.nothing Result of an import that breaks no rule and adds no step. */
+/** @hime5 wism.paths.nothing */
 export const NOTHING: Found = { findings: [], steps: [] };
 
 export const finding = (edge: GraphEdge, rule: string, message: string): Finding => ({

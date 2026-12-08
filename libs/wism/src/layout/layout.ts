@@ -30,7 +30,7 @@ export interface Layout {
   readonly located: (path: string) => readonly Located[];
 }
 
-/** @hime5 wism.layout.root-path Path of the repository root. */
+/** @hime5 wism.layout.root-path */
 const ROOT_PATH = ".";
 
 const dirPath = (dir: string): string =>
