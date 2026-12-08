@@ -8,12 +8,19 @@ import type { NativeOptions } from "#/native/index.ts";
 import { resolve, unknownRules } from "#/rule/index.ts";
 import { runScriptRules } from "#/run-rules/index.ts";
 
+/**
+ * What one wism run checks: the repository root, the files to read, and the optional configuration.
+ */
 export interface LintInput {
   readonly root: string;
   readonly files: readonly string[];
   readonly config?: WismConfig;
 }
 
+/**
+ * Fails the run when the configuration enables rules that no loaded plugin defines, so typos do not
+ * pass silently.
+ */
 const checkRules = (config: WismConfig): Effect.Effect<void, WismError> =>
   Arr.match(unknownRules(config), {
     onEmpty: () => Effect.void,
@@ -25,6 +32,10 @@ const checkRules = (config: WismConfig): Effect.Effect<void, WismError> =>
       ),
   });
 
+/**
+ * Asks the native addon for the dependency graph between the files and the files that are not valid
+ * UTF-8, within traced spans.
+ */
 const collectEdges = Effect.fn("wism.collect_edges")(function* collectEdges(input: LintInput) {
   const parent = yield* traceparent;
   const options: NativeOptions = present(parent, (value) => ({ traceparent: value }));
@@ -41,6 +52,10 @@ const collectEdges = Effect.fn("wism.collect_edges")(function* collectEdges(inpu
   })).pipe(Effect.withSpan("wism.decode"));
 });
 
+/**
+ * Runs every configured wism rule over the files' dependency graph and returns the findings sorted
+ * by position.
+ */
 export const lint = Effect.fn("wism.lint")(function* lint(input: LintInput) {
   const config = input.config ?? {};
   yield* checkRules(config);

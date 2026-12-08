@@ -5,6 +5,7 @@ import { Array as Arr, Option, pipe } from "effect";
 import { isLayer, isParted } from "#/kind/index.ts";
 import type { Layers } from "#/kind/index.ts";
 
+/** Where a file sits relative to a directory's layers. */
 export type Position =
   | { readonly type: "ignored" }
   | { readonly type: "outside" }
@@ -18,7 +19,10 @@ export type Position =
       readonly inner: Option.Option<string>;
     };
 
+/** A file that sits in a layer, with its slice and the path inside it. */
 export type LayerPosition = Extract<Position, { readonly type: "layer" }>;
+
+/** Compiled globs of a layered layout: its files, loose files, entries and open directories. */
 export interface LayerGlobs {
   readonly files: Matcher;
   readonly loose: Matcher;
@@ -26,24 +30,51 @@ export interface LayerGlobs {
   readonly open: Matcher;
 }
 
+/** What placing a path in layers needs: the layers, their globs and how to recognize a slice. */
 export interface Scope {
   readonly layers: Layers;
   readonly globs: LayerGlobs;
   readonly isSlice: (path: string) => boolean;
 }
 
+/**
+ * One path segment.
+ * @hime5 wism.position.one
+ */
 const ONE = 1;
+
+/**
+ * Position of a file the layout does not cover.
+ * @hime5 wism.position.ignored
+ */
 export const IGNORED: Position = { type: "ignored" };
+
+/**
+ * Position of a file outside the layers directory.
+ * @hime5 wism.position.outside
+ */
 export const OUTSIDE: Position = { type: "outside" };
+
+/**
+ * Position of a file allowed directly in the layers directory.
+ * @hime5 wism.position.root
+ */
 const ROOT: Position = { type: "root" };
+
+/**
+ * Position of a module that sits directly in the layers directory.
+ * @hime5 wism.position.loose
+ */
 const LOOSE: Position = { type: "loose" };
 
+/** Builds the position of a file in a layer. */
 const layerAt = (
   layer: string,
   slice: Option.Option<string> = Option.none(),
   inner: Option.Option<string> = Option.none(),
 ): Position => ({ type: "layer", layer, slice, inner });
 
+/** Compiles the globs of a layered layout. */
 export const globsOf = (layers: Layers): LayerGlobs => ({
   files: matcher(layers.files),
   loose: matcher(layers.loose ?? []),
@@ -51,6 +82,7 @@ export const globsOf = (layers: Layers): LayerGlobs => ({
   open: matcher(layers.open ?? []),
 });
 
+/** Finds the slice a file sits in, which may span several directories. */
 const sliceOf = (
   layer: string,
   tail: readonly string[],
@@ -69,6 +101,7 @@ const sliceOf = (
   };
 };
 
+/** Places a file that sits directly in the layers directory. */
 const locateSingle = ({ layers, globs }: Scope, single: string): Position => {
   if (globs.loose(single)) {
     return ROOT;
@@ -83,6 +116,7 @@ const locateSingle = ({ layers, globs }: Scope, single: string): Position => {
   return { type: "unknownLayer", layer: name };
 };
 
+/** Places a file in a layer that is split into slices or segments. */
 const locateParted = (
   scope: Scope,
   layer: string,
@@ -102,6 +136,7 @@ const locateParted = (
   return layerAt(layer, Option.some(stem(only)), Option.some(only));
 };
 
+/** Places a path below the layers directory. */
 export const locateRest =
   (scope: Scope) =>
   (rest: string): Position => {
@@ -118,6 +153,7 @@ export const locateRest =
     return locateParted(scope, layer, tail);
   };
 
+/** Reads a position as a layer position, if the file sits in a layer. */
 export const asLayer = (position: Position): Option.Option<LayerPosition> =>
   pipe(
     Option.some(position),

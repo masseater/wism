@@ -19,11 +19,26 @@ import { lint } from "#/lint.ts";
 
 import { structure } from "./preset.ts";
 
+/**
+ * Runtime with the Node file system and path services that every fixture tree in these tests runs
+ * on, disposed after the suite.
+ * @hime5 wism.test.preset.services
+ */
 const services = ManagedRuntime.make(nodeServices);
 
 afterAll(() => services.dispose());
 
+/**
+ * Minimal TypeScript source used as the content of every module file in the fixture trees.
+ * @hime5 wism.test.preset.module-source
+ */
 const MODULE = "export const value = 1;\n";
+
+/**
+ * Structure preset under test, covering TypeScript and Rust vertical slices, module trees and
+ * skills at fixed paths.
+ * @hime5 wism.test.preset.preset
+ */
 const PRESET: WismConfig = structure({
   kinds: [
     verticalSliceArchitecture({ paths: ["libs/kit"] }),
@@ -34,6 +49,10 @@ const PRESET: WismConfig = structure({
   ],
 });
 
+/**
+ * Writes a fixture tree into a scoped temporary directory and lints its files, leaving out
+ * node_modules, with the given config.
+ */
 const lintTree = (
   tree: Readonly<Record<string, string>>,
   config: WismConfig = PRESET,
@@ -63,6 +82,7 @@ const lintTree = (
     return yield* lint({ root, files, config });
   }).pipe(Effect.scoped);
 
+/** Turns diagnostics into "rule path:line" strings so tests can compare findings compactly. */
 const found = (diagnostics: readonly Diagnostic[]): readonly string[] =>
   pipe(
     diagnostics,

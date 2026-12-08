@@ -6,12 +6,17 @@ import type { ScriptRule } from "#/rule/index.ts";
 
 import { runScriptRules } from "./run.ts";
 
+/**
+ * Import graph of two files without edges that the script rules run against.
+ * @hime5 wism.test.run.graph
+ */
 const graph = {
   root: "/repo",
   files: ["a.ts", "b.ts"],
   edges: [],
 };
 
+/** Builds a resolved script rule with a severity and a check, configured with a limit option. */
 const ruleOf = (
   id: string,
   severity: ScriptRule["setting"]["severity"],

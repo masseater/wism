@@ -6,6 +6,11 @@ import type { Kind } from "#/kind/index.ts";
 import { makeLayout } from "./layout.ts";
 import type { Position } from "./position.ts";
 
+/**
+ * Repository file list with a root workspace, a nested workspace with a Rust crate, and a skill,
+ * used to locate markers and layers.
+ * @hime5 wism.test.layout.files
+ */
 const FILES: readonly string[] = [
   "package.json",
   "src/app/index.ts",
@@ -21,9 +26,22 @@ const FILES: readonly string[] = [
   "skills/write/SKILL.md",
 ];
 
+/**
+ * Layer order of the feature-sliced layout shared by the workspace and crate kinds in these tests.
+ * @hime5 wism.test.layout.order
+ */
 const ORDER: readonly string[] = ["app", "pages", "widgets", "features", "entities", "shared"];
+
+/**
+ * Layers that are split into slices in the test kinds.
+ * @hime5 wism.test.layout.sliced
+ */
 const SLICED: readonly string[] = ["pages", "widgets", "features", "entities"];
 
+/**
+ * TypeScript workspace kind recognized by package.json with layered sources under src.
+ * @hime5 wism.test.layout.workspace
+ */
 const WORKSPACE: Kind = {
   name: "workspace",
   marker: "package.json",
@@ -37,6 +55,10 @@ const WORKSPACE: Kind = {
   },
 };
 
+/**
+ * Workspace, Rust crate and skill kinds that the layout under test recognizes.
+ * @hime5 wism.test.layout.kinds
+ */
 const KINDS: readonly Kind[] = [
   WORKSPACE,
   {
@@ -55,8 +77,13 @@ const KINDS: readonly Kind[] = [
   { name: "skill", marker: "SKILL.md" },
 ];
 
+/**
+ * Layout computed once from the test kinds and file list, shared by every test.
+ * @hime5 wism.test.layout.layout
+ */
 const layout = makeLayout(KINDS)(FILES);
 
+/** Builds the expected position of a file inside a layer, slice and inner path. */
 const layer = (name: string, slice?: string, inner?: string): Position => ({
   type: "layer",
   layer: name,
@@ -64,6 +91,7 @@ const layer = (name: string, slice?: string, inner?: string): Position => ({
   inner: Option.fromNullishOr(inner),
 });
 
+/** Lists the instance directory and position of every kind instance that contains a path. */
 const positions = (path: string): readonly (readonly [string, Position])[] =>
   pipe(
     layout.located(path),
