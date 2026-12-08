@@ -8,6 +8,7 @@ import type { NativeOptions } from "#/native/index.ts";
 import { resolve, unknownRules } from "#/rule/index.ts";
 import { runScriptRules } from "#/run-rules/index.ts";
 
+/** @hime5 wism.lint.lint-input */
 export interface LintInput {
   readonly root: string;
   readonly files: readonly string[];

@@ -9,6 +9,7 @@ const WORD = 4;
 /** @hime5 wism.test.graph.padding */
 const PADDING = 0;
 
+/** @hime5 wism.test.graph.words */
 interface Words {
   readonly from: number;
   readonly kind: number;

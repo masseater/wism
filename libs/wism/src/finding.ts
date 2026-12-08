@@ -1,3 +1,4 @@
+/** @hime5 wism.finding.finding */
 export interface Finding {
   readonly path: string;
   readonly line: number;
@@ -9,6 +10,7 @@ export interface Finding {
 /** @hime5 wism.finding.first */
 const FIRST = 1;
 
+/** @hime5 wism.finding.file-finding */
 export interface FileFinding {
   readonly path: string;
   readonly rule: string;

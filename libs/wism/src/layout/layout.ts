@@ -4,11 +4,13 @@ import { Array as Arr, Option, Record as Rec, String as Str, pipe } from "effect
 import type { Kind } from "#/kind/index.ts";
 import { memoize } from "#/memo.ts";
 
+/** @hime5 wism.layout.instance */
 export interface Instance {
   readonly kind: Kind;
   readonly dir: string;
 }
 
+/** @hime5 wism.layout.layout */
 export interface Layout {
   readonly files: readonly string[];
   readonly instances: readonly Instance[];
@@ -51,6 +53,7 @@ const instancesOf =
     return pipe(files, Arr.map(instanceAt), Arr.getSomes);
   };
 
+/** @hime5 wism.layout.index */
 interface Index {
   readonly instances: readonly Instance[];
   readonly byDir: Readonly<Record<string, readonly Instance[]>>;

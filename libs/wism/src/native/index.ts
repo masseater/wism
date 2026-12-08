@@ -5,10 +5,12 @@ import type { Effect } from "effect";
 import { failedWith } from "#/errors.ts";
 import type { WismError } from "#/errors.ts";
 
+/** @hime5 wism.native.native-options */
 export interface NativeOptions {
   readonly traceparent?: string;
 }
 
+/** @hime5 wism.native.native */
 export interface Native {
   readonly collect: (root: string, files: readonly string[], options: NativeOptions) => Uint32Array;
   readonly flushTelemetry: () => Promise<void>;

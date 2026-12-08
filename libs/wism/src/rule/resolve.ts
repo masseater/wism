@@ -11,6 +11,7 @@ const SEPARATOR = "/";
 /** @hime5 wism.resolve.name-start */
 const NAME_START = 1;
 
+/** @hime5 wism.resolve.script-rule */
 export interface ScriptRule {
   readonly id: string;
   readonly rule: Rule;

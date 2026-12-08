@@ -38,12 +38,14 @@ export type PresetName = keyof typeof PRESETS;
 /** @hime5 wism.preset.all */
 const ALL: readonly PresetName[] = ["entries", "cycles", "placement", "links"];
 
+/** @hime5 wism.preset.structure-options */
 export interface StructureOptions {
   readonly kinds: readonly Kind[];
   readonly presets?: readonly PresetName[];
   readonly ignores?: readonly string[];
 }
 
+/** @hime5 wism.preset.grouped */
 type Grouped = Readonly<Record<string, readonly Finding[]>>;
 
 const analyze = (

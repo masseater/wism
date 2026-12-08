@@ -53,6 +53,7 @@ const textOf = <Err, Req>(
   stream: Stream.Stream<Uint8Array, Err, Req>,
 ): Effect.Effect<string, Err, Req> => stream.pipe(Stream.decodeText(), Stream.mkString);
 
+/** @hime5 wism.test.cli.ran */
 interface Ran {
   readonly stdout: string;
   readonly stderr: string;

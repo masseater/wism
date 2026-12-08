@@ -30,6 +30,7 @@ const MARKDOWN = /\.md$/iu;
 
 const dirsOf = (rest: string): readonly string[] => Arr.dropRight(segments(rest), ONE);
 
+/** @hime5 wism.modules.script-hop */
 interface ScriptHop {
   readonly owned: Owned;
   readonly edge: GraphEdge;

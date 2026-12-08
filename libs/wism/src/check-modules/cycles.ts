@@ -7,6 +7,7 @@ import { memoize } from "#/memo.ts";
 /** @hime5 wism.cycles.module-cycle */
 export const MODULE_CYCLE = "module-cycle";
 
+/** @hime5 wism.cycles.step */
 export interface Step {
   readonly group: string;
   readonly source: string;
@@ -14,6 +15,7 @@ export interface Step {
   readonly edge: GraphEdge;
 }
 
+/** @hime5 wism.cycles.graph */
 type Graph = Readonly<Record<string, readonly string[]>>;
 
 const graphOf = (steps: readonly Step[]): Graph =>

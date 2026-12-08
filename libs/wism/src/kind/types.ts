@@ -1,3 +1,4 @@
+/** @hime5 wism.kind-types.placement */
 export interface Placement {
   readonly files: readonly string[];
   readonly allow: readonly string[];
@@ -9,6 +10,7 @@ export const MARKERS = { typescript: "package.json", rust: "Cargo.toml" } as con
 
 export type Language = keyof typeof MARKERS;
 
+/** @hime5 wism.kind-types.tree */
 export interface Tree {
   readonly dir: string;
   readonly files: readonly string[];
@@ -17,6 +19,7 @@ export interface Tree {
   readonly layerNames: readonly string[];
 }
 
+/** @hime5 wism.kind-types.kind */
 export interface Kind {
   readonly name: string;
   readonly marker: string;

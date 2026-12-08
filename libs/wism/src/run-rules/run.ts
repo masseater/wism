@@ -6,6 +6,7 @@ import type { ScriptRule } from "#/rule/index.ts";
 /** @hime5 wism.run.first */
 const FIRST = 1;
 
+/** @hime5 wism.run.graph */
 export interface Graph {
   readonly files: readonly string[];
   readonly root: string;

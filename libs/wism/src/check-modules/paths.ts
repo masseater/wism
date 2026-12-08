@@ -14,22 +14,26 @@ export const ONE = 1;
 /** @hime5 wism.paths.two */
 export const TWO = 2;
 
+/** @hime5 wism.paths.owned */
 export interface Owned {
   readonly instance: Instance;
   readonly tree: Tree;
 }
 
+/** @hime5 wism.paths.hop */
 export interface Hop {
   readonly owned: Owned;
   readonly from: readonly string[];
   readonly to: readonly string[];
 }
 
+/** @hime5 wism.paths.leaf */
 export interface Leaf {
   readonly from: Option.Option<string>;
   readonly to: Option.Option<string>;
 }
 
+/** @hime5 wism.paths.found */
 export interface Found {
   readonly findings: readonly Finding[];
   readonly steps: readonly Step[];

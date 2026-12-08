@@ -20,6 +20,7 @@ const ONE_PART = 1;
 const LAYERED_TREE_MESSAGE =
   "is a layer, and a module tree has no layers. Move each module in it up to its own directory, named after what it does.";
 
+/** @hime5 wism.placement.compiled */
 interface Compiled {
   readonly files: Matcher;
   readonly allow: Matcher;
