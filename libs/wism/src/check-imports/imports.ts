@@ -1,4 +1,4 @@
-import { Array as Arr, pipe } from "effect";
+import { Array as Arr, String as Str, pipe } from "effect";
 
 import type { GraphEdge } from "#/config/index.ts";
 import type { Finding } from "#/finding.ts";
@@ -14,7 +14,7 @@ export const WILDCARD_EXPORT = "wildcard-export";
 export const LINK_TARGET = "link-target";
 
 /** @hime5 wism.imports.markdown */
-const MARKDOWN = /\.md$/iu;
+const MARKDOWN = ".md";
 
 const linkFinding = (edge: GraphEdge): Finding => ({
   path: edge.from,
@@ -32,7 +32,7 @@ export const checkImports =
       Arr.filter(
         (edge) =>
           edge.target.type === "file" &&
-          MARKDOWN.test(edge.from) &&
+          Str.endsWith(MARKDOWN)(Str.toLowerCase(edge.from)) &&
           !layout.exists(edge.target.value),
       ),
       Arr.map(linkFinding),

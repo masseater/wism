@@ -1,16 +1,21 @@
 import { baseName, below, matcher, segments } from "@r_masseater/path-kit";
-import { Option, pipe } from "effect";
+import { Array as Arr, Option, pipe } from "effect";
 
 import type { Kind, Tree } from "./types.ts";
 
 /** @hime5 wism.kind-entries.command */
-const COMMAND = /^bin\/[^/]+$/u;
+const COMMAND = "bin";
 
 /** @hime5 wism.kind-entries.one */
 const ONE = 1;
 
 /** @hime5 wism.kind-entries.two */
 const TWO = 2;
+
+const isCommandEntry = (inner: string): boolean => {
+  const parts = segments(inner);
+  return parts.length === TWO && Option.contains(Arr.head(parts), COMMAND);
+};
 
 const treeEntry =
   (tree: Tree) =>
@@ -29,4 +34,4 @@ const sourceEntry = (kind: Kind, inner: string): boolean =>
 export const isPublicEntry =
   (kind: Kind) =>
   (inner: string): boolean =>
-    COMMAND.test(inner) || sourceEntry(kind, inner);
+    isCommandEntry(inner) || sourceEntry(kind, inner);

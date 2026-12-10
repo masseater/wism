@@ -21,7 +21,7 @@ import {
 import type { Found, Owned } from "./paths.ts";
 
 /** @hime5 wism.rust.rust-file */
-const RUST_FILE = /\.rs$/u;
+const RUST_FILE = ".rs";
 
 /** @hime5 wism.rust.module-index */
 const MODULE_INDEX = "mod";
@@ -35,8 +35,16 @@ const BINARIES = "bin";
 /** @hime5 wism.rust.zero */
 const ZERO = 0;
 
+const stripRustExtension = (rest: string): string => {
+  if (Str.endsWith(RUST_FILE)(rest)) {
+    return Str.slice(ZERO, rest.length - RUST_FILE.length)(rest);
+  }
+  return rest;
+};
+
 export const moduleOf = (rest: string): Option.Option<readonly string[]> => {
-  const parts = segments(Str.replace(RUST_FILE, "")(rest));
+  const withoutExtension = stripRustExtension(rest);
+  const parts = segments(withoutExtension);
   if (Option.contains(Arr.head(parts), BINARIES) && parts.length > ONE) {
     return Option.none();
   }

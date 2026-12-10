@@ -1,5 +1,5 @@
 import { baseName, matcher, segments } from "@r_masseater/path-kit";
-import { Array as Arr, Option, pipe } from "effect";
+import { Array as Arr, Option, String as Str, pipe } from "effect";
 
 import { PUBLIC_API, WILDCARD_EXPORT } from "#/check-imports/index.ts";
 import type { GraphEdge } from "#/config/index.ts";
@@ -26,7 +26,7 @@ import type { Found, Owned } from "./paths.ts";
 import { modulesBy, rustEdge } from "./rust.ts";
 
 /** @hime5 wism.modules.markdown */
-const MARKDOWN = /\.md$/iu;
+const MARKDOWN = ".md";
 
 const dirsOf = (rest: string): readonly string[] => Arr.dropRight(segments(rest), ONE);
 
@@ -107,7 +107,7 @@ export const checkModules =
         if (edge.target.type === "module") {
           return rust(edge, edge.target.value);
         }
-        if (MARKDOWN.test(edge.from) || !tracked.has(edge.target.value)) {
+        if (Str.endsWith(MARKDOWN)(Str.toLowerCase(edge.from)) || !tracked.has(edge.target.value)) {
           return NOTHING;
         }
         return scriptEdge(layout, edge, edge.target.value);
