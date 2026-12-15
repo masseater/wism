@@ -15,7 +15,7 @@ import {
 } from "effect";
 import type { PlatformError } from "effect/PlatformError";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { afterAll, expect, test } from "vite-plus/test";
+import { afterAll, describe, expect, test } from "vite-plus/test";
 
 import { LINT_STRUCTURE_EXPECTED, LINT_STRUCTURE_TREE } from "./lint-structure.test.fixture.ts";
 
@@ -103,46 +103,48 @@ const trailingSlash = (): WismConfig => {
   return { ...layout, rules: { ...layout.rules, "structure/link-target": "warn" } };
 };
 
-test(
-  "lint-structure: the documented config reports every structure rule and warns on links",
-  () =>
-    Effect.gen(function* correctRun() {
-      const found = yield* graded(correct());
+describe("skill task: lint-structure", () => {
+  test(
+    "the documented config reports every structure rule and warns on links",
+    () =>
+      Effect.gen(function* correctRun() {
+        const found = yield* graded(correct());
 
-      expect(found).toStrictEqual(LINT_STRUCTURE_EXPECTED);
-    }).pipe(services.runPromise),
-  TIMEOUT,
-);
+        expect(found).toStrictEqual(LINT_STRUCTURE_EXPECTED);
+      }).pipe(services.runPromise),
+    TIMEOUT,
+  );
 
-test.fails(
-  "lint-structure: replacing the preset's rules turns the other rules off",
-  () =>
-    Effect.gen(function* replacedRulesRun() {
-      const found = yield* graded(replacedRules());
+  test.fails(
+    "replacing the preset's rules turns the other rules off",
+    () =>
+      Effect.gen(function* replacedRulesRun() {
+        const found = yield* graded(replacedRules());
 
-      expect(found).toStrictEqual(LINT_STRUCTURE_EXPECTED);
-    }).pipe(services.runPromise),
-  TIMEOUT,
-);
+        expect(found).toStrictEqual(LINT_STRUCTURE_EXPECTED);
+      }).pipe(services.runPromise),
+    TIMEOUT,
+  );
 
-test.fails(
-  "lint-structure: a rule named without its plugin fails the run",
-  () =>
-    Effect.gen(function* bareRuleNameRun() {
-      const found = yield* graded(bareRuleName());
+  test.fails(
+    "a rule named without its plugin fails the run",
+    () =>
+      Effect.gen(function* bareRuleNameRun() {
+        const found = yield* graded(bareRuleName());
 
-      expect(found).toStrictEqual(LINT_STRUCTURE_EXPECTED);
-    }).pipe(services.runPromise),
-  TIMEOUT,
-);
+        expect(found).toStrictEqual(LINT_STRUCTURE_EXPECTED);
+      }).pipe(services.runPromise),
+    TIMEOUT,
+  );
 
-test.fails(
-  "lint-structure: paths with a trailing slash match no workspace",
-  () =>
-    Effect.gen(function* trailingSlashRun() {
-      const found = yield* graded(trailingSlash());
+  test.fails(
+    "paths with a trailing slash match no workspace",
+    () =>
+      Effect.gen(function* trailingSlashRun() {
+        const found = yield* graded(trailingSlash());
 
-      expect(found).toStrictEqual(LINT_STRUCTURE_EXPECTED);
-    }).pipe(services.runPromise),
-  TIMEOUT,
-);
+        expect(found).toStrictEqual(LINT_STRUCTURE_EXPECTED);
+      }).pipe(services.runPromise),
+    TIMEOUT,
+  );
+});

@@ -17,7 +17,7 @@ import {
   pipe,
 } from "effect";
 import type { PlatformError } from "effect/PlatformError";
-import { afterAll, expect, test } from "vite-plus/test";
+import { afterAll, describe, expect, test } from "vite-plus/test";
 
 import { WRITE_RULES_EXPECTED, WRITE_RULES_TREE } from "./write-rules.test.fixture.ts";
 
@@ -139,30 +139,32 @@ const replacedPlugins = (): WismConfig => {
   };
 };
 
-test("write-rules: a rule on resolved targets reports aliased and relative imports", () =>
-  Effect.gen(function* correct() {
-    const found = yield* graded(withRule(byTarget));
+describe("skill task: write-rules", () => {
+  test("a rule on resolved targets reports aliased and relative imports", () =>
+    Effect.gen(function* correct() {
+      const found = yield* graded(withRule(byTarget));
 
-    expect(found).toStrictEqual(WRITE_RULES_EXPECTED);
-  }).pipe(services.runPromise));
+      expect(found).toStrictEqual(WRITE_RULES_EXPECTED);
+    }).pipe(services.runPromise));
 
-test.fails("write-rules: matching the written specifier misses the alias", () =>
-  Effect.gen(function* specifier() {
-    const found = yield* graded(withRule(bySpecifier));
+  test.fails("matching the written specifier misses the alias", () =>
+    Effect.gen(function* specifier() {
+      const found = yield* graded(withRule(bySpecifier));
 
-    expect(found).toStrictEqual(WRITE_RULES_EXPECTED);
-  }).pipe(services.runPromise));
+      expect(found).toStrictEqual(WRITE_RULES_EXPECTED);
+    }).pipe(services.runPromise));
 
-test.fails("write-rules: a rule that is only registered never runs", () =>
-  Effect.gen(function* registered() {
-    const found = yield* graded(registeredOnly());
+  test.fails("a rule that is only registered never runs", () =>
+    Effect.gen(function* registered() {
+      const found = yield* graded(registeredOnly());
 
-    expect(found).toStrictEqual(WRITE_RULES_EXPECTED);
-  }).pipe(services.runPromise));
+      expect(found).toStrictEqual(WRITE_RULES_EXPECTED);
+    }).pipe(services.runPromise));
 
-test.fails("write-rules: replacing the preset's plugins fails the run", () =>
-  Effect.gen(function* replaced() {
-    const found = yield* graded(replacedPlugins());
+  test.fails("replacing the preset's plugins fails the run", () =>
+    Effect.gen(function* replaced() {
+      const found = yield* graded(replacedPlugins());
 
-    expect(found).toStrictEqual(WRITE_RULES_EXPECTED);
-  }).pipe(services.runPromise));
+      expect(found).toStrictEqual(WRITE_RULES_EXPECTED);
+    }).pipe(services.runPromise));
+});
