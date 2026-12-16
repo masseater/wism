@@ -1,4 +1,4 @@
-import { below, joinAll } from "@r_masseater/quinvaro/path";
+import { below, joinAll } from "@r_masseater/quinvaro";
 import { Array as Arr, Boolean as Bool, Option, String as Str, pipe } from "effect";
 
 import type { GraphEdge } from "#/config/index.ts";

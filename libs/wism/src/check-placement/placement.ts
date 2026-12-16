@@ -1,6 +1,6 @@
+import { below, join, segments } from "@r_masseater/quinvaro";
 import { matcher } from "@r_masseater/quinvaro/glob";
 import type { Matcher } from "@r_masseater/quinvaro/glob";
-import { below, join, segments } from "@r_masseater/quinvaro/path";
 import { Array as Arr, Option, pipe } from "effect";
 
 import { atFile } from "#/finding.ts";

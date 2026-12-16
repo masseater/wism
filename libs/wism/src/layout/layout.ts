@@ -1,5 +1,5 @@
+import { ancestors, baseName, below, parent } from "@r_masseater/quinvaro";
 import { matcher } from "@r_masseater/quinvaro/glob";
-import { ancestors, baseName, below, parent } from "@r_masseater/quinvaro/path";
 import { Array as Arr, Option, Record as Rec, String as Str, pipe } from "effect";
 
 import type { Kind } from "#/kind/index.ts";
