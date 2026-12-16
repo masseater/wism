@@ -1,5 +1,5 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
-import { matcher } from "@r_masseater/path-kit";
+import { matcher } from "@r_masseater/quinvaro/glob";
 import { lint } from "@r_masseater/wism";
 import type { Diagnostic, GraphEdge, Rule, WismConfig, WismError } from "@r_masseater/wism";
 import { moduleTree, structure } from "@r_masseater/wism/presets";

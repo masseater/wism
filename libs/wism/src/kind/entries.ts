@@ -1,4 +1,5 @@
-import { baseName, below, matcher, segments } from "@r_masseater/path-kit";
+import { matcher } from "@r_masseater/quinvaro/glob";
+import { baseName, below, segments } from "@r_masseater/quinvaro/path";
 import { Array as Arr, Option, pipe } from "effect";
 
 import type { Kind, Tree } from "./types.ts";
