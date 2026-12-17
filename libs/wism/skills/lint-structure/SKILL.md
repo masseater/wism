@@ -9,7 +9,7 @@ wism reads every import that resolves to a file of the repository, every Rust `u
 
 ## Setup
 
-Install `@r_masseater/wism` with its peers `effect`, `@effect/platform-node`, `vite` and `vite-plus`, then put the section in the root `vite.config.ts`:
+Install `@r_masseater/wism` with its peers `effect`, `@effect/platform-node-shared`, `vite` and `vite-plus`, then put the section in the root `vite.config.ts`:
 
 ```ts
 import "@r_masseater/wism/vite";
