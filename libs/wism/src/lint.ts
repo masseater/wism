@@ -26,7 +26,7 @@ const checkRules = (config: WismConfig): Effect.Effect<void, WismError> =>
       ),
   });
 
-const collectEdges = Effect.fn("wism.collect_edges")(function* collectEdges(input: LintInput) {
+const collectEdges = Effect.fn(function* collectEdges(input: LintInput) {
   const parent = yield* traceparent;
   const options: NativeOptions = present(parent, (value) => ({ traceparent: value }));
   const words = yield* callAddon({
@@ -42,7 +42,7 @@ const collectEdges = Effect.fn("wism.collect_edges")(function* collectEdges(inpu
   })).pipe(Effect.withSpan("wism.decode"));
 });
 
-export const lint = Effect.fn("wism.lint")(function* lint(input: LintInput) {
+export const lint = Effect.fn(function* lint(input: LintInput) {
   const config = input.config ?? {};
   yield* checkRules(config);
   const rules = resolve(config);

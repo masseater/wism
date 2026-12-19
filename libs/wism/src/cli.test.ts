@@ -26,6 +26,9 @@ const FAILED = 1;
 /** @hime5 wism.test.cli.timeout */
 const CLI_TIMEOUT = 120_000;
 
+/** @hime5 wism.test.cli.lint-module */
+const LINT_MODULE = "lint.ts";
+
 /** @hime5 wism.test.cli.misplaced-count */
 const MISPLACED_COUNT = 2;
 
@@ -191,16 +194,22 @@ test(
 );
 
 const isLint = (span: ReceivedSpan): boolean =>
-  span.resource["service.name"] === "wism" && span.name === "wism.lint";
+  span.resource["service.name"] === "wism" && span.name === "lint";
 
 test(
-  "traces the lint",
+  "traces the lint as a span named after its function, at the file that defines it",
   () =>
     Effect.gen(function* traced() {
+      const path = yield* Path.Path;
       yield* run({ "vite.config.mjs": configWith(""), ...MISPLACED });
       const spans = yield* waitForSpans({ where: isLint });
 
-      expect(Arr.isReadonlyArrayNonEmpty(spans)).toBe(true);
+      expect(
+        pipe(
+          spans,
+          Arr.map(({ attributes }) => attributes["code.file.path"]),
+        ),
+      ).toContain(path.join(import.meta.dirname, LINT_MODULE));
     }).pipe(services.runPromise),
   CLI_TIMEOUT,
 );
