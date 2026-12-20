@@ -15,7 +15,11 @@ export default defineConfig({
         dependsOn: [{ task: "build", from: "dependencies" }],
         cache: LOCKED,
       },
-      test: { command: "vp test run", dependsOn: ["build"], cache: LOCKED },
+      test: {
+        command: "vp test run",
+        dependsOn: ["build", "@r_masseater/wism#native"],
+        cache: LOCKED,
+      },
     },
   },
 });
