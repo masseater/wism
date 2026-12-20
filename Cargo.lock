@@ -2614,8 +2614,8 @@ dependencies = [
 
 [[package]]
 name = "vpa-lintframe"
-version = "0.0.0"
-source = "git+https://github.com/masseater/vpa?tag=vpa-lintframe-v0.1.0#6d4ea01506e4b2ff278d6ce105a3f2bd69953ded"
+version = "0.2.0"
+source = "git+https://github.com/masseater/vpa?tag=vpa-lintframe-v0.2.0#8184e6a5d87f2282fc123d4802f2c91945b794f4"
 dependencies = [
  "init-tracing-opentelemetry",
  "napi",
@@ -2939,7 +2939,7 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 
 [[package]]
 name = "wism"
-version = "0.0.0"
+version = "0.22.1"
 dependencies = [
  "serde",
  "serde_json",
