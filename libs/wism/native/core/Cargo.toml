@@ -8,16 +8,16 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-oxc_allocator = "=0.162.0"
-oxc_parser = "=0.162.0"
+oxc_allocator = "=0.163.0"
+oxc_parser = "=0.163.0"
 oxc_resolver = "=11.25.0"
-oxc_span = "=0.162.0"
-oxc_syntax = "=0.162.0"
+oxc_span = "=0.163.0"
+oxc_syntax = "=0.163.0"
 proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
 pulldown-cmark = { version = "=0.13.6", default-features = false }
 rayon = "=1.12.0"
 syn = { version = "=3.0.10", features = ["full", "visit"] }
-tracing = "=0.1.44"
+tracing = "=0.1.45"
 
 [lints]
 workspace = true
