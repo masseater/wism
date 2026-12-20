@@ -1,75 +1,56 @@
 # @r_masseater/wism
 
-<img src="logo.svg" alt="wism logo" width="256">
+![Logo](https://raw.githubusercontent.com/masseater/wism/main/logo.svg)
 
-The engine of a structure and dependency linter for TypeScript, Rust and Markdown, configured from
-`vite.config.ts`.
+A linter for the layout of the files git tracks and the dependencies between them, run from the `wism` key of the `vite.config.ts` of a [Vite+](https://viteplus.dev) repository. A Rust addon reads every import, Rust `use` path and Markdown link of the tracked files into one graph, and the rules you enable check that graph.
 
-A Rust addon reads every import, `use` path and Markdown link of the files git tracks into one
-graph. Rules are TypeScript plugins that check that graph, so a rule package runs on every OS
-without its own native build. The official presets are the `@r_masseater/wism/presets` subpath.
+The package holds no rule, so a run without rules fails with "0 enabled rules". The official rules are in [`@r_masseater/wism-rules`](https://www.npmjs.com/package/@r_masseater/wism-rules). A rule of your own is written in TypeScript with `defineRule` and `definePlugin`, or in Rust against the `wism` crate and loaded with `nativePlugin`.
+
+## Usage
+
+Requires Node.js 26.13.1 or later and Vite+ 1.10 or later.
+
+```sh
+vp add -D @r_masseater/vpa @r_masseater/vpa-lintframe @r_masseater/wism @r_masseater/wism-rules
+```
 
 ```ts
-import "@r_masseater/wism/vite";
-import type { Rule } from "@r_masseater/wism";
-import { moduleTree, skill, structure } from "@r_masseater/wism/presets";
-import { defineConfig } from "vite-plus";
+// vite.config.ts
+import { defineConfig } from "@r_masseater/vpa";
+import { definePlugin, defineRule, wism } from "@r_masseater/wism";
+import { moduleTree, skill, structure } from "@r_masseater/wism-rules";
 
-const noGenerated: Rule = {
-  meta: { description: "nothing imports the generated folder" },
+const noGenerated = defineRule({
+  meta: { description: "Nothing imports the generated folder" },
   check: ({ edges, report }) => {
     for (const edge of edges) {
-      if (edge.specifier.includes("/generated/")) {
+      if (edge.target.type === "file" && edge.target.value.includes("/generated/")) {
         report({ path: edge.from, line: edge.line, message: "imports generated code" });
       }
     }
   },
-};
-
-const layout = structure({
-  kinds: [moduleTree({ paths: ["apps/*", "libs/*"] }), moduleTree({ language: "rust" }), skill()],
 });
 
 export default defineConfig({
   wism: {
-    ...layout,
-    plugins: {
-      ...layout.plugins,
-      local: { rules: { "no-generated": noGenerated } },
-    },
-    rules: { ...layout.rules, "local/no-generated": "error" },
+    extends: [structure({ kinds: [moduleTree({ paths: ["apps/*", "libs/*"] }), skill()] })],
+    plugins: { local: definePlugin({ rules: { "no-generated": noGenerated } }) },
+    rules: { "local/no-generated": "error", "structure/wildcard-export": "off" },
     ignores: ["**/fixtures/**"],
   },
+  run: { tasks: { wism: wism.task } },
 });
 ```
 
-Run `wism` to check the files git tracks, or call `lint` from code.
+```sh
+vp install
+vp run wism
+```
 
-## Kinds
+A rule is `"error"`, `"off"` or `["error", options]`. The key takes `extends`, `plugins`, `rules` and `ignores`. It takes no `overrides`, because the whole repository is checked at once.
 
-| Kind                               | Layout                                                                                                                           |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `moduleTree`                       | No layers. Each folder under `src/` is a module used only through its `index.*`, and modules never import each other in a cycle. |
-| `moduleTree({ language: "rust" })` | The same tree for a Cargo crate, where a module is used only through its `mod.rs` or `<module>.rs`.                              |
-| `skill`                            | The Agent Skill layout.                                                                                                          |
+A rule written in Rust implements `Rule` of the `wism` crate, which reads the file list and the graph, and is loaded from the folder of its `Cargo.toml` with `nativePlugin(import.meta.url)`.
 
-## Presets
+## Skills
 
-| Preset      | Rules                           |
-| ----------- | ------------------------------- |
-| `entries`   | `public-api`, `wildcard-export` |
-| `cycles`    | `module-cycle`                  |
-| `placement` | `placement`, `layered-tree`     |
-| `links`     | `link-target`                   |
-
-`presets` defaults to all of them. Every rule of a chosen preset is an error, named
-`structure/<rule>`. Override one with `rules`, such as `"structure/link-target": "warn"`.
-`layered-tree` reports a folder at the top of a module tree named after a layer of
-Feature-Sliced Design (`app`, `processes`, `pages`, `widgets`, `features`, `entities`, `shared`),
-because a module tree has no layers.
-
-The preset rules run in TypeScript on the import graph that the engine has read, so they need no native build of their own.
-
-## Agent skills
-
-The package ships agent skills in `skills/`. Add `permissions: { "@r_masseater/wism": { skills: true } }` to `pnpm-workspace.yaml` and `vp install` links them into the skill directories of your agents.
+- [write-rules](skills/write-rules/SKILL.md)

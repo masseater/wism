@@ -1,15 +1,8 @@
-import { Schema } from "effect";
+import { toolFailed } from "@r_masseater/vpa";
+import type { ToolError } from "@r_masseater/vpa";
 
-const taggedError = Schema.TaggedError;
-
-export class WismError extends taggedError<WismError, { readonly brand: unique symbol }>()(
-  "WismError",
-  {
-    message: Schema.String,
-  },
-) {}
-
+/** @stability experimental */
 export const failedWith =
   (message: string) =>
-  (cause: unknown): WismError =>
-    WismError.make({ message: `${message}: ${String(cause)}` });
+  (cause: unknown): ToolError =>
+    toolFailed(message)(cause);

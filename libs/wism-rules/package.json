@@ -1,0 +1,71 @@
+{
+  "name": "@r_masseater/wism-rules",
+  "version": "0.1.0",
+  "description": "The official rules of the wism linter: the structure plugin that checks where files sit, how modules import each other and where Markdown links point, with the kinds of directories it applies to.",
+  "keywords": [
+    "architecture",
+    "lint",
+    "module-tree",
+    "structure",
+    "tanstack-intent",
+    "vite-plus"
+  ],
+  "homepage": "https://github.com/masseater/wism/tree/main/libs/wism-rules#readme",
+  "bugs": {
+    "url": "https://github.com/masseater/wism/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/masseater/wism.git",
+    "directory": "libs/wism-rules"
+  },
+  "files": [
+    "LICENSE",
+    "dist",
+    "skills"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "imports": {
+    "#/*": "./src/*",
+    "#package.json": "./package.json"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": "./dist/index.mjs",
+      "./package.json": "./package.json"
+    },
+    "access": "public",
+    "provenance": true
+  },
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@r_masseater/node-repo": "catalog:",
+    "@r_masseater/quinvaro": "catalog:",
+    "@r_masseater/vpa": "catalog:",
+    "@r_masseater/vpa-lintframe": "catalog:",
+    "@r_masseater/wism": "workspace:*",
+    "@types/node": "catalog:",
+    "effect": "catalog:stack",
+    "publint": "catalog:",
+    "string-width": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:stack"
+  },
+  "peerDependencies": {
+    "@effect/platform-node-shared": "^4.1.0",
+    "@r_masseater/quinvaro": "catalog:",
+    "@r_masseater/vpa-lintframe": "catalog:",
+    "@r_masseater/wism": "workspace:*",
+    "effect": "^4.1.0"
+  },
+  "engines": {
+    "node": ">=26.13.1"
+  }
+}

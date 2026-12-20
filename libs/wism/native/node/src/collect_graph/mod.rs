@@ -3,7 +3,7 @@ use napi_derive::napi;
 use tracing::info_span;
 use wism_core::graph;
 
-use crate::telemetry;
+use vpa_lintframe::telemetry;
 
 #[napi(object)]
 pub struct CollectOptions {
@@ -12,7 +12,7 @@ pub struct CollectOptions {
 
 #[napi]
 pub fn collect(root: String, files: Vec<String>, options: CollectOptions) -> Result<Uint32Array> {
-    telemetry::init();
+    telemetry::init("wism", env!("CARGO_PKG_VERSION"));
     let span = info_span!("wism.collect", "wism.files" = files.len());
     let CollectOptions { traceparent } = options;
     telemetry::adopt(&span, traceparent.as_deref());

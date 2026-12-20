@@ -1,58 +1,85 @@
-import { callAddon, notUtf8, present, sortByPosition, traceparent } from "@r_masseater/lint-host";
-import { Array as Arr, Effect, pipe } from "effect";
+import type { Finding, ToolError, ToolServices } from "@r_masseater/vpa";
+import { isNativeRule } from "@r_masseater/vpa-lintframe";
+import type { ActiveRule, LintCall, LintGroup } from "@r_masseater/vpa-lintframe";
+import { callAddon, checkNative, encodeInput, traceparent } from "@r_masseater/vpa-lintframe/addon";
+import type { NativeRule } from "@r_masseater/vpa-lintframe/addon";
+import { Array as Arr, Effect, Option, pipe } from "effect";
 
-import type { Diagnostic, WismConfig } from "#/config/index.ts";
-import { WismError, failedWith } from "#/errors.ts";
+import { failedWith } from "#/errors.ts";
 import { decodeGraph, decodeNotUtf8, native } from "#/native/index.ts";
 import type { NativeOptions } from "#/native/index.ts";
-import { resolve, unknownRules } from "#/rule/index.ts";
-import { runScriptRules } from "#/run-rules/index.ts";
+import type { GraphEdge, Rule } from "#/rule/index.ts";
 
-/** @hime5 wism.lint.lint-input */
-export interface LintInput {
-  readonly root: string;
-  readonly files: readonly string[];
-  readonly config?: WismConfig;
-}
+import { runScriptRules } from "./run-rules.ts";
 
-const checkRules = (config: WismConfig): Effect.Effect<void, WismError> =>
-  Arr.match(unknownRules(config), {
-    onEmpty: () => Effect.void,
-    onNonEmpty: (names) =>
-      Effect.fail(
-        WismError.make({
-          message: `rules that no configured plugin defines: ${Arr.join(names, ", ")}. Name each rule plugin/rule.`,
-        }),
-      ),
+/** @hime5 wism.lint.own */
+export type Own = object;
+
+/** @hime5 wism.lint.active */
+type Active = ActiveRule<Rule | NativeRule>;
+
+const isNative = (active: Active): active is ActiveRule<NativeRule> => isNativeRule(active.rule);
+
+const isScript = (active: Active): active is ActiveRule<Rule> => !isNativeRule(active.rule);
+
+const notUtf8 = (path: string): Finding => ({
+  rule: "utf8",
+  file: path,
+  line: 1,
+  column: 1,
+  message: "The file is not valid UTF-8, so wism cannot read it",
+});
+
+const optionsOf = (parent: Option.Option<string>): NativeOptions =>
+  Option.match(parent, {
+    onNone: () => ({}),
+    onSome: (value) => ({ traceparent: value }),
   });
 
-const collectEdges = Effect.fn(function* collectEdges(input: LintInput) {
+const collectEdges = Effect.fn(function* collectEdges(root: string, files: readonly string[]) {
   const parent = yield* traceparent;
-  const options: NativeOptions = present(parent, (value) => ({ traceparent: value }));
+  const options = optionsOf(parent);
   const words = yield* callAddon({
     addon: native,
     name: "wism",
-    files: input.files.length,
-    call: (addon) => addon.collect(input.root, input.files, options),
+    files: files.length,
+    call: (addon) => addon.collect(root, files, options),
     failWith: failedWith,
   });
   return yield* Effect.sync(() => ({
-    edges: decodeGraph(input.files)(words),
-    unreadable: decodeNotUtf8(input.files)(words),
+    edges: decodeGraph(files)(words),
+    unreadable: decodeNotUtf8(files)(words),
   })).pipe(Effect.withSpan("wism.decode"));
 });
 
-export const lint = Effect.fn(function* lint(input: LintInput) {
-  const config = input.config ?? {};
-  yield* checkRules(config);
-  const rules = resolve(config);
-  if (Arr.isReadonlyArrayEmpty(rules)) {
-    return [];
-  }
-  const { edges, unreadable } = yield* collectEdges(input);
-  const found = yield* Effect.sync(() =>
-    runScriptRules(rules)({ root: input.root, files: input.files, edges }),
-  ).pipe(Effect.withSpan("wism.script_rules", { attributes: { "wism.edges": edges.length } }));
-  const unread = pipe(unreadable, Arr.map(notUtf8("wism")));
-  return sortByPosition<Diagnostic>([...found, ...unread]);
-});
+const nativeFindings =
+  (root: string, files: readonly string[], edges: readonly GraphEdge[]) =>
+  (rules: readonly ActiveRule<NativeRule>[]): Effect.Effect<readonly Finding[], ToolError> =>
+    Arr.match(rules, {
+      onEmpty: () => Effect.succeed<readonly Finding[]>([]),
+      onNonEmpty: () =>
+        encodeInput({ root, files: [], read: { files, edges } }).pipe(
+          Effect.flatMap((input) => Effect.forEach(rules, checkNative(input), { concurrency: 1 })),
+          Effect.map(Arr.flatten),
+        ),
+    });
+
+const lintGroup =
+  (root: string) =>
+  ({ files, rules }: LintGroup<Rule | NativeRule>): Effect.Effect<readonly Finding[], ToolError> =>
+    Effect.gen(function* inGroup() {
+      const { edges, unreadable } = yield* collectEdges(root, files);
+      const scripts = yield* Effect.sync(() =>
+        runScriptRules(pipe(rules, Arr.filter(isScript)))({ root, files, edges }),
+      ).pipe(Effect.withSpan("wism.script_rules", { attributes: { "wism.edges": edges.length } }));
+      const natives = yield* nativeFindings(root, files, edges)(pipe(rules, Arr.filter(isNative)));
+      return [...scripts, ...natives, ...pipe(unreadable, Arr.map(notUtf8))];
+    });
+
+/** @stability experimental */
+export const lint = (
+  call: LintCall<Rule | NativeRule, Own>,
+): Effect.Effect<readonly Finding[], ToolError, ToolServices> =>
+  Effect.forEach(call.groups, lintGroup(call.root), { concurrency: 1 }).pipe(
+    Effect.map(Arr.flatten),
+  );

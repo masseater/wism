@@ -1,4 +1,7 @@
 {
   "extends": "../../tsconfig.json",
-  "include": ["src", "bin", "vite.config.ts", "../lint-host/src"]
+  "include": ["bin", "src", "*.ts"],
+  "compilerOptions": {
+    "declaration": true
+  }
 }

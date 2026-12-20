@@ -1,9 +1,11 @@
-import { loadAddon } from "@r_masseater/lint-host";
+import type { ToolError } from "@r_masseater/vpa";
+import { loadAddon } from "@r_masseater/vpa-lintframe/addon";
 import { Predicate } from "effect";
 import type { Effect } from "effect";
 
 import { failedWith } from "#/errors.ts";
-import type { WismError } from "#/errors.ts";
+
+export { decodeGraph, decodeNotUtf8 } from "./graph.ts";
 
 /** @hime5 wism.native.native-options */
 export interface NativeOptions {
@@ -22,12 +24,14 @@ const isNative = (value: unknown): value is Native =>
   Predicate.hasProperty(value, "flushTelemetry") &&
   Predicate.isFunction(value.flushTelemetry);
 
-/** @hime5 wism.native.addon */
-export const native: Effect.Effect<Native, WismError> = loadAddon({
+/**
+ * @hime5 wism.native.addon
+ * @stability experimental
+ */
+export const native: Effect.Effect<Native, ToolError> = loadAddon({
   packageName: "@r_masseater/wism",
   binary: "wism",
   from: import.meta.url,
   isAddon: isNative,
   failWith: failedWith,
 });
-export { decodeGraph, decodeNotUtf8 } from "./graph.ts";

@@ -11,15 +11,13 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-init-tracing-opentelemetry = { version = "=0.44.0", features = ["otlp", "tracing_subscriber_ext"] }
 wism-core = { path = "../core" }
 napi = { version = "=3.17.0", default-features = false, features = ["napi6"] }
 napi-derive = "=3.8.0"
-opentelemetry = "=0.33.1"
-opentelemetry_sdk = "=0.33.1"
 tracing = "=0.1.44"
-tracing-opentelemetry = "=0.34.0"
-tracing-subscriber = { version = "=0.3.23", features = ["registry"] }
+vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.1.0", features = [
+  "telemetry",
+] }
 
 [lints.rust]
 unsafe_code = "deny"

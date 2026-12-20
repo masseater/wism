@@ -1,24 +1,23 @@
 {
   "name": "@r_masseater/wism",
   "version": "0.22.1",
-  "description": "A structure and dependency linter for TypeScript, Rust and Markdown, written in Rust and configured from vite.config.ts: directory kinds chosen by marker files, module trees and import rules.",
+  "description": "A linter for the layout of the files git tracks and the dependencies between them, written in Rust and run as a vpa tool from the wism key of vite.config.ts. It holds no rule: the rules come from a plugin.",
   "keywords": [
     "architecture",
     "lint",
     "module-tree",
-    "presets",
     "structure",
     "tanstack-intent",
     "vite-plus"
   ],
-  "homepage": "https://github.com/masseater/ecosystems/tree/main/libs/wism#readme",
+  "homepage": "https://github.com/masseater/wism/tree/main/libs/wism#readme",
   "bugs": {
-    "url": "https://github.com/masseater/ecosystems/issues"
+    "url": "https://github.com/masseater/wism/issues"
   },
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/masseater/ecosystems.git",
+    "url": "git+https://github.com/masseater/wism.git",
     "directory": "libs/wism"
   },
   "bin": {
@@ -27,21 +26,16 @@
   "files": [
     "LICENSE",
     "dist",
-    "logo.svg",
-    "skills/lint-structure",
-    "skills/write-rules"
+    "skills"
   ],
   "type": "module",
   "sideEffects": false,
   "imports": {
-    "#/*": "./src/*"
+    "#/*": "./src/*",
+    "#package.json": "./package.json"
   },
   "exports": {
     ".": "./src/index.ts",
-    "./presets": "./src/presets/index.ts",
-    "./vite": {
-      "types": "./src/vite.ts"
-    },
     "./native/*": "./native/*",
     "./package.json": "./package.json"
   },
@@ -51,34 +45,35 @@
     },
     "exports": {
       ".": "./dist/index.mjs",
-      "./presets": "./dist/presets.mjs",
-      "./vite": {
-        "types": "./dist/vite.d.mts"
-      },
       "./package.json": "./package.json"
     },
     "access": "public",
     "provenance": true
   },
-  "dependencies": {
-    "@r_masseater/node-repo": "workspace:*"
-  },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
-    "@effect/platform-node-shared": "catalog:",
-    "@r_masseater/lint-host": "workspace:*",
-    "@r_masseater/quinvaro": "workspace:*",
-    "@r_masseater/workers-otel": "workspace:*",
+    "@effect/vitest": "catalog:",
+    "@r_masseater/node-repo": "catalog:",
+    "@r_masseater/quinvaro": "catalog:",
+    "@r_masseater/vpa": "catalog:",
+    "@r_masseater/vpa-lintframe": "catalog:",
     "@types/node": "catalog:",
     "effect": "catalog:stack",
+    "publint": "catalog:",
+    "string-width": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:stack"
   },
   "peerDependencies": {
     "@effect/platform-node-shared": "^4.1.0",
+    "@r_masseater/node-repo": "catalog:",
+    "@r_masseater/quinvaro": "catalog:",
+    "@r_masseater/vpa": "catalog:",
+    "@r_masseater/vpa-lintframe": "catalog:",
     "effect": "^4.1.0",
+    "string-width": "catalog:",
     "vite": "*",
-    "vite-plus": ">=1.8.0"
+    "vite-plus": ">=1.10.0"
   },
   "engines": {
     "node": ">=26.13.1"

@@ -4,6 +4,7 @@ import { enableCompileCache, setSourceMapsSupport } from "node:module";
 enableCompileCache();
 setSourceMapsSupport(true, { nodeModules: true });
 
-const { runCli } = await import("#/cli.ts");
+const { runTool } = await import("@r_masseater/vpa/run");
+const { wism } = await import("#/index.ts");
 
-runCli();
+runTool(wism);

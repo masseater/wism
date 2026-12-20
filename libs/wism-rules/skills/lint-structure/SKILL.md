@@ -1,0 +1,125 @@
+---
+name: lint-structure
+description: Use when setting up or changing the structure and dependency lint of a repository with @r_masseater/wism-rules, or when its findings must be fixed. Covers choosing the directory kinds (TypeScript workspaces, Rust crates, Agent Skills) and presets of `structure()` in the `wism` key of vite.config.ts, turning a rule off, keeping files out of the lint, running the `wism` command, and fixing structure/public-api, wildcard-export, module-cycle, placement, layered-tree and link-target findings. Writing a project's own rule is a separate task.
+---
+
+# lint-structure
+
+wism reads every import that resolves to a file of the repository, every Rust `use` path and every local Markdown link of the files git lists into one graph, and its rules check that graph. `structure()` from `@r_masseater/wism-rules` turns a list of directory kinds into settings for `extends`: one plugin named `structure` and its rules, each an error.
+
+## Setup
+
+Install `@r_masseater/wism` and `@r_masseater/wism-rules` with their peers, then put the key in the root `vite.config.ts`:
+
+```ts
+import { defineConfig } from "@r_masseater/vpa";
+import { wism } from "@r_masseater/wism";
+import { moduleTree, skill, structure } from "@r_masseater/wism-rules";
+
+export default defineConfig({
+  wism: {
+    extends: [
+      structure({
+        kinds: [
+          moduleTree({ paths: ["apps/*", "libs/*"] }),
+          moduleTree({ paths: ["crates/*"], language: "rust" }),
+          skill(),
+        ],
+      }),
+    ],
+    rules: { "structure/link-target": "off" },
+    ignores: ["**/fixtures/**"],
+  },
+  run: { tasks: { wism: wism.task } },
+});
+```
+
+Run `wism` in the directory that holds `vite.config.ts`. It prints one finding per line and exits 1 when there is any. A run with no enabled rule or no file fails instead of passing.
+
+## Core Patterns
+
+### Choose the kinds
+
+A kind applies to every directory that holds its marker file and whose path matches one of its `paths` globs. The glob is matched against that directory as a path from the repository root, `.` for the root itself, with no trailing slash. Without `paths`, every marker file in the repository starts a kind, including a `package.json` or `Cargo.toml` inside test fixtures. A file belongs to the nearest directory above it that a kind applies to.
+
+| Kind                               | Marker         | Layout it enforces                                                                                                                                                                                                         |
+| ---------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `moduleTree()`                     | `package.json` | Scripts sit under `src/`; only `bin/**`, `*.config.{ts,mts,js,mjs}`, `alchemy.*.ts` and `*.d.{ts,mts,cts}` may sit outside. Each folder under `src/` is a module used through its `index.*`, with no cycles and no layers. |
+| `moduleTree({ language: "rust" })` | `Cargo.toml`   | `.rs` files sit under `src/`; only `build.rs`, `benches/**` and `tests/**` may sit outside. A module is used through its `mod.rs` or `<module>.rs`.                                                                        |
+| `skill()`                          | `SKILL.md`     | A skill directory holds only `SKILL.md`, `usecases/`, `references/`, `scripts/` and `assets/`.                                                                                                                             |
+
+`moduleTree({ dir: "lib" })` puts the module tree under `lib/` instead of `src/`. Any `dir` other than `src` also drops the placement of scripts for that kind, so files outside the tree are no longer reported.
+
+### Choose the presets
+
+`presets` defaults to all four. Pass a subset to turn on only their rules:
+
+| Preset      | Rules                                               |
+| ----------- | --------------------------------------------------- |
+| `entries`   | `structure/public-api`, `structure/wildcard-export` |
+| `cycles`    | `structure/module-cycle`                            |
+| `placement` | `structure/placement`, `structure/layered-tree`     |
+| `links`     | `structure/link-target`                             |
+
+```ts
+structure({ kinds: [moduleTree({ paths: ["libs/*"] })], presets: ["placement", "links"] });
+```
+
+### Turn a rule off or add rules without losing the preset
+
+`structure()` goes into `extends`, and the repository's own `rules` lie above it. A rule id is always `plugin/rule`; an entry is `"off"`, `"error"` or `["error", options]`. There is no `"warn"`. A rule of the project's own goes in `plugins` and `rules` next to `extends`; read <skill:@r_masseater/wism#write-rules> for writing it.
+
+### Keep files out of the lint
+
+`ignores` holds git glob patterns such as `**/fixtures/**`. Ignored files leave the graph entirely. `wism <pathspec>...` lints only the given paths, but the graph still holds every file that the key selects. The file list is `git ls-files -co --exclude-standard`, so untracked files that `.gitignore` does not exclude are linted too, and `ignores` is the only way to leave out a file that git tracks.
+
+### Fix the findings
+
+| Rule              | Finding                                                                                                           | Fix                                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `placement`       | A file sits where its kind allows nothing                                                                         | Move it under `src/` as a module (or into the skill's allowed folders); a `scripts/` folder of a workspace is not allowed |
+| `layered-tree`    | A top folder of a module tree is named `app`, `processes`, `pages`, `widgets`, `features`, `entities` or `shared` | Move each module inside it up one level and name it after what it does                                                    |
+| `public-api`      | An import reaches past another module's entry file                                                                | Import the module's `index.*` (or `mod.rs`) and export what is needed from there                                          |
+| `wildcard-export` | An entry file re-exports `*` (also `export * as name`, or `pub use ...::*` in Rust)                               | Name each export                                                                                                          |
+| `module-cycle`    | Sibling modules import each other in a cycle                                                                      | Move what both use into a third module that both import                                                                   |
+| `link-target`     | A relative Markdown link points at no listed file                                                                 | Fix the link or add the file; a link to a folder passes when a listed file sits under it                                  |
+
+Before fixing public-api, wildcard-export or module-cycle findings, or when deciding where a new module goes, read [module tree imports](references/module-trees.md).
+
+## Common Mistakes
+
+### HIGH: Writing `structure(...)` as the key instead of in `extends`
+
+`wism: structure({ kinds })` puts a `plugins` and `rules` object where the key takes them, which works only while nothing else is written there. Put it in `extends: [structure({ kinds })]` so that `rules`, `plugins` and `ignores` written next to it fold over it.
+
+### HIGH: Naming a rule without its plugin
+
+`"link-target": "off"` or `"placement": "off"` fails the whole run before any file is read, because no plugin has a rule of that id. Write `"structure/link-target"` ([structure.ts](../../src/structure/preset.ts)).
+
+### HIGH: `"warn"` in `rules`
+
+`"structure/link-target": "warn"` fails the decoding of the key. A rule is `"error"` or `"off"`.
+
+### HIGH: A `paths` glob that matches no marker directory
+
+`moduleTree({ paths: ["libs/kit/"] })` or `paths: ["libs"]` for workspaces at `libs/kit` matches nothing, so the kind never applies and every structure rule passes. Write `libs/*` or `libs/kit`, and `.` for a workspace at the repository root ([layout.ts](../../src/layout/layout.ts)).
+
+### MEDIUM: Ignoring files that tracked documents link to
+
+Files left out by `ignores` are not in the graph. A Markdown link to such a file becomes a `link-target` finding, and an ignored `package.json` hides its workspace from every kind. Do not ignore files that tracked documents link to or that mark a workspace.
+
+## Completion
+
+- `wism` exits 0.
+- Add a stray `stray.ts` at the root of one configured workspace and run `wism`: it reports `structure/placement` for that file. If it does not, the kind's `paths` or marker do not match; fix them and remove the file.
+- A `wism` run that fails with an unknown rule id names the rule ids to correct.
+
+## 出典
+
+- [README](../../README.md)
+- [preset.ts](../../src/structure/preset.ts)
+- [kind presets](../../src/kind/presets.ts)
+- [layout.ts](../../src/layout/layout.ts)
+- [placement.ts](../../src/check-placement/placement.ts)
+- [imports.ts](../../src/check-imports/imports.ts)
+- [preset.test.ts](../../src/structure/preset.test.ts)

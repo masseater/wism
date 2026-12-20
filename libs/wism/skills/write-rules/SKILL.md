@@ -1,33 +1,32 @@
 ---
 name: write-rules
-description: Use when a repository that lints with @r_masseater/wism needs a structure or dependency check of its own, such as forbidding imports from one folder into another, requiring files to sit in certain places, or checking Markdown links, written as a TypeScript rule over wism's graph of resolved imports, Rust use paths and Markdown links. Covers the Rule and RuleContext types, the GraphEdge shape, registering the rule in a plugin of the wism section of vite.config.ts with severity and options, combining it with the structure presets, and testing it with lint().
+description: Use when a repository that lints with @r_masseater/wism needs a structure or dependency check of its own, such as forbidding imports from one folder into another, requiring files to sit in certain places, or checking Markdown links, written as a TypeScript rule over wism's graph of resolved imports, Rust use paths and Markdown links. Covers defineRule, definePlugin, the Rule and RuleContext types, the GraphEdge shape, registering the rule in a plugin of the wism key of vite.config.ts as an error with options, combining it with the rules of @r_masseater/wism-rules through extends, writing it in Rust, and testing it by running the wism check on a temporary Git repository.
 ---
 
 # write-rules
 
 ## 前提
 
-- <skill:@r_masseater/wism#lint-structure> when the repository also uses `structure()`: it owns how to merge `plugins` and `rules` with the preset.
+- <skill:@r_masseater/wism-rules#lint-structure> when the repository also uses `structure()`: it owns the kinds and the rules of the `structure` plugin.
 - [README](../../README.md)
-- [config types](../../src/config/types.ts)
-- [resolve.ts](../../src/rule/resolve.ts)
-- [run.ts](../../src/run-rules/run.ts)
+- [rule types](../../src/rule/types.ts)
+- [linter.ts](../../src/linter.ts)
+- [run-rules.ts](../../src/run-rules.ts)
 - [lint.ts](../../src/lint.ts)
 - [lint.test.ts](../../src/lint.test.ts)
 - [script imports](../../native/core/src/collect_imports/script.rs)
 - [Markdown links](../../native/core/src/collect_imports/markdown.rs)
 - [Rust use paths](../../native/core/src/collect_imports/rust.rs)
 
-A wism rule is a plain object with `meta.description` and a synchronous `check`. wism calls `check` once per run with the whole graph and turns each `report` into a diagnostic named `plugin/rule`.
+A wism rule is an object with `meta.description` and a synchronous `check`. wism calls `check` once per run with the whole graph and turns each `report` into a finding named `plugin/rule`.
 
 ## Setup
 
 ```ts
-import "@r_masseater/wism/vite";
-import type { Plugin, Rule } from "@r_masseater/wism";
-import { defineConfig } from "vite-plus";
+import { defineConfig } from "@r_masseater/vpa";
+import { definePlugin, defineRule, wism } from "@r_masseater/wism";
 
-const noGenerated: Rule = {
+const noGenerated = defineRule({
   meta: { description: "Nothing imports the generated folder" },
   check: ({ edges, report }) => {
     for (const edge of edges) {
@@ -41,19 +40,20 @@ const noGenerated: Rule = {
       }
     }
   },
-};
+});
 
-const local: Plugin = { rules: { "no-generated": noGenerated } };
+const local = definePlugin({ rules: { "no-generated": noGenerated } });
 
 export default defineConfig({
   wism: {
     plugins: { local },
     rules: { "local/no-generated": "error" },
   },
+  run: { tasks: { wism: wism.task } },
 });
 ```
 
-A rule runs only when `rules` names it as `<plugin key>/<rule key>` with a severity other than `"off"`. Registering it in `plugins` alone runs nothing.
+A rule runs only when `rules` names it as `<plugin key>/<rule key>` with `"error"` or `["error", options]`. Registering it in `plugins` alone runs nothing. A run with no enabled rule fails with `有効なルールが 0 個`.
 
 ## Core Patterns
 
@@ -66,7 +66,7 @@ A rule runs only when `rules` names it as `<plugin key>/<rule key>` with a sever
 | `root`    | Absolute path of the repository                                                            |
 | `files`   | Every linted file, relative to `root`, with `/` separators                                 |
 | `edges`   | One `GraphEdge` per resolved import, `use` path or local Markdown link                     |
-| `options` | The options object of the rule's entry, `{}` when the entry is a plain severity            |
+| `options` | The options object of the rule's entry, `{}` when the entry is a plain `"error"`           |
 | `report`  | Records a finding: `{ path, message, line?, column? }`, where `path` is relative to `root` |
 
 A `GraphEdge` has `from` (the file that imports), `specifier` (the text written in the source), `target`, `line`, `column` and `wildcard` (`export *`, `export * as`, or Rust `pub use ...::*`).
@@ -80,12 +80,12 @@ Match on `edge.target`, not on `edge.specifier`: an alias such as `@test/helpers
 ### Take options from the rule entry
 
 ```ts
-import type { Rule } from "@r_masseater/wism";
+import { defineRule } from "@r_masseater/wism";
 
 const forbidden = (value: unknown): readonly string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
-export const noTestSupport: Rule = {
+export const noTestSupport = defineRule({
   meta: { description: "Only tests import test support files" },
   check: ({ edges, options, report }) => {
     const folders = forbidden(options["folders"]);
@@ -104,86 +104,95 @@ export const noTestSupport: Rule = {
       }
     }
   },
-};
+});
 ```
 
 ```ts
-import type { WismConfig } from "@r_masseater/wism";
-
-import { noTestSupport } from "./wism-rules.ts";
-
-const wism: WismConfig = {
-  plugins: { local: { rules: { "no-test-support": noTestSupport } } },
-  rules: { "local/no-test-support": ["error", { folders: ["libs/kit/src/testing"] }] },
-};
+rules: { "local/no-test-support": ["error", { folders: ["libs/kit/src/testing"] }] },
 ```
 
 `options` is typed `Readonly<Record<string, unknown>>`; check each value before using it. The edges include imports between files of the forbidden folder itself, so exempt those, as `inside(edge.from)` does.
 
-### Combine with the structure preset
+### Combine with the structure rules
 
 ```ts
-import "@r_masseater/wism/vite";
-import { moduleTree, structure } from "@r_masseater/wism/presets";
-import { defineConfig } from "vite-plus";
+import { defineConfig } from "@r_masseater/vpa";
+import { definePlugin, wism } from "@r_masseater/wism";
+import { moduleTree, structure } from "@r_masseater/wism-rules";
 
 import { noTestSupport } from "./wism-rules.ts";
 
-const layout = structure({ kinds: [moduleTree({ paths: ["libs/*"] })] });
-
 export default defineConfig({
   wism: {
-    ...layout,
-    plugins: { ...layout.plugins, local: { rules: { "no-test-support": noTestSupport } } },
-    rules: {
-      ...layout.rules,
-      "local/no-test-support": ["error", { folders: ["libs/kit/src/testing"] }],
-    },
+    extends: [structure({ kinds: [moduleTree({ paths: ["libs/*"] })] })],
+    plugins: { local: definePlugin({ rules: { "no-test-support": noTestSupport } }) },
+    rules: { "local/no-test-support": ["error", { folders: ["libs/kit/src/testing"] }] },
   },
+  run: { tasks: { wism: wism.task } },
 });
 ```
 
-`structure` is the preset's plugin key; do not use it for your own plugin.
+`structure` is the official plugin's key; do not use it for your own plugin.
 
-### Test the rule with `lint`
+### Write the rule in Rust
 
-`lint` from `@r_masseater/wism` is an Effect that needs no services. Write the files under a temporary root, then pass the root, the file paths relative to it and the config:
+A Rust rule implements `Rule` of the `wism` crate, whose `Read` is `Graph`, and `plugin!` turns the rules into an addon that `nativePlugin(import.meta.url)` loads from the folder of its `Cargo.toml`. It appears in `plugins` and `rules` like a TypeScript rule.
 
-```ts
-import { lint } from "@r_masseater/wism";
-import type { WismConfig } from "@r_masseater/wism";
-import { Effect } from "effect";
+```rust
+use wism::{Context, Graph, Rule, plugin};
 
-const run = (root: string, files: readonly string[], config: WismConfig) =>
-  Effect.runPromise(lint({ root, files, config }));
+pub struct NoWildcard;
+
+impl Rule for NoWildcard {
+    type Read = Graph;
+    const NAME: &'static str = "no-wildcard";
+    const DESCRIPTION: &'static str = "Leaves no wildcard re-export";
+
+    fn check(&self, context: &mut Context<'_, Self::Read>) {
+        let found: Vec<_> = context
+            .read()
+            .edges
+            .iter()
+            .filter(|edge| edge.wildcard)
+            .map(|edge| edge.finding("re-exports with a wildcard"))
+            .collect();
+        for finding in found {
+            context.report(finding);
+        }
+    }
+}
+
+plugin!(NoWildcard);
 ```
 
-It resolves to diagnostics `{ path, line, column, rule, message, severity }` sorted by position, and fails with a `WismError` when a rule id names no configured rule.
+### Test the rule
+
+Write the files into a temporary directory, run `git init` in it, and call the `check` that `@r_masseater/wism` exports with `{ key: "wism", root, configFiles: [], settings, arguments: [] }`. It resolves to an outcome whose `findings` carry `rule`, `file`, `line`, `column` and `message`, and fails when a rule id names no plugin.
 
 ## Common Mistakes
 
 ### HIGH: Registering the rule without enabling it
 
-`plugins: { local: { rules: { "no-test-support": noTestSupport } } }` with no `"local/no-test-support"` entry in `rules` never calls `check`, and wism passes ([resolve.ts](../../src/rule/resolve.ts)).
-
-### HIGH: Replacing the preset's plugins or rules
-
-Setting `plugins: { local }` or `rules: { "local/x": "error" }` over `...layout` drops the `structure` plugin or its rules. A dropped plugin fails the run with `rules that no configured plugin defines`; dropped rules turn off silently. Spread `layout.plugins` and `layout.rules` ([lint.ts](../../src/lint.ts)).
+`plugins: { local: ... }` with no `"local/no-test-support"` entry in `rules` never calls `check`, and wism fails the run because no rule is enabled.
 
 ### HIGH: Matching on the written specifier
 
 `edge.specifier.includes("/testing/")` misses `import { seed } from "@test/seed.ts"` resolved through a `tsconfig.json` path, and matches unrelated text. Compare `edge.target.value`, which is the path of the file reached ([script imports](../../native/core/src/collect_imports/script.rs)).
 
+### HIGH: `"warn"` in `rules`
+
+A finding either fails the run or is not a rule. Write `"error"` or `"off"`.
+
 ### MEDIUM: Expecting edges for packages or missing files
 
-A rule that forbids a package import, or reports TypeScript imports of missing files, sees no edge for them. Read the file text yourself from `root` and `files` with `node:fs` inside `check`; `check` must stay synchronous because wism does not await it ([run.ts](../../src/run-rules/run.ts)).
+A rule that forbids a package import, or reports TypeScript imports of missing files, sees no edge for them. Read the file text yourself from `root` and `files` with `node:fs` inside `check`; `check` must stay synchronous because wism does not await it ([run-rules.ts](../../src/run-rules.ts)).
 
 ### MEDIUM: Reporting absolute paths or no position
 
-`report.path` is printed as given, so report `edge.from` or an entry of `files`, never `path.join(root, ...)`. Without `line` and `column` the finding points at `1:1` ([run.ts](../../src/run-rules/run.ts)).
+`report.path` is printed as given, so report `edge.from` or an entry of `files`, never `path.join(root, ...)`. Without `line` and `column` the finding points at `1:1` ([run-rules.ts](../../src/run-rules.ts)).
 
 ## Completion
 
-- A fixture with one forbidden import makes `lint` return exactly one diagnostic of `local/<rule>` at that import's line, with the configured severity.
-- The same fixture without the import returns no diagnostic of the rule, and `structure/*` findings are unchanged when the preset is in use.
-- `wism` in the repository prints the finding as `path:line:column severity local/<rule> message`.
+- A fixture with one forbidden import makes the check return exactly one finding of `local/<rule>` at that import's line.
+- The same fixture without the import returns no finding of the rule.
+- `wism` in the repository prints the finding with its file, position and rule id.

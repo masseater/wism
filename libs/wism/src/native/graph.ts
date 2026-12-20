@@ -1,7 +1,7 @@
-import { STRING_WORDS, WORD, spanText, wordAt } from "@r_masseater/lint-host";
+import { STRING_WORDS, WORD, spanText, wordAt } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
-import type { GraphEdge, ImportTarget } from "#/config/index.ts";
+import type { GraphEdge, ImportTarget } from "#/rule/index.ts";
 
 /** @hime5 wism.graph.header-words */
 const HEADER_WORDS = 4;
