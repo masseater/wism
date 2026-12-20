@@ -16,7 +16,7 @@ catalog:
   "@r_masseater/node-repo": 0.17.0
   "@r_masseater/quinvaro": 0.2.0
   "@r_masseater/vpa": 0.2.0
-  "@r_masseater/vpa-lintframe": 0.2.0
+  "@r_masseater/vpa-lintframe": 0.2.1
   "@types/node": 26.6.12
   oxlint-tsgolint: 7.1.2000
   publint: 0.3.25
@@ -57,8 +57,6 @@ permissions:
     skills: true
 audit:
   ignorePrune: true
-patchedDependencies:
-  oxlint@1.97.0: patches/oxlint@1.97.0.patch # exit: npm:oxlint@>1.97.0
 minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeExclude:
   - "@r_masseater/*"
