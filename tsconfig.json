@@ -28,7 +28,7 @@
       {
         "name": "@effect/language-service",
         "diagnostics": false,
-        "allowedDuplicatedPackages": ["@r_masseater/vite-plus-adopt"],
+        "allowedDuplicatedPackages": ["@r_masseater/wism", "@r_masseater/vite-plus-adopt"],
         "allowedExperimentalApis": [
           "@r_masseater/node-repo",
           "@r_masseater/vpa",
