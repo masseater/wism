@@ -1,6 +1,6 @@
 {
   "name": "@r_masseater/wism",
-  "version": "0.22.3",
+  "version": "0.22.4",
   "description": "A linter for the layout of the files git tracks and the dependencies between them, written in Rust and run as a vpa tool from the wism key of vite.config.ts. It holds no rule: the rules come from a plugin.",
   "keywords": [
     "architecture",
