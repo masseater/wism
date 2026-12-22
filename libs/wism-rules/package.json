@@ -46,6 +46,7 @@
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
+    "@r_masseater/glossary": "catalog:",
     "@r_masseater/node-repo": "catalog:",
     "@r_masseater/quinvaro": "catalog:",
     "@r_masseater/vpa": "catalog:",
@@ -60,6 +61,7 @@
   },
   "peerDependencies": {
     "@effect/platform-node-shared": "^4.1.0",
+    "@r_masseater/glossary": "catalog:",
     "@r_masseater/quinvaro": "catalog:",
     "@r_masseater/vpa-lintframe": "catalog:",
     "@r_masseater/wism": "workspace:*",
