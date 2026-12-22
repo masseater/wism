@@ -1,8 +1,10 @@
-import type { GraphEdge } from "@r_masseater/wism";
+import type { defineRule } from "@r_masseater/wism";
 import { Array as Arr, Option, Order, Record as Rec, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
 import { memoize } from "#/memo.ts";
+
+type GraphEdge = Parameters<Parameters<typeof defineRule>[0]["check"]>[0]["edges"][number];
 
 /** @hime5 wism.cycles.module-cycle */
 export const MODULE_CYCLE = "module-cycle";

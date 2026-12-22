@@ -47,7 +47,7 @@ export default defineConfig({
     ],
     rules: { "structure/link-target": "off" },
   },
-  run: { tasks: { wism: wism.task } },
+  run: { tasks: { wism: wism().task } },
 });
 ```
 

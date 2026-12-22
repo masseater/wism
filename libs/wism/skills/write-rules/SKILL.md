@@ -1,6 +1,6 @@
 ---
 name: write-rules
-description: Use when a repository that lints with @r_masseater/wism needs a structure or dependency check of its own, such as forbidding imports from one folder into another, requiring files to sit in certain places, or checking Markdown links, written as a TypeScript rule over wism's graph of resolved imports, Rust use paths and Markdown links. Covers defineRule, definePlugin, the Rule and RuleContext types, the GraphEdge shape, registering the rule in a plugin of the wism key of vite.config.ts as an error with options, combining it with the rules of @r_masseater/wism-rules through extends, writing it in Rust, and testing it by running the wism check on a temporary Git repository.
+description: Use when a repository that lints with @r_masseater/wism needs a structure or dependency check of its own, such as forbidding imports from one folder into another, requiring files to sit in certain places, or checking Markdown links, written as a TypeScript rule over wism's graph of resolved imports, Rust use paths and Markdown links. Covers defineRule, definePlugin, what a rule receives, the shape of an edge, registering the rule in a plugin of the wism key of vite.config.ts as an error with options, combining it with the rules of @r_masseater/wism-rules through extends, writing it in Rust, and testing it by running the wism check on a temporary Git repository.
 ---
 
 # write-rules
@@ -49,7 +49,7 @@ export default defineConfig({
     plugins: { local },
     rules: { "local/no-generated": "error" },
   },
-  run: { tasks: { wism: wism.task } },
+  run: { tasks: { wism: wism().task } },
 });
 ```
 
@@ -59,17 +59,17 @@ A rule runs only when `rules` names it as `<plugin key>/<rule key>` with `"error
 
 ### Read the graph
 
-`check` receives a `RuleContext`:
+`check` receives:
 
 | Field     | Value                                                                                      |
 | --------- | ------------------------------------------------------------------------------------------ |
 | `root`    | Absolute path of the repository                                                            |
 | `files`   | Every linted file, relative to `root`, with `/` separators                                 |
-| `edges`   | One `GraphEdge` per resolved import, `use` path or local Markdown link                     |
+| `edges`   | One edge per resolved import, `use` path or local Markdown link                            |
 | `options` | The options object of the rule's entry, `{}` when the entry is a plain `"error"`           |
 | `report`  | Records a finding: `{ path, message, line?, column? }`, where `path` is relative to `root` |
 
-A `GraphEdge` has `from` (the file that imports), `specifier` (the text written in the source), `target`, `line`, `column` and `wildcard` (`export *`, `export * as`, or Rust `pub use ...::*`).
+An edge has `from` (the file that imports), `specifier` (the text written in the source), `target`, `line`, `column` and `wildcard` (`export *`, `export * as`, or Rust `pub use ...::*`).
 
 - A TypeScript or JavaScript import is an edge only when it resolves to a file of the repository outside `node_modules`. Its `target` is `{ type: "file", value: "<path from root>" }`, after relative paths, `tsconfig.json` path aliases and `package.json` `imports` such as `#/*` are resolved. Package imports, `node:` modules and relative imports of missing files are not edges.
 - A Markdown link without a scheme, `#` or leading `/` is an edge to `{ type: "file" }` with the decoded path, even when no file exists there.
@@ -128,7 +128,7 @@ export default defineConfig({
     plugins: { local: definePlugin({ rules: { "no-test-support": noTestSupport } }) },
     rules: { "local/no-test-support": ["error", { folders: ["libs/kit/src/testing"] }] },
   },
-  run: { tasks: { wism: wism.task } },
+  run: { tasks: { wism: wism().task } },
 });
 ```
 

@@ -1,6 +1,6 @@
 import { baseName, segments } from "@r_masseater/quinvaro";
 import { matcher } from "@r_masseater/quinvaro/glob";
-import type { GraphEdge } from "@r_masseater/wism";
+import type { defineRule } from "@r_masseater/wism";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
 import { PUBLIC_API, WILDCARD_EXPORT } from "#/check-imports/index.ts";
@@ -25,6 +25,8 @@ import {
 } from "./paths.ts";
 import type { Found, Owned } from "./paths.ts";
 import { modulesBy, rustEdge } from "./rust.ts";
+
+type GraphEdge = Parameters<Parameters<typeof defineRule>[0]["check"]>[0]["edges"][number];
 
 /** @hime5 wism.modules.markdown */
 const MARKDOWN = ".md";

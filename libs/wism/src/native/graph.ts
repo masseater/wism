@@ -1,4 +1,4 @@
-import { STRING_WORDS, WORD, spanText, wordAt } from "@r_masseater/vpa-lintframe/addon";
+import { stringWords, wordBytes, spanText, wordAt } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
 import type { GraphEdge, ImportTarget } from "#/rule/index.ts";
@@ -45,7 +45,7 @@ const stringsOf = (words: Uint32Array): ((index: number) => string) => {
   const spans = spansStart(words);
   const blob = new Uint8Array(
     words.buffer,
-    words.byteOffset + (spans + wordAt(words)(HEADER.strings) * STRING_WORDS) * WORD,
+    words.byteOffset + (spans + wordAt(words)(HEADER.strings) * stringWords()) * wordBytes(),
   );
   return spanText(words)(blob, UTF8)(spans, BYTE);
 };
@@ -83,8 +83,8 @@ export const decodeNotUtf8 =
   (words: Uint32Array): readonly string[] => {
     const start =
       spansStart(words) +
-      wordAt(words)(HEADER.strings) * STRING_WORDS +
-      Math.ceil(wordAt(words)(HEADER.blob) / WORD);
+      wordAt(words)(HEADER.strings) * stringWords() +
+      Math.ceil(wordAt(words)(HEADER.blob) / wordBytes());
     const count = wordAt(words)(HEADER.notUtf8);
     return pipe(
       Arr.makeBy(count, (index) => wordAt(words)(start + index)),

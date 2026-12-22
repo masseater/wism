@@ -1,7 +1,7 @@
 import { layer as fixtureLayer } from "@effect/platform-node/NodeServices";
 import { layer } from "@effect/vitest";
 import { assertTrue, deepStrictEqual } from "@effect/vitest/utils";
-import type { Outcome, ToolError, ToolServices } from "@r_masseater/vpa";
+import type { mergeOutcomes, installAll, defineTool } from "@r_masseater/vpa";
 import {
   Array as Arr,
   Effect,
@@ -20,7 +20,17 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { WRITE_RULES_EXPECTED, WRITE_RULES_TREE } from "./lint.test.fixture.ts";
 import { linter } from "./linter.ts";
-import type { GraphEdge, Rule, RuleContext } from "./rule/index.ts";
+import type { GraphEdge, Rule } from "./rule/index.ts";
+
+type RuleContext = Parameters<Rule["check"]>[0];
+
+type Outcome = ReturnType<typeof mergeOutcomes>;
+
+type ToolError = Effect.Error<typeof installAll>;
+
+type ToolServices = Effect.Services<
+  ReturnType<NonNullable<Parameters<typeof defineTool>[0]["check"]>>
+>;
 
 /** @hime5 wism.test.fixture.fixture-services */
 type FixtureServices = ToolServices | Scope.Scope;

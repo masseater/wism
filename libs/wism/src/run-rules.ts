@@ -1,8 +1,17 @@
-import type { Finding } from "@r_masseater/vpa";
-import type { ActiveRule } from "@r_masseater/vpa-lintframe";
+import type { mergeOutcomes } from "@r_masseater/vpa";
+import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { Array as Arr, Option, pipe } from "effect";
+import type { Effect } from "effect";
 
 import type { GraphEdge, Report, Rule } from "#/rule/index.ts";
+
+type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
+
+type ActiveRule<Given> = Omit<
+  Effect.Success<ReturnType<ReturnType<typeof defineLinter>["resolve"]>>[number],
+  "rule"
+> &
+  Readonly<{ rule: Given }>;
 
 /** @hime5 wism.run.first */
 const FIRST = 1;

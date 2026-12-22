@@ -30,7 +30,7 @@ export default defineConfig({
     rules: { "structure/link-target": "off" },
     ignores: ["**/fixtures/**"],
   },
-  run: { tasks: { wism: wism.task } },
+  run: { tasks: { wism: wism().task } },
 });
 ```
 

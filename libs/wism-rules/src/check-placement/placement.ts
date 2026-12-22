@@ -1,12 +1,13 @@
 import { below, join, segments } from "@r_masseater/quinvaro";
 import { matcher } from "@r_masseater/quinvaro/glob";
-import type { Matcher } from "@r_masseater/quinvaro/glob";
 import { Array as Arr, Option, pipe } from "effect";
 
 import { atFile } from "#/finding.ts";
 import type { Finding } from "#/finding.ts";
 import type { Kind } from "#/kind/index.ts";
 import type { Instance, Layout } from "#/layout/index.ts";
+
+type Matcher = ReturnType<typeof matcher>;
 
 /** @hime5 wism.placement.placement */
 export const PLACEMENT = "placement";

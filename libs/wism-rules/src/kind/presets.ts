@@ -24,7 +24,7 @@ const SCRIPTS: readonly string[] = ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"];
 const RUST: readonly string[] = ["**/*.rs"];
 
 /** @hime5 wism.kind-presets.preset-options */
-export interface PresetOptions {
+interface PresetOptions {
   readonly paths?: readonly string[];
   readonly language?: Language;
   readonly dir?: string;
