@@ -1,6 +1,6 @@
 [package]
 name = "wism"
-version = "0.22.4"
+version = "0.22.5"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 serde = { version = "=1.0.230", features = ["derive"] }
-vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.2.4" }
+vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.2.5" }
 
 [lints]
 workspace = true
