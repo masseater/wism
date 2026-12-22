@@ -1,8 +1,10 @@
-import type { GraphEdge } from "@r_masseater/wism";
+import type { defineRule } from "@r_masseater/wism";
 import { Array as Arr, String as Str, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
 import type { Layout } from "#/layout/index.ts";
+
+type GraphEdge = Parameters<Parameters<typeof defineRule>[0]["check"]>[0]["edges"][number];
 
 /** @hime5 wism.imports.public-api */
 export const PUBLIC_API = "public-api";

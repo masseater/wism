@@ -1,10 +1,19 @@
-import type { ActiveRule } from "@r_masseater/vpa-lintframe";
+import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { Array as Arr, pipe } from "effect";
+import type { Effect } from "effect";
 import { expect, test } from "vite-plus/test";
 
-import type { Rule, RuleContext } from "#/rule/index.ts";
+import type { Rule } from "#/rule/index.ts";
 
 import { runScriptRules } from "./run-rules.ts";
+
+type RuleContext = Parameters<Rule["check"]>[0];
+
+type ActiveRule<Given> = Omit<
+  Effect.Success<ReturnType<ReturnType<typeof defineLinter>["resolve"]>>[number],
+  "rule"
+> &
+  Readonly<{ rule: Given }>;
 
 /** @hime5 wism.test.run.graph */
 const graph = {

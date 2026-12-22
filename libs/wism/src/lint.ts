@@ -1,8 +1,7 @@
-import type { Finding, ToolError, ToolServices } from "@r_masseater/vpa";
+import type { mergeOutcomes, installAll, defineTool } from "@r_masseater/vpa";
 import { isNativeRule } from "@r_masseater/vpa-lintframe";
-import type { ActiveRule, LintCall, LintGroup } from "@r_masseater/vpa-lintframe";
+import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { callAddon, checkNative, encodeInput, traceparent } from "@r_masseater/vpa-lintframe/addon";
-import type { NativeRule } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Effect, Option, pipe } from "effect";
 
 import { failedWith } from "#/errors.ts";
@@ -11,12 +10,27 @@ import type { NativeOptions } from "#/native/index.ts";
 import type { GraphEdge, Rule } from "#/rule/index.ts";
 
 import { runScriptRules } from "./run-rules.ts";
+import type { OwnSchema } from "./settings.ts";
 
-/** @hime5 wism.lint.own */
-export type Own = object;
+type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
 
-/** @hime5 wism.lint.active */
-type Active = ActiveRule<Rule | NativeRule>;
+type ToolError = Effect.Error<typeof installAll>;
+
+type ToolServices = Effect.Services<
+  ReturnType<NonNullable<Parameters<typeof defineTool>[0]["check"]>>
+>;
+
+type LintCall = Parameters<
+  Parameters<typeof defineLinter<Rule, typeof OwnSchema.fields>>[0]["lint"]
+>[0];
+
+type LintGroup = LintCall["groups"][number];
+
+type Active = LintGroup["rules"][number];
+
+type ActiveRule<Given> = Omit<Active, "rule"> & Readonly<{ rule: Given }>;
+
+type NativeRule = Parameters<ReturnType<typeof checkNative>>[0]["rule"];
 
 const isNative = (active: Active): active is ActiveRule<NativeRule> => isNativeRule(active.rule);
 
@@ -66,7 +80,7 @@ const nativeFindings =
 
 const lintGroup =
   (root: string) =>
-  ({ files, rules }: LintGroup<Rule | NativeRule>): Effect.Effect<readonly Finding[], ToolError> =>
+  ({ files, rules }: LintGroup): Effect.Effect<readonly Finding[], ToolError> =>
     Effect.gen(function* inGroup() {
       const { edges, unreadable } = yield* collectEdges(root, files);
       const scripts = yield* Effect.sync(() =>
@@ -77,9 +91,7 @@ const lintGroup =
     });
 
 /** @stability experimental */
-export const lint = (
-  call: LintCall<Rule | NativeRule, Own>,
-): Effect.Effect<readonly Finding[], ToolError, ToolServices> =>
+export const lint = (call: LintCall): Effect.Effect<readonly Finding[], ToolError, ToolServices> =>
   Effect.forEach(call.groups, lintGroup(call.root), { concurrency: 1 }).pipe(
     Effect.map(Arr.flatten),
   );

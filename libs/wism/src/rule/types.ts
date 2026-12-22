@@ -1,4 +1,6 @@
-import type { RuleMeta } from "@r_masseater/vpa-lintframe";
+import type { defineLinter } from "@r_masseater/vpa-lintframe";
+
+type RuleMeta = Parameters<ReturnType<typeof defineLinter>["defineRule"]>[0];
 
 /** @hime5 wism.types.import-target */
 export type ImportTarget =

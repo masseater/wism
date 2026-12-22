@@ -1,4 +1,4 @@
-import type { GraphEdge } from "@r_masseater/wism";
+import type { defineRule } from "@r_masseater/wism";
 import { Array as Arr, pipe } from "effect";
 import { expect, test } from "vite-plus/test";
 
@@ -6,6 +6,8 @@ import { moduleTree } from "#/kind/index.ts";
 import { makeLayout } from "#/layout/index.ts";
 
 import { LINK_TARGET, checkImports } from "./imports.ts";
+
+type GraphEdge = Parameters<Parameters<typeof defineRule>[0]["check"]>[0]["edges"][number];
 
 /** @hime5 wism.test.imports.files */
 const FILES: readonly string[] = [

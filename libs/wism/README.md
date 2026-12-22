@@ -44,7 +44,7 @@ export default defineConfig({
     rules: { "local/no-generated": "error", "structure/wildcard-export": "off" },
     ignores: ["**/fixtures/**"],
   },
-  run: { tasks: { wism: wism.task } },
+  run: { tasks: { wism: wism().task } },
 });
 ```
 

@@ -1,5 +1,5 @@
 import { below, joinAll } from "@r_masseater/quinvaro";
-import type { GraphEdge } from "@r_masseater/wism";
+import type { defineRule } from "@r_masseater/wism";
 import { Array as Arr, Boolean as Bool, Option, String as Str, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
@@ -7,6 +7,8 @@ import type { Kind, Tree } from "#/kind/index.ts";
 import type { Instance, Layout } from "#/layout/index.ts";
 
 import type { Step } from "./cycles.ts";
+
+type GraphEdge = Parameters<Parameters<typeof defineRule>[0]["check"]>[0]["edges"][number];
 
 /** @hime5 wism.paths.one */
 export const ONE = 1;

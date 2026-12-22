@@ -1,9 +1,11 @@
-import type { ToolError } from "@r_masseater/vpa";
+import type { installAll } from "@r_masseater/vpa";
 import { loadAddon } from "@r_masseater/vpa-lintframe/addon";
 import { Predicate } from "effect";
 import type { Effect } from "effect";
 
 import { failedWith } from "#/errors.ts";
+
+type ToolError = Effect.Error<typeof installAll>;
 
 export { decodeGraph, decodeNotUtf8 } from "./graph.ts";
 

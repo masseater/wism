@@ -31,7 +31,9 @@
         "allowedDuplicatedPackages": [
           "@r_masseater/wism",
           "@r_masseater/vite-plus-adopt",
-          "@r_masseater/node-repo"
+          "@r_masseater/node-repo",
+          "@r_masseater/vpa",
+          "@r_masseater/vpa-lintframe"
         ],
         "allowedExperimentalApis": [
           "@r_masseater/node-repo",

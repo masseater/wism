@@ -1,7 +1,7 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import { layer } from "@effect/vitest";
 import { deepStrictEqual } from "@effect/vitest/utils";
-import type { Finding, ToolError, ToolServices } from "@r_masseater/vpa";
+import type { mergeOutcomes, installAll, defineTool } from "@r_masseater/vpa";
 import { checkRepository } from "@r_masseater/wism";
 import {
   Array as Arr,
@@ -20,6 +20,14 @@ import { moduleTree, skill } from "#/kind/index.ts";
 
 import { LINT_STRUCTURE_EXPECTED, LINT_STRUCTURE_TREE } from "./preset.test.fixture.ts";
 import { structure } from "./preset.ts";
+
+type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
+
+type ToolError = Effect.Error<typeof installAll>;
+
+type ToolServices = Effect.Services<
+  ReturnType<NonNullable<Parameters<typeof defineTool>[0]["check"]>>
+>;
 
 type Settings = ReturnType<typeof structure>;
 

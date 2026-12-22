@@ -1,6 +1,6 @@
-import type { LintSettings, Plugin, RuleEntry } from "@r_masseater/vpa-lintframe";
+import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { definePlugin, defineRule } from "@r_masseater/wism";
-import type { GraphEdge, Rule } from "@r_masseater/wism";
+import type { wism } from "@r_masseater/wism";
 import { Array as Arr, Option, Record as Rec, pipe } from "effect";
 
 import { LINK_TARGET, PUBLIC_API, WILDCARD_EXPORT, checkImports } from "#/check-imports/index.ts";
@@ -9,6 +9,18 @@ import { LAYERED_TREE, PLACEMENT, checkPlacement } from "#/check-placement/index
 import type { Finding } from "#/finding.ts";
 import type { Kind } from "#/kind/index.ts";
 import { makeLayout } from "#/layout/index.ts";
+
+type RuleEntry = NonNullable<
+  Parameters<ReturnType<typeof defineLinter>["check"]>[0]["settings"]["rules"]
+>[string];
+
+type Plugin = Parameters<typeof definePlugin>[0];
+
+type WismSettings = ReturnType<typeof wism>["settings"]["Type"];
+
+type GraphEdge = Parameters<Parameters<typeof defineRule>[0]["check"]>[0]["edges"][number];
+
+type Rule = Parameters<typeof defineRule>[0];
 
 /** @hime5 wism.preset.structure-plugin */
 export const STRUCTURE_PLUGIN = "structure";
@@ -34,13 +46,13 @@ export const PRESETS = {
   links: [LINK_TARGET],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
-export type PresetName = keyof typeof PRESETS;
+type PresetName = keyof typeof PRESETS;
 
 /** @hime5 wism.preset.all */
 const ALL: readonly PresetName[] = ["entries", "cycles", "placement", "links"];
 
 /** @hime5 wism.preset.structure-options */
-export interface StructureOptions {
+interface StructureOptions {
   readonly kinds: readonly Kind[];
   readonly presets?: readonly PresetName[];
   readonly ignores?: readonly string[];
@@ -66,7 +78,7 @@ const analyze = (
     Option.getOrElse(Option.fromNullishOr(cache.get(files)), () => compute(files, edges));
 };
 
-export const structurePlugin = (kinds: readonly Kind[]): Plugin<Rule> => {
+export const structurePlugin = (kinds: readonly Kind[]): Plugin => {
   const findings = analyze(kinds);
   const ruleOf = (description: string, name: string): Rule =>
     defineRule({
@@ -89,11 +101,7 @@ const rulesOf = (presets: readonly PresetName[]): Readonly<Record<string, RuleEn
     Rec.fromEntries,
   );
 
-export const structure = ({
-  kinds,
-  presets = ALL,
-  ignores,
-}: StructureOptions): LintSettings<Rule, object> => ({
+export const structure = ({ kinds, presets = ALL, ignores }: StructureOptions): WismSettings => ({
   plugins: { [STRUCTURE_PLUGIN]: structurePlugin(kinds) },
   rules: rulesOf(presets),
   ...Option.match(Option.fromNullishOr(ignores), {

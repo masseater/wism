@@ -1,5 +1,5 @@
 import { joinAll, segments } from "@r_masseater/quinvaro";
-import type { GraphEdge } from "@r_masseater/wism";
+import type { defineRule } from "@r_masseater/wism";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
 import { PUBLIC_API, WILDCARD_EXPORT } from "#/check-imports/index.ts";
@@ -19,6 +19,8 @@ import {
   stepOf,
 } from "./paths.ts";
 import type { Found, Owned } from "./paths.ts";
+
+type GraphEdge = Parameters<Parameters<typeof defineRule>[0]["check"]>[0]["edges"][number];
 
 /** @hime5 wism.rust.rust-file */
 const RUST_FILE = ".rs";
