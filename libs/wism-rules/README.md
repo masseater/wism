@@ -13,6 +13,12 @@ The official rules of [`@r_masseater/wism`](https://www.npmjs.com/package/@r_mas
 
 No rule is enabled until the settings are in `extends`.
 
+## Core Concepts
+
+- **Kind**: a type of directory, found by its marker file, such as a module tree or a skill.
+- **Module**: a directory under `src/` that other code uses only through its entry file.
+- **Preset**: a group of rules, chosen from `entries`, `cycles`, `placement` and `links`.
+
 ## Usage
 
 Requires Node.js 26.13.1 or later and Vite+ 1.10 or later.

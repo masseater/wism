@@ -6,6 +6,12 @@ A linter for the layout of the files git tracks and the dependencies between the
 
 The package holds no rule, so a run without rules fails with "0 enabled rules". The official rules are in [`@r_masseater/wism-rules`](https://www.npmjs.com/package/@r_masseater/wism-rules). A rule of your own is written in TypeScript with `defineRule` and `definePlugin`, or in Rust against the `wism` crate and loaded with `nativePlugin`.
 
+## Core Concepts
+
+- **Graph**: every tracked file with its imports, Rust `use` paths and Markdown links.
+- **Rule**: a check over that graph. The package has none, so they come from `extends` or your own plugins.
+- **Whole-repository run**: all files are checked at once, so there are no `overrides`.
+
 ## Usage
 
 Requires Node.js 26.13.1 or later and Vite+ 1.10 or later.
