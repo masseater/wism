@@ -1,5 +1,5 @@
 import { library } from "@r_masseater/msch/library";
-import { LOCKED } from "@r_masseater/msch/locked-inputs";
+import { lockedCache } from "@r_masseater/msch/locked-inputs";
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
@@ -13,12 +13,12 @@ export default defineConfig({
       build: {
         command: "vp pack",
         dependsOn: [{ task: "build", from: "dependencies" }],
-        cache: LOCKED,
+        cache: lockedCache(),
       },
       test: {
         command: "vp test run",
         dependsOn: ["build", "@r_masseater/wism#native"],
-        cache: LOCKED,
+        cache: lockedCache(),
       },
     },
   },
