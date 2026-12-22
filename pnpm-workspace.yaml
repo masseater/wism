@@ -38,6 +38,8 @@ overrides:
 allowBuilds:
   "@r_masseater/vite-plus-adopt": true
 permissions:
+  "@r_masseater/glossary":
+    skills: true
   "@r_masseater/msch":
     skills: true
   "@r_masseater/node-repo":
