@@ -36,6 +36,7 @@
           "@r_masseater/vpa-lintframe"
         ],
         "allowedExperimentalApis": [
+          "@r_masseater/kestrion",
           "@r_masseater/node-repo",
           "@r_masseater/vpa",
           "@r_masseater/vpa-lintframe",

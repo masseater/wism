@@ -2614,8 +2614,8 @@ dependencies = [
 
 [[package]]
 name = "vpa-lintframe"
-version = "0.3.0"
-source = "git+https://github.com/masseater/vpa?tag=vpa-lintframe-v0.3.0#73443a4cafa70b97bce6dfc09c1b5cd2644b1a39"
+version = "0.4.0"
+source = "git+https://github.com/masseater/vpa?tag=vpa-lintframe-v0.4.0#44556be4bced6b014cdb4d527db241b03da08f52"
 dependencies = [
  "init-tracing-opentelemetry",
  "napi",
