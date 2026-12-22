@@ -22,6 +22,5 @@ The base stack is TypeScript 7, Effect, Rust and Vite+.
 
 - Build every check of the repository into msch. Do not create checks anywhere else.
 - Do not write the owner's email address in this repository.
-- Every deviation from an upstream package is temporary. Put it only in the root `pnpm-workspace.yaml` (`overrides`, `patchedDependencies`, `packageExtensions`) and end its line with `# exit: <condition>` that msch-exits can check.
 - A directory under `libs/` is named after its npm package, so `libs/<name>` is `@r_masseater/<name>`.
 - The linter package holds no rule. The official rules are in the rules package, which uses only the API the linter exports, as a repository's own rules do.
