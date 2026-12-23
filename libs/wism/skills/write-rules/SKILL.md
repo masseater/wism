@@ -61,13 +61,13 @@ A rule runs only when `rules` names it as `<plugin key>/<rule key>` with `"error
 
 `check` receives:
 
-| Field     | Value                                                                                      |
-| --------- | ------------------------------------------------------------------------------------------ |
-| `root`    | Absolute path of the repository                                                            |
-| `files`   | Every linted file, relative to `root`, with `/` separators                                 |
-| `edges`   | One edge per resolved import, `use` path or local Markdown link                            |
-| `options` | The options object of the rule's entry, `{}` when the entry is a plain `"error"`           |
-| `report`  | Records a finding: `{ path, message, line?, column? }`, where `path` is relative to `root` |
+| Field     | Value                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------ |
+| `root`    | Absolute path of the repository                                                                  |
+| `files`   | Every linted file, relative to `root`, with `/` separators                                       |
+| `edges`   | One edge per resolved import, `use` path or local Markdown link                                  |
+| `options` | The options object of the rule's entry, `{}` when the entry is a plain `"error"`                 |
+| `report`  | Records a finding: `{ path, message, line?, column?, fix? }`, where `path` is relative to `root` |
 
 An edge has `from` (the file that imports), `specifier` (the text written in the source), `target`, `line`, `column` and `wildcard` (`export *`, `export * as`, or Rust `pub use ...::*`).
 
@@ -112,6 +112,22 @@ rules: { "local/no-test-support": ["error", { folders: ["libs/kit/src/testing"] 
 ```
 
 `options` is typed `Readonly<Record<string, unknown>>`; check each value before using it. The edges include imports between files of the forbidden folder itself, so exempt those, as `inside(edge.from)` does.
+
+### Correct a finding automatically
+
+Give the report a `fix` when only one correction is right, such as replacing a specifier with the one path it may have. `vp exec wism --fix` writes it.
+
+```ts
+report({
+  path: edge.from,
+  line: edge.line,
+  column: edge.column,
+  message: "imports through the old folder name",
+  fix: { range: [start, end], text: '"#/parse/index.ts"' },
+});
+```
+
+`range` holds the UTF-16 offsets of the text to replace, in the file without its byte order mark; read the file from `root` to find them. Leave `fix` out when the correction is a choice between several.
 
 ### Combine with the structure rules
 

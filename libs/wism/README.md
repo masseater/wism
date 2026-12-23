@@ -55,6 +55,8 @@ vp run wism
 
 A rule is `"error"`, `"off"` or `["error", options]`. The key takes `extends`, `plugins`, `rules` and `ignores`. It takes no `overrides`, because the whole repository is checked at once.
 
+A report may carry `fix: { range: [start, end], text }`, in offsets of the file without its byte order mark, and `vp exec wism --fix` writes it. The official rules carry none, because where a file or an import belongs is a decision.
+
 A rule written in Rust implements `Rule` of the `wism` crate, which reads the file list and the graph, and is loaded from the folder of its `Cargo.toml` with `nativePlugin(import.meta.url)`.
 
 ## Skills

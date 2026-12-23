@@ -23,6 +23,13 @@ export interface Graph {
   readonly edges: readonly GraphEdge[];
 }
 
+const writtenFix = ({ fix }: Report): Pick<Finding, "fix"> =>
+  pipe(
+    Option.fromUndefinedOr(fix),
+    Option.map((given) => ({ fix: given })),
+    Option.getOrElse(() => ({})),
+  );
+
 const findingOf =
   (rule: ActiveRule<Rule>) =>
   (report: Report): Finding => ({
@@ -31,6 +38,7 @@ const findingOf =
     line: Option.getOrElse(Option.fromNullishOr(report.line), () => FIRST),
     column: Option.getOrElse(Option.fromNullishOr(report.column), () => FIRST),
     message: report.message,
+    ...writtenFix(report),
   });
 
 const runOne =
