@@ -180,6 +180,31 @@ const handsContext = Effect.gen(function* graph() {
   );
 });
 
+/** @hime5 wism.test.lint.hands-fix */
+const handsFix = Effect.gen(function* handsFix() {
+  const fix = { range: [MODULE.length, MODULE.length], text: "\n" } as const;
+  const spaced = defineRule({
+    meta: { description: "Ends a module with a blank line" },
+    check: ({ report }) => {
+      report({ path: "libs/kit/kit.ts", message: "ends without a blank line", fix });
+    },
+  });
+  const outcome = yield* lintTree(
+    { "libs/kit/package.json": `{ "name": "kit" }`, "libs/kit/kit.ts": MODULE },
+    {
+      plugins: { local: definePlugin({ rules: { spaced } }) },
+      rules: { "local/spaced": "error" },
+    },
+  );
+  deepStrictEqual(
+    pipe(
+      outcome.findings,
+      Arr.map((finding) => finding.fix),
+    ),
+    [fix],
+  );
+});
+
 /** @hime5 wism.test.lint.refuses-unknown-plugin */
 const refusesUnknownPlugin = Effect.gen(function* unknown() {
   const failure = yield* lintTree(
@@ -232,6 +257,8 @@ const runsRust = Effect.gen(function* rust() {
 });
 
 layer(fixtureLayer)("wism", (it) => {
+  it.effect("passes the fix of a report on", () => handsFix);
+
   it.effect("runs plugin rules on the graph and follows rule entries", () => runsPlugins);
 
   it.effect("hands plugin rules the root, files and edges", () => handsContext);

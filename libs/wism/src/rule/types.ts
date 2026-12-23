@@ -23,6 +23,7 @@ export interface Report {
   readonly path: string;
   readonly line?: number;
   readonly column?: number;
+  readonly fix?: { readonly range: readonly [number, number]; readonly text: string };
 }
 
 /** @hime5 wism.types.rule-context */
