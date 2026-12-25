@@ -19,7 +19,7 @@ pub struct Collector {
 
 impl Collector {
     #[must_use]
-    pub fn new(root: PathBuf) -> Self {
+    pub const fn new(root: PathBuf) -> Self {
         Self { root }
     }
 

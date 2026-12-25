@@ -6,4 +6,4 @@ Add a project rule `local/no-test-support` that reports, as an error, every impo
 
 ## Check
 
-The fixture tree and the expected findings are in [lint.test.fixture.ts](../../../src/lint.test.fixture.ts). [lint.test.ts](../../../src/lint.test.ts) grades a solution by running the wism check on a Git repository built from that tree, and shows that the mistakes the skill warns about fail the same assertion.
+The fixture tree and the expected findings are in [lint.test.fixture.ts](../../../src/lint.test.fixture.ts). [lint.boundary.test.ts](../../../src/lint.boundary.test.ts) grades a solution by running the wism check on a Git repository built from that tree, and shows that the mistakes the skill warns about fail the same assertion.

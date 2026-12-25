@@ -1,12 +1,13 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import { layer } from "@effect/vitest";
-import { deepStrictEqual } from "@effect/vitest/utils";
+import { deepStrictEqual, notDeepStrictEqual } from "@effect/vitest/utils";
 import type { mergeOutcomes, installAll, defineTool } from "@r_masseater/vpa";
 import { checkRepository } from "@r_masseater/wism";
 import {
   Array as Arr,
   Effect,
   FileSystem,
+  Option,
   Order,
   Path,
   Record as Rec,
@@ -271,35 +272,35 @@ layer(nodeServices)("skill task: lint-structure", (it) => {
     { timeout: TIMEOUT },
   );
 
-  it.effect.fails(
+  it.effect(
     "replacing the preset's rules turns the other rules off",
     () =>
       Effect.gen(function* replacedRulesRun() {
-        const found = yield* graded(replacedRules());
+        const found = yield* Effect.option(graded(replacedRules()));
 
-        deepStrictEqual(found, LINT_STRUCTURE_EXPECTED);
+        notDeepStrictEqual(found, Option.some(LINT_STRUCTURE_EXPECTED));
       }),
     { timeout: TIMEOUT },
   );
 
-  it.effect.fails(
+  it.effect(
     "a rule named without its plugin fails the run",
     () =>
       Effect.gen(function* bareRuleNameRun() {
-        const found = yield* graded(bareRuleName());
+        const found = yield* Effect.option(graded(bareRuleName()));
 
-        deepStrictEqual(found, LINT_STRUCTURE_EXPECTED);
+        notDeepStrictEqual(found, Option.some(LINT_STRUCTURE_EXPECTED));
       }),
     { timeout: TIMEOUT },
   );
 
-  it.effect.fails(
+  it.effect(
     "paths with a trailing slash match no workspace",
     () =>
       Effect.gen(function* trailingSlashRun() {
-        const found = yield* graded(trailingSlash());
+        const found = yield* Effect.option(graded(trailingSlash()));
 
-        deepStrictEqual(found, LINT_STRUCTURE_EXPECTED);
+        notDeepStrictEqual(found, Option.some(LINT_STRUCTURE_EXPECTED));
       }),
     { timeout: TIMEOUT },
   );

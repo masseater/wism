@@ -1,6 +1,6 @@
 import { layer as fixtureLayer } from "@effect/platform-node/NodeServices";
 import { layer } from "@effect/vitest";
-import { assertTrue, deepStrictEqual } from "@effect/vitest/utils";
+import { assertTrue, deepStrictEqual, notDeepStrictEqual } from "@effect/vitest/utils";
 import type { mergeOutcomes, installAll, defineTool } from "@r_masseater/vpa";
 import {
   Array as Arr,
@@ -359,19 +359,19 @@ layer(fixtureLayer)("skill task: write-rules", (it) => {
     }),
   );
 
-  it.effect.fails("matching the written specifier misses the alias", () =>
+  it.effect("matching the written specifier misses the alias", () =>
     Effect.gen(function* specifier() {
       const found = yield* graded(withRule(bySpecifier));
 
-      deepStrictEqual(found, WRITE_RULES_EXPECTED);
+      notDeepStrictEqual(found, WRITE_RULES_EXPECTED);
     }),
   );
 
-  it.effect.fails("a rule that is only registered never runs", () =>
+  it.effect("a rule that is only registered never runs", () =>
     Effect.gen(function* registered() {
       const found = yield* graded(registeredOnly());
 
-      deepStrictEqual(found, WRITE_RULES_EXPECTED);
+      notDeepStrictEqual(found, WRITE_RULES_EXPECTED);
     }),
   );
 });

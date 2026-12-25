@@ -14,13 +14,15 @@ catalog:
   "@effect/platform-node-shared": 4.2.2
   "@effect/platform-node": 4.2.2
   "@effect/vitest": 4.2.2
-  "@r_masseater/msch": 0.202.3
+  "@r_masseater/msch": 0.203.0
   "@r_masseater/glossary": 0.2.1
   "@r_masseater/node-repo": 0.20.1
   "@r_masseater/quinvaro": 0.5.1
   "@r_masseater/vpa": 0.6.2
   "@r_masseater/vpa-lintframe": 0.6.2
+  "@tanstack/oracles": 0.0.11
   "@types/node": 26.6.12
+  fast-check: 4.11.1
   oxlint-tsgolint: 7.1.2000
   publint: 0.3.25
   string-width: 9.0.0
@@ -47,6 +49,8 @@ permissions:
   "@r_masseater/node-repo":
     skills: true
   "@r_masseater/quinvaro":
+    skills: true
+  "@tanstack/oracles":
     skills: true
   fallow:
     skills: true

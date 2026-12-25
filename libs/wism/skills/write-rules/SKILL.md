@@ -13,7 +13,7 @@ description: Use when a repository that lints with @r_masseater/wism needs a str
 - [linter.ts](../../src/linter.ts)
 - [run-rules.ts](../../src/run-rules.ts)
 - [lint.ts](../../src/lint.ts)
-- [lint.test.ts](../../src/lint.test.ts)
+- [lint.boundary.test.ts](../../src/lint.boundary.test.ts)
 - [script imports](../../native/core/src/collect_imports/script.rs)
 - [Markdown links](../../native/core/src/collect_imports/markdown.rs)
 - [Rust use paths](../../native/core/src/collect_imports/rust.rs)
