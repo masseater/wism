@@ -1,11 +1,13 @@
-import type { mergeOutcomes } from "@r_masseater/vpa";
+import type { installAll, mergeOutcomes } from "@r_masseater/vpa";
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
-import { Array as Arr, Option, pipe } from "effect";
-import type { Effect } from "effect";
+import { Array as Arr, Cause, Effect, Option, pipe } from "effect";
 
+import { failedWith } from "#/errors.ts";
 import type { Report, Rule } from "#/rule/index.ts";
 
 type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
+
+type ToolError = Effect.Error<typeof installAll>;
 
 type RuleContext = Parameters<Rule["check"]>[0];
 
@@ -38,22 +40,39 @@ const findingOf =
     ...writtenFix(report),
   });
 
+const checked = ({ rule }: ActiveRule<Rule>, context: RuleContext): Effect.Effect<void> =>
+  Effect.suspend(() => {
+    const result = rule.check(context);
+    if (Effect.isEffect(result)) {
+      return result;
+    }
+    return Effect.void;
+  });
+
 const runOne =
   (graph: Graph) =>
-  (active: ActiveRule<Rule>): readonly Finding[] => {
+  (active: ActiveRule<Rule>): Effect.Effect<readonly Finding[], ToolError> => {
     const reports: Report[] = [];
-    active.rule.check({
+    const context: RuleContext = {
       ...graph,
       options: active.options,
       report: (report) => {
         reports.push(report);
       },
-    });
-    return pipe(reports, Arr.map(findingOf(active)));
+    };
+    return checked(active, context).pipe(
+      Effect.catchCause((cause) =>
+        pipe(Cause.squash(cause), failedWith(`wism rule ${active.id}`), Effect.fail),
+      ),
+      Effect.map(() => pipe(reports, Arr.map(findingOf(active)))),
+      Effect.withSpan("wism.rule", { attributes: { "wism.rule.id": active.id } }),
+    );
   };
 
 /** @stability experimental */
 export const runScriptRules =
   (rules: readonly ActiveRule<Rule>[]) =>
-  (graph: Graph): readonly Finding[] =>
-    pipe(rules, Arr.flatMap(runOne(graph)));
+  (graph: Graph): Effect.Effect<readonly Finding[], ToolError> =>
+    Effect.forEach(rules, runOne(graph), { concurrency: "unbounded" }).pipe(
+      Effect.map(Arr.flatten),
+    );

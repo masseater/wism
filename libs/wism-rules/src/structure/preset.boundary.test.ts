@@ -83,8 +83,8 @@ const MODULE = "export const value = 1;\n";
 /** @hime5 wism-rules.test.preset.preset */
 const PRESET: Settings = structure({
   kinds: [
-    moduleTree({ paths: ["libs/kit", "libs/tree"] }),
-    moduleTree({ paths: ["libs/core", "libs/tcore"], language: "rust" }),
+    moduleTree({ paths: ["libs/*"] }),
+    moduleTree({ paths: ["libs/*"], language: "rust" }),
     skill(),
   ],
 });
@@ -97,6 +97,7 @@ const lintTree = (
 /** @hime5 wism-rules.test.preset.accepts */
 const accepts = Effect.gen(function* accepts() {
   const diagnostics = yield* lintTree({
+    "vite.config.ts": MODULE,
     "libs/kit/package.json": `{ "name": "kit" }`,
     "libs/kit/vite.config.ts": MODULE,
     "libs/kit/alchemy.run.ts": MODULE,
@@ -106,14 +107,13 @@ const accepts = Effect.gen(function* accepts() {
     "libs/kit/src/run-kit/index.ts": `export { run } from "./run.ts";\n`,
     "libs/kit/src/run-kit/run.ts": `import { job } from "../job/index.ts";\nexport const run = () => job;\n`,
     "libs/kit/src/job/index.ts": `export const job = 1;\n`,
-    "libs/kit/README.md": "[run](./src/index.ts)\n",
     "libs/core/Cargo.toml": `[package]\nname = "core"\n`,
     "libs/core/src/lib.rs": "mod sync_notes;\nmod note;\n",
     "libs/core/src/sync_notes/mod.rs": "use crate::note::Note;\n",
     "libs/core/src/note.rs": "pub struct Note;\n",
     "libs/core/tests/run.rs": "#[test]\nfn run() {}\n",
     "libs/core/benches/speed.rs": "fn main() {}\n",
-    "skills/write/SKILL.md": "# write\n\n[style](references/style.md)\n",
+    "skills/write/SKILL.md": "# write\n",
     "skills/write/references/style.md": "# style\n",
     "skills/write/usecases/draft.md": "# draft\n",
     "skills/write/scripts/check.ts": MODULE,
@@ -131,11 +131,11 @@ const reports = Effect.gen(function* reports() {
     "libs/kit/scripts/build.ts": MODULE,
     "libs/kit/src/index.ts": MODULE,
     "libs/kit/src/features/run-kit/index.ts": MODULE,
-    "libs/kit/README.md": "[gone](./docs/gone.md)\n",
     "libs/core/Cargo.toml": `[package]\nname = "core"\n`,
     "libs/core/src/lib.rs": "mod shared;\n",
     "libs/core/src/shared/mod.rs": "pub struct Note;\n",
     "libs/core/examples/demo.rs": "fn main() {}\n",
+    "scripts/build.ts": MODULE,
     "skills/write/SKILL.md": "# write\n",
     "skills/write/notes.txt": "x\n",
   });
@@ -143,10 +143,10 @@ const reports = Effect.gen(function* reports() {
   deepStrictEqual(linesOf(diagnostics), [
     "structure/placement libs/core/examples/demo.rs:1",
     "structure/layered-tree libs/core/src/shared:1",
-    "structure/link-target libs/kit/README.md:1",
     "structure/placement libs/kit/kit.ts:1",
     "structure/placement libs/kit/scripts/build.ts:1",
     "structure/layered-tree libs/kit/src/features:1",
+    "structure/outside-kinds scripts/build.ts:1",
     "structure/placement skills/write/notes.txt:1",
   ]);
 });
@@ -158,9 +158,10 @@ const entries = Effect.gen(function* entries() {
     "libs/kit/kit.ts": MODULE,
     "libs/kit/src/shared/index.ts": MODULE,
   };
+  const whole = structure({ kinds: [moduleTree({ paths: ["libs/*"] })] });
   const diagnostics = yield* lintTree(tree, {
-    ...PRESET,
-    rules: { ...PRESET.rules, "structure/layered-tree": "off" },
+    ...whole,
+    rules: { ...whole.rules, "structure/layered-tree": "off" },
   });
 
   deepStrictEqual(linesOf(diagnostics), ["structure/placement libs/kit/kit.ts:1"]);
@@ -178,15 +179,11 @@ const chosen = Effect.gen(function* chosen() {
       "libs/kit/kit.ts": MODULE,
       "libs/kit/src/index.ts": `export * from "./ask/index.ts";\n`,
       "libs/kit/src/ask/index.ts": MODULE,
-      "libs/kit/README.md": "[gone](./gone.md)\n",
     },
-    structure({ kinds, presets: ["placement", "links"] }),
+    structure({ kinds, presets: ["cycles", "placement"] }),
   );
 
-  deepStrictEqual(linesOf(diagnostics), [
-    "structure/link-target libs/kit/README.md:1",
-    "structure/placement libs/kit/kit.ts:1",
-  ]);
+  deepStrictEqual(linesOf(diagnostics), ["structure/placement libs/kit/kit.ts:1"]);
   deepStrictEqual(structure({ kinds, presets: [] }).rules, {});
 });
 
@@ -219,6 +216,39 @@ const trees = Effect.gen(function* trees() {
     "structure/wildcard-export libs/tree/src/parse/index.ts:1",
     "structure/module-cycle libs/tree/src/tell/index.ts:1",
   ]);
+});
+
+/** @hime5 wism-rules.test.preset.skill-scripts */
+const skillScripts = Effect.gen(function* skillScripts() {
+  const diagnostics = yield* lintTree(
+    {
+      "plugins/kit/package.json": `{ "name": "kit" }`,
+      "plugins/kit/hooks/lib/index.ts": `export { secret } from "./secret.ts";\n`,
+      "plugins/kit/hooks/lib/secret.ts": "export const secret = 1;\n",
+      "plugins/kit/skills/greet/SKILL.md": "# greet\n",
+      "plugins/kit/skills/greet/scripts/greet.ts": `import { secret } from "../../../hooks/lib/index.ts";\nimport { run } from "./run.ts";\nexport const greet = [run, secret];\n`,
+      "plugins/kit/skills/greet/scripts/run.ts": `import { secret } from "../../../hooks/lib/secret.ts";\nexport const run = secret;\n`,
+    },
+    structure({ kinds: [moduleTree({ paths: ["plugins/*"], dir: "" }), skill()] }),
+  );
+
+  deepStrictEqual(linesOf(diagnostics), [
+    "structure/public-api plugins/kit/skills/greet/scripts/greet.ts:1",
+    "structure/public-api plugins/kit/skills/greet/scripts/run.ts:1",
+  ]);
+});
+
+/** @hime5 wism-rules.test.preset.idle-paths */
+const idlePaths = Effect.gen(function* idlePaths() {
+  const { message } = yield* lintTree(
+    { "libs/kit/package.json": `{ "name": "kit" }`, "libs/kit/kit.ts": MODULE },
+    structure({ kinds: [moduleTree({ paths: ["lib/*", "libs/*"] })], presets: ["cycles"] }),
+  ).pipe(Effect.flip);
+
+  deepStrictEqual(
+    message,
+    'wism rule structure/module-cycle failed: paths "lib/*" of the kind module-tree matches no directory that holds package.json',
+  );
 });
 
 /** @hime5 wism-rules.test.preset.layers */
@@ -279,17 +309,17 @@ const kinds = (): readonly Kind[] => [
 
 const correct = (): Settings => {
   const layout = structure({ kinds: kinds(), ignores: ["**/fixtures/**"] });
-  return { extends: [layout], rules: { "structure/link-target": "off" } };
+  return { extends: [layout], rules: { "structure/wildcard-export": "off" } };
 };
 
 const replacedRules = (): Settings => {
   const layout = structure({ kinds: kinds(), ignores: ["**/fixtures/**"] });
-  return { ...layout, rules: { "structure/link-target": "off" } };
+  return { ...layout, rules: { "structure/wildcard-export": "off" } };
 };
 
 const bareRuleName = (): Settings => {
   const layout = structure({ kinds: kinds(), ignores: ["**/fixtures/**"] });
-  return { extends: [layout], rules: { "link-target": "off" } };
+  return { extends: [layout], rules: { "wildcard-export": "off" } };
 };
 
 const trailingSlash = (): Settings => {
@@ -301,12 +331,12 @@ const trailingSlash = (): Settings => {
     ],
     ignores: ["**/fixtures/**"],
   });
-  return { extends: [layout], rules: { "structure/link-target": "off" } };
+  return { extends: [layout], rules: { "structure/wildcard-export": "off" } };
 };
 
 layer(nodeServices)("skill task: lint-structure", (it) => {
   it.effect(
-    "the documented config reports every structure rule and turns the link rule off",
+    "the documented config reports every structure rule and turns the wildcard rule off",
     () =>
       Effect.gen(function* correctRun() {
         const found = yield* graded(correct());
@@ -339,7 +369,7 @@ layer(nodeServices)("skill task: lint-structure", (it) => {
   );
 
   it.effect(
-    "paths with a trailing slash match no workspace",
+    "paths with a trailing slash fail the run",
     () =>
       Effect.gen(function* trailingSlashRun() {
         const found = yield* Effect.option(graded(trailingSlash()));
@@ -353,13 +383,20 @@ layer(nodeServices)("skill task: lint-structure", (it) => {
 layer(nodeServices)("structure", (it) => {
   it.effect("accepts a workspace, crate and skill laid out as modules", () => accepts);
 
-  it.effect("reports files outside the layout, layers and missing link targets", () => reports);
+  it.effect("reports files outside the layout or outside every kind, and layers", () => reports);
 
   it.effect("follows the entries set over the preset and keeps its ignores", () => entries);
 
   it.effect("turns on only the rules of the chosen presets", () => chosen);
 
   it.effect("checks entries, wildcards and cycles in module trees", () => trees);
+
+  it.effect(
+    "checks the imports of a skill's scripts in the module tree around the skill",
+    () => skillScripts,
+  );
+
+  it.effect("fails the run when paths match no marker file", () => idlePaths);
 
   it.effect("adds up the kinds of every structure() that the settings layer", () => layers);
 

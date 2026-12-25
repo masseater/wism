@@ -1,4 +1,4 @@
 export { isPublicEntry } from "./entries.ts";
 export { moduleTree, skill } from "./presets.ts";
-export { KindSchema } from "./types.ts";
-export type { Kind, Tree } from "./types.ts";
+export { CONFIG_FILES, KindSchema, SOURCES } from "./types.ts";
+export type { Kind, Language, Tree } from "./types.ts";

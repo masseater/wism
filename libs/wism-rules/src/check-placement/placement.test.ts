@@ -42,6 +42,7 @@ type KindName = "typescript" | "rust" | "skill" | "elsewhere";
 interface Plan {
   readonly kind: KindName;
   readonly files: readonly string[];
+  readonly loose: readonly string[];
 }
 
 const observedFindings = (observations: readonly Observation[]): unknown => {
@@ -80,19 +81,19 @@ const endsWithOne =
 /** @hime5 wism.test.placement.is-script */
 const isScript = endsWithOne([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
 
-/** @hime5 wism.test.placement.is-root-script */
-const isRootScript = endsWithOne([
-  ".config.ts",
-  ".config.mts",
-  ".config.js",
-  ".config.mjs",
-  ".d.ts",
-  ".d.mts",
-  ".d.cts",
-]);
+/** @hime5 wism.test.placement.is-rust */
+const isRust = Str.endsWith(".rs");
+
+/** @hime5 wism.test.placement.is-config */
+const isConfig = endsWithOne([".config.ts", ".config.mts", ".config.js", ".config.mjs"]);
+
+/** @hime5 wism.test.placement.is-declaration */
+const isDeclaration = endsWithOne([".d.ts", ".d.mts", ".d.cts"]);
 
 const staysAtWorkspaceRoot = (name: string): boolean =>
-  isRootScript(name) || (Str.startsWith("alchemy.")(name) && Str.endsWith(".ts")(name));
+  isConfig(name) ||
+  isDeclaration(name) ||
+  (Str.startsWith("alchemy.")(name) && Str.endsWith(".ts")(name));
 
 const isIn = (folders: readonly string[], parts: readonly string[]): boolean =>
   parts.length > ONE && Option.exists(Arr.head(parts), (first) => Arr.contains(folders, first));
@@ -104,7 +105,7 @@ const IS_PLACED: Readonly<Record<KindName, (parts: readonly string[], name: stri
     isIn(["src", "bin"], parts) ||
     (parts.length === ONE && staysAtWorkspaceRoot(name)),
   rust: (parts, name) =>
-    !Str.endsWith(".rs")(name) ||
+    !isRust(name) ||
     isIn(["src", "benches", "tests"], parts) ||
     (parts.length === ONE && name === "build.rs"),
   skill: (parts, name) =>
@@ -143,6 +144,31 @@ const misplacedIn = ({ kind, files }: Plan): readonly string[] =>
       return !IS_PLACED[kind](parts, Arr.lastNonEmpty(parts));
     }),
     Arr.map((file) => `placement ${HOME}/${file}`),
+  );
+
+/** @hime5 wism.test.placement.is-covered */
+const IS_COVERED: Readonly<Record<KindName, (name: string) => boolean>> = {
+  typescript: isScript,
+  rust: isRust,
+  skill: () => true,
+  elsewhere: isScript,
+};
+
+const uncoveredIn = ({ kind, files, loose }: Plan): readonly string[] =>
+  pipe(
+    [
+      ...pipe(
+        files,
+        Arr.filter((file) => !IS_COVERED[kind](file)),
+        Arr.map((file) => `${HOME}/${file}`),
+      ),
+      ...pipe(
+        loose,
+        Arr.filter((file) => Str.includes("/")(file) || !isConfig(file)),
+      ),
+    ],
+    Arr.filter((file) => isScript(file) || isRust(file)),
+    Arr.map((file) => `outside-kinds ${file}`),
   );
 
 /** @hime5 wism.test.placement.folder-arbitrary */
@@ -190,23 +216,27 @@ oracleProperty({
   ],
   law: {
     statement:
-      "checkPlacement reports each file once that sits where the kind of its folder allows nothing, and each folder of a module tree once that is named after a layer and holds a file.",
+      "checkPlacement reports each file once that sits where the kind of its folder allows nothing, each folder of a module tree once that is named after a layer and holds a file, and each TypeScript, JavaScript or Rust file once that neither a kind nor a module tree of its language covers, except a config file at the root of the repository.",
     authority: "libs/wism-rules/skills/lint-structure/SKILL.md, the table of kinds",
-    limits: "Evaluated on one folder of one kind with up to eight files of up to three folders.",
+    limits:
+      "Evaluated on one folder of one kind with up to eight files of up to three folders, and up to three files outside it.",
   },
   histories: {
     arbitrary: record({
       kind: constantFrom<KindName[]>("typescript", "rust", "skill", "elsewhere"),
       files: uniqueArray(file, { maxLength: 8 }),
+      loose: uniqueArray(file, { maxLength: 3 }),
     }),
     runs: RUNS,
     fixedSeeds: FIXED_SEEDS,
   },
-  model: (plan: Plan) => Arr.sort([...misplacedIn(plan), ...layersIn(plan)], Order.String),
-  driver: ({ kind, files }: Plan, observe) => {
+  model: (plan: Plan) =>
+    Arr.sort([...misplacedIn(plan), ...layersIn(plan), ...uncoveredIn(plan)], Order.String),
+  driver: ({ kind, files, loose }: Plan, observe) => {
     const listed = pipe(
       Arr.dedupe([MARKERS[kind], ...files]),
       Arr.map((path) => `${HOME}/${path}`),
+      Arr.appendAll(loose),
     );
     const layout = makeLayout([KINDS[kind]()])(listed);
     const found = pipe(

@@ -1,6 +1,6 @@
 ---
 name: write-rules
-description: Use when a repository that lints with @r_masseater/wism needs a structure or dependency check of its own, such as forbidding imports from one folder into another, requiring files to sit in certain places, or checking Markdown links, written as a TypeScript rule over wism's graph of resolved imports, Rust use paths and Markdown links. Covers defineRule, definePlugin, what a rule receives, the shape of an edge, registering the rule in a plugin of the wism key of vite.config.ts as an error with options, combining it with the rules of @r_masseater/wism-rules through extends, writing it in Rust, and testing it by running the wism check on a temporary Git repository.
+description: Use when a repository that lints with @r_masseater/wism needs a structure or dependency check of its own, such as forbidding imports from one folder into another or requiring files to sit in certain places, written as a TypeScript rule over wism's graph of resolved imports and Rust use paths. Covers defineRule, definePlugin, what a rule receives, the shape of an edge, registering the rule in a plugin of the wism key of vite.config.ts as an error with options, combining it with the rules of @r_masseater/wism-rules through extends, writing it in Rust, and testing it by running the wism check on a temporary Git repository.
 ---
 
 # write-rules
@@ -15,10 +15,9 @@ description: Use when a repository that lints with @r_masseater/wism needs a str
 - [lint.ts](../../src/lint.ts)
 - [lint.boundary.test.ts](../../src/lint.boundary.test.ts)
 - [script imports](../../native/core/src/collect_imports/script.rs)
-- [Markdown links](../../native/core/src/collect_imports/markdown.rs)
 - [Rust paths](../../native/core/src/read_rust/mod.rs) and [where they lead](../../native/core/src/resolve_paths/mod.rs)
 
-A wism rule is an object with `meta.description` and a synchronous `check`. wism calls `check` once per run with the whole graph and turns each `report` into a finding named `plugin/rule`.
+A wism rule is an object with `meta.description` and a `check`. wism calls `check` once per run with the whole graph, runs the Effect that it returns, if any, and turns each `report` into a finding named `plugin/rule`.
 
 ## Setup
 
@@ -65,7 +64,7 @@ A rule runs only when `rules` names it as `<plugin key>/<rule key>` with `"error
 | ---------- | ---------------------------------------------------------------------------------------------------- |
 | `root`     | Absolute path of the repository                                                                      |
 | `files`    | Every linted file, relative to `root`, with `/` separators, also when `wism` was given a few of them |
-| `edges`    | One edge per resolved import, Rust path or local Markdown link                                       |
+| `edges`    | One edge per resolved import or Rust path                                                            |
 | `modules`  | The module path of each Rust file from its crate root: `{ "src/parse/lex.rs": ["parse", "lex"] }`    |
 | `options`  | The options object of the rule's entry, `{}` when the entry is a plain `"error"`                     |
 | `settings` | The `settings` of the key, where the rules of a plugin share values                                  |
@@ -74,8 +73,7 @@ A rule runs only when `rules` names it as `<plugin key>/<rule key>` with `"error
 An edge has `from` (the file that imports), `specifier` (the text written in the source), `target`, `line`, `column` and `wildcard` (`export *`, `export * as`, or Rust `pub use ...::*`). `line` and `column` start at 1, and `column` counts UTF-16 units.
 
 - In TypeScript and JavaScript, `import`, `export … from`, `import()`, `require()`, `import x = require()` and `import()` types are edges when they resolve to a file of the repository outside `node_modules`. The `target` is `{ type: "file", value: "<path from root>" }`, after relative paths, `tsconfig.json` path aliases and `package.json` `imports` such as `#/*` are resolved. An import of another workspace by its package name is an edge to the file that its `exports` names. Installed packages, `node:` modules and imports of missing files are not edges, and neither are `declare module`, `/// <reference>`, `require.resolve()`, `import.meta.resolve()`, `new URL()`, `vi.mock()` and JSDoc types.
-- A Markdown link without a scheme, `#` or leading `/` is an edge to `{ type: "file" }` with the decoded path, even when no file exists there.
-- In Rust, each name of a `use` and each path in the code that leads into the own crate is an edge to `{ type: "module", value: ["parse", "lex", "Token"], file: "src/parse/lex.rs" }`. `value` is the path from the crate root with items included, and `file` holds the last module on it. A path that begins with a name from a `use` is an edge only when it goes on into another module, because the `use` already is one. A name that another file re-exports leads to that file. Other crates are not edges, even those of the same workspace.
+- In Rust, each name of a `use` and each path in the code that leads into the own crate is an edge to `{ type: "module", value: ["parse", "lex", "Token"], file: "src/parse/lex.rs" }`. `value` is the path from the crate root with items included, and `file` holds the last module on it. A path that begins with a name from a `use` is an edge only when it goes on into another module, because the `use` already is one. A name that another file re-exports leads to that file, also when a private module there has the same name. Other crates are not edges, even those of the same workspace.
 
 Match on `edge.target`, not on `edge.specifier`: an alias such as `@test/helpers.ts` names no folder of the file it reaches.
 
@@ -119,7 +117,7 @@ rules: { "local/no-test-support": ["error", { folders: ["libs/kit/src/testing"] 
 
 ### Correct a finding automatically
 
-Give the report a `fix` when only one correction is right, such as replacing a specifier with the one path it may have. `vp exec wism --fix` writes it.
+Give the report a `fix` when only one correction is right, such as replacing a specifier with the one path it may have. `vp run wism --fix` writes it.
 
 ```ts
 report({
@@ -197,7 +195,44 @@ plugin!(NoWildcard);
 
 ### Test the rule
 
-Write the files into a temporary directory, run `git init` in it, and call the `check` that `@r_masseater/wism` exports with `{ key: "wism", root, configFiles: [], settings, arguments: [] }`. It resolves to an outcome whose `findings` carry `rule`, `file`, `line`, `column` and `message`, and fails when a rule id names no plugin.
+`checkRepository` runs the key on a repository, as an Effect that needs Node.js services, and gives the outcome with its `findings`. Point it at a temporary Git repository that breaks the rule.
+
+```ts
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { layer as nodeServices } from "@effect/platform-node/NodeServices";
+import { checkRepository, definePlugin } from "@r_masseater/wism";
+import { Effect } from "effect";
+import { expect, test } from "vite-plus/test";
+
+import { noTestSupport } from "./wism-rules.ts";
+
+test("reports an import of a test support file", async () => {
+  const root = await mkdtemp(join(tmpdir(), "wism-"));
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  await mkdir(join(root, "testing"));
+  await writeFile(join(root, "testing/seed.ts"), "export const seed = 1;\n");
+  await writeFile(join(root, "run.ts"), 'import { seed } from "./testing/seed.ts";\n');
+  const { findings } = await Effect.runPromise(
+    checkRepository({
+      key: "wism",
+      root,
+      configFiles: [],
+      arguments: [],
+      settings: {
+        plugins: { local: definePlugin({ rules: { "no-test-support": noTestSupport } }) },
+        rules: { "local/no-test-support": ["error", { folders: ["testing"] }] },
+      },
+    }).pipe(Effect.provide(nodeServices)),
+  );
+  expect(findings.map(({ rule, file, line }) => `${rule} ${file}:${line}`)).toStrictEqual([
+    "local/no-test-support run.ts:1",
+  ]);
+});
+```
 
 ## Common Mistakes
 
@@ -215,7 +250,11 @@ A finding either fails the run or is not a rule. Write `"error"` or `"off"`.
 
 ### MEDIUM: Expecting edges for installed packages or missing files
 
-A rule that forbids an installed package, or reports TypeScript imports of missing files, sees no edge for them. Read the file text yourself from `root` and `files` with `node:fs` inside `check`; `check` must stay synchronous because wism does not await it ([run-rules.ts](../../src/run-rules.ts)).
+A rule that forbids an installed package, or reports TypeScript imports of missing files, sees no edge for them. Read the file text yourself from `root` and `files` inside `check`, which may return an Effect such as `Effect.promise(() => readFile(join(root, file), "utf8"))`.
+
+### MEDIUM: Failing inside `check`
+
+An exception or a failed Effect in `check` stops the run with `wism rule local/<rule> failed`, and no rule gets any finding. Use `report` for what the repository has to fix ([run-rules.ts](../../src/run-rules.ts)).
 
 ### MEDIUM: Reporting absolute paths or no position
 
@@ -225,4 +264,4 @@ A rule that forbids an installed package, or reports TypeScript imports of missi
 
 - A fixture with one forbidden import makes the check return exactly one finding of `local/<rule>` at that import's line.
 - The same fixture without the import returns no finding of the rule.
-- `wism` in the repository prints the finding with its file, position and rule id.
+- `vp run wism` in the repository prints the finding with its file, position and rule id.

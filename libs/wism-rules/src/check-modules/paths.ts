@@ -1,14 +1,19 @@
-import { below, joinAll } from "@r_masseater/quinvaro";
+import { joinAll } from "@r_masseater/quinvaro";
 import type { defineRule } from "@r_masseater/wism";
 import { Array as Arr, Boolean as Bool, Option, String as Str, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
-import type { Kind, Tree } from "#/kind/index.ts";
-import type { Instance, Layout } from "#/layout/index.ts";
+import type { OwnedTree } from "#/layout/index.ts";
 
 import type { Step } from "./cycles.ts";
 
 type GraphEdge = Parameters<Parameters<typeof defineRule>[0]["check"]>[0]["edges"][number];
+
+/** @hime5 wism.paths.public-api */
+export const PUBLIC_API = "public-api";
+
+/** @hime5 wism.paths.wildcard-export */
+export const WILDCARD_EXPORT = "wildcard-export";
 
 /** @hime5 wism.paths.one */
 export const ONE = 1;
@@ -16,15 +21,9 @@ export const ONE = 1;
 /** @hime5 wism.paths.two */
 export const TWO = 2;
 
-/** @hime5 wism.paths.owned */
-export interface Owned {
-  readonly instance: Instance;
-  readonly tree: Tree;
-}
-
 /** @hime5 wism.paths.hop */
 export interface Hop {
-  readonly owned: Owned;
+  readonly owned: OwnedTree;
   readonly from: readonly string[];
   readonly to: readonly string[];
 }
@@ -69,27 +68,8 @@ export const merged = (found: readonly Found[]): Found => ({
   ),
 });
 
-const treeOf = (kind: Kind): Option.Option<Tree> => Option.fromNullishOr(kind.tree);
-
-export const ownedTrees = (layout: Layout, path: string): readonly Owned[] =>
-  pipe(
-    layout.owners(path),
-    Arr.flatMap((instance) =>
-      pipe(
-        treeOf(instance.kind),
-        Option.map((tree) => ({ instance, tree })),
-        Option.toArray,
-      ),
-    ),
-  );
-
-export const sourcePath =
-  (layout: Layout, { instance, tree }: Owned) =>
-  (path: string): Option.Option<string> =>
-    pipe(layout.inner(instance)(path), Option.flatMap(below(tree.dir)));
-
-export const placeOf = ({ instance, tree }: Owned, parts: readonly string[]): string =>
-  joinAll(Arr.filter([instance.dir, tree.dir, ...parts], Str.isNonEmpty));
+export const placeOf = ({ dir, tree }: OwnedTree, parts: readonly string[]): string =>
+  joinAll(Arr.filter([dir, tree.dir, ...parts], Str.isNonEmpty));
 
 export const commonLength = (left: readonly string[], right: readonly string[]): number =>
   pipe(
