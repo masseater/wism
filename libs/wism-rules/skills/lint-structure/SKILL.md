@@ -5,7 +5,7 @@ description: Use when setting up or changing the structure and dependency lint o
 
 # lint-structure
 
-wism reads every import that resolves to a file of the repository, every Rust `use` path and every local Markdown link of the files git lists into one graph, and its rules check that graph. `structure()` from `@r_masseater/wism-rules` turns a list of directory kinds into settings for `extends`: one plugin named `structure` and its rules, each an error.
+wism reads every import that resolves to a file of the repository, every Rust path into the own crate and every local Markdown link of the files git lists into one graph, and its rules check that graph. `structure()` from `@r_masseater/wism-rules` turns a list of directory kinds into settings for `extends`: one plugin named `structure` and its rules, each an error.
 
 ## Setup
 
@@ -50,6 +50,8 @@ A kind applies to every directory that holds its marker file and whose path matc
 
 `moduleTree({ dir: "lib" })` puts the module tree under `lib/` instead of `src/`. Any `dir` other than `src` also drops the placement of scripts for that kind, so files outside the tree are no longer reported.
 
+Several `structure()` in `extends` add up: the kinds of all of them count, and a rule that one of them turns on checks every kind.
+
 ### Choose the presets
 
 `presets` defaults to all four. Pass a subset to turn on only their rules:
@@ -71,7 +73,7 @@ structure({ kinds: [moduleTree({ paths: ["libs/*"] })], presets: ["placement", "
 
 ### Keep files out of the lint
 
-`ignores` holds git glob patterns such as `**/fixtures/**`. Ignored files leave the graph entirely. `wism <pathspec>...` lints only the given paths, but the graph still holds every file that the key selects. The file list is `git ls-files -co --exclude-standard`, so untracked files that `.gitignore` does not exclude are linted too, and `ignores` is the only way to leave out a file that git tracks.
+`ignores` holds git glob patterns such as `**/fixtures/**`. Ignored files leave the graph entirely. `wism <pathspec>...` prints only the findings in the given paths, but the graph still holds every file that the key selects. The file list is `git ls-files -co --exclude-standard`, so untracked files that `.gitignore` does not exclude are linted too, and `ignores` is the only way to leave out a file that git tracks.
 
 ### Fix the findings
 

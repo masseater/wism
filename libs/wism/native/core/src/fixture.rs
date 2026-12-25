@@ -1,3 +1,25 @@
+use crate::import::{Edge, Target};
+
+#[must_use]
+pub fn shown(edges: &[Edge]) -> Vec<String> {
+    edges
+        .iter()
+        .map(|edge| {
+            let target = match &edge.target {
+                Target::File(path) => path.clone(),
+                Target::Module { path, file } => format!(
+                    "{} @ {}",
+                    path.join("::"),
+                    file.as_deref().unwrap_or("nowhere")
+                ),
+            };
+            let wildcard = if edge.wildcard { " *" } else { "" };
+            let Edge { from, at, .. } = edge;
+            format!("{from}:{}:{} {target}{wildcard}", at.line, at.column)
+        })
+        .collect()
+}
+
 #[must_use]
 pub fn files(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| (*name).to_owned()).collect()

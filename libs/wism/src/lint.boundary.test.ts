@@ -1,7 +1,7 @@
 import { layer as fixtureLayer } from "@effect/platform-node/NodeServices";
 import { layer } from "@effect/vitest";
 import { assertTrue, deepStrictEqual, notDeepStrictEqual } from "@effect/vitest/utils";
-import type { mergeOutcomes, installAll, defineTool } from "@r_masseater/vpa";
+import type { defineTool, installAll, mergeOutcomes } from "@r_masseater/vpa";
 import {
   Array as Arr,
   Effect,
@@ -18,11 +18,17 @@ import {
 import type { Scope } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
+import { EDGES, UNREAD } from "./edges.test.fixture.ts";
 import { WRITE_RULES_EXPECTED, WRITE_RULES_TREE } from "./lint.test.fixture.ts";
 import { linter } from "./linter.ts";
 import type { GraphEdge, Rule } from "./rule/index.ts";
 
 type RuleContext = Parameters<Rule["check"]>[0];
+
+const { defineRule, definePlugin, nativePlugin } = linter;
+
+/** @hime5 wism.test.repository.tree */
+type Tree = Readonly<Record<string, string | Uint8Array>>;
 
 type Outcome = ReturnType<typeof mergeOutcomes>;
 
@@ -32,14 +38,12 @@ type ToolServices = Effect.Services<
   ReturnType<NonNullable<Parameters<typeof defineTool>[0]["check"]>>
 >;
 
-/** @hime5 wism.test.fixture.fixture-services */
+/** @hime5 wism.test.repository.fixture-services */
 type FixtureServices = ToolServices | Scope.Scope;
 
 type Settings = typeof linter.settings.Type;
 
-const repositoryWith = (
-  tree: Readonly<Record<string, string | Uint8Array>>,
-): Effect.Effect<string, never, FixtureServices> =>
+const repositoryWith = (tree: Tree): Effect.Effect<string, never, FixtureServices> =>
   Effect.gen(function* fixture() {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -64,18 +68,63 @@ const repositoryWith = (
     return root;
   });
 
+/** @hime5 wism.test.repository.every-file */
+const EVERY_FILE: readonly string[] = [];
+
 const lintTree = (
-  tree: Readonly<Record<string, string | Uint8Array>>,
+  tree: Tree,
   settings: Settings,
+  files: readonly string[] = EVERY_FILE,
 ): Effect.Effect<Outcome, ToolError, ToolServices> =>
   repositoryWith(tree).pipe(
     Effect.flatMap((root) =>
-      linter.check({ key: "wism", root, configFiles: [], settings, arguments: [] }),
+      linter.check({ key: "wism", root, configFiles: [], settings, arguments: files }),
     ),
     Effect.scoped,
   );
 
-const { defineRule, definePlugin, nativePlugin } = linter;
+/** @hime5 wism.test.repository.read */
+interface Read {
+  readonly edges: readonly GraphEdge[];
+  readonly findings: Outcome["findings"];
+}
+
+const readTree = (tree: Tree): Effect.Effect<Read, ToolError, ToolServices> =>
+  Effect.gen(function* read() {
+    const seen: GraphEdge[] = [];
+    const see = linter.defineRule({
+      meta: { description: "Keeps the edges" },
+      check: ({ edges }) => {
+        seen.push(...edges);
+      },
+    });
+    const { findings } = yield* lintTree(tree, {
+      plugins: { local: linter.definePlugin({ rules: { see } }) },
+      rules: { "local/see": "error" },
+    });
+    return { edges: seen, findings };
+  });
+
+const shownTarget = ({ target }: GraphEdge): string =>
+  Match.value(target).pipe(
+    Match.when({ type: "file" }, ({ value }) => value),
+    Match.orElse(({ value }) => Arr.join(value, "::")),
+  );
+
+const markOf = ({ wildcard }: GraphEdge): string =>
+  Match.value(wildcard).pipe(
+    Match.when(true, () => " *"),
+    Match.orElse(() => ""),
+  );
+
+const shownEdges = (edges: readonly GraphEdge[]): readonly string[] =>
+  pipe(
+    edges,
+    Arr.map(
+      (edge) =>
+        `${edge.from}:${String(edge.line)}:${String(edge.column)} ${shownTarget(edge)}${markOf(edge)}`,
+    ),
+  );
 
 /** @hime5 wism.test.lint.no-rules */
 const NO_RULES = 0;
@@ -101,7 +150,8 @@ const GRAPH_TREE: Readonly<Record<string, string>> = {
   "libs/kit/src/app/index.ts": `export * from "../entities/job/index.ts";\n`,
   "libs/kit/src/entities/job/index.ts": MODULE,
   "libs/core/Cargo.toml": `[package]\nname = "core"\n`,
-  "libs/core/src/features/sync.rs": "use crate::entities::note::Note;\n",
+  "libs/core/src/features/sync.rs": "use crate::entities::note::Note;\nuse crate::shared::text;\n",
+  "libs/core/src/entities/note.rs": "pub struct Note;\n",
 };
 
 /** @hime5 wism.test.lint.graph-edges */
@@ -109,8 +159,20 @@ const GRAPH_EDGES: readonly GraphEdge[] = [
   {
     from: "libs/core/src/features/sync.rs",
     specifier: "crate::entities::note::Note",
-    target: { type: "module", value: ["entities", "note", "Note"] },
+    target: {
+      type: "module",
+      value: ["entities", "note", "Note"],
+      file: "libs/core/src/entities/note.rs",
+    },
     line: 1,
+    column: 5,
+    wildcard: false,
+  },
+  {
+    from: "libs/core/src/features/sync.rs",
+    specifier: "crate::shared::text",
+    target: { type: "module", value: ["shared", "text"] },
+    line: 2,
     column: 5,
     wildcard: false,
   },
@@ -123,6 +185,12 @@ const GRAPH_EDGES: readonly GraphEdge[] = [
     wildcard: true,
   },
 ];
+
+/** @hime5 wism.test.lint.graph-modules */
+const GRAPH_MODULES: RuleContext["modules"] = {
+  "libs/core/src/entities/note.rs": ["entities", "note"],
+  "libs/core/src/features/sync.rs": ["features", "sync"],
+};
 
 /** @hime5 wism.test.lint.runs-plugins */
 const runsPlugins = Effect.gen(function* plugins() {
@@ -161,15 +229,29 @@ const handsContext = Effect.gen(function* graph() {
     },
   });
   yield* lintTree(GRAPH_TREE, {
+    extends: [{ settings: { local: { names: { first: 1 }, order: ["first"] } } }],
     plugins: { local: definePlugin({ rules: { see: keep } }) },
     rules: { "local/see": ["error", { depth: 1 }] },
+    settings: { local: { names: { second: 2 }, order: ["second"] } },
   });
   deepStrictEqual(
     pipe(
       seen,
-      Arr.map(({ files, options }) => ({ files: files.length, options })),
+      Arr.map(({ files, modules, options, settings }) => ({
+        files: files.length,
+        modules,
+        options,
+        settings,
+      })),
     ),
-    [{ files: Rec.size(GRAPH_TREE), options: { depth: 1 } }],
+    [
+      {
+        files: Rec.size(GRAPH_TREE),
+        modules: GRAPH_MODULES,
+        options: { depth: 1 },
+        settings: { local: { names: { first: 1, second: 2 }, order: ["second"] } },
+      },
+    ],
   );
   deepStrictEqual(
     pipe(
@@ -241,6 +323,38 @@ const reportsNotUtf8 = Effect.gen(function* notUtf8() {
   deepStrictEqual(idsOf(outcome), ["utf8 bad.ts"]);
 });
 
+/** @hime5 wism.test.lint.checks-given-files */
+const checksGivenFiles = Effect.gen(function* givenFiles() {
+  const tracked = defineRule({
+    meta: { description: "Links only to tracked files" },
+    check: ({ files, edges, report }) => {
+      for (const { from, line, target } of edges) {
+        if (target.type === "file" && !Arr.contains(files, target.value)) {
+          report({ path: from, line, message: `links to ${target.value}` });
+        }
+      }
+    },
+  });
+  const outcome = yield* lintTree(
+    {
+      "docs/a.md": "[b](./b.md)\n[gone](./gone.md)\n",
+      "docs/b.md": "[gone](./gone.md)\n",
+    },
+    {
+      plugins: { local: definePlugin({ rules: { tracked } }) },
+      rules: { "local/tracked": "error" },
+    },
+    ["docs/a.md"],
+  );
+  deepStrictEqual(
+    pipe(
+      outcome.findings,
+      Arr.map(({ file, line, message }) => ({ file, line, message })),
+    ),
+    [{ file: "docs/a.md", line: 2, message: "links to docs/gone.md" }],
+  );
+});
+
 /** @hime5 wism.test.lint.runs-rust */
 const runsRust = Effect.gen(function* rust() {
   const outcome = yield* lintTree(GRAPH_TREE, {
@@ -261,13 +375,18 @@ layer(fixtureLayer)("wism", (it) => {
 
   it.effect("runs plugin rules on the graph and follows rule entries", () => runsPlugins);
 
-  it.effect("hands plugin rules the root, files and edges", () => handsContext);
+  it.effect(
+    "hands plugin rules the graph, their options and the merged settings",
+    () => handsContext,
+  );
 
   it.effect("fails when rules name a plugin that is not configured", () => refusesUnknownPlugin);
 
   it.effect("enables no rule without a rules entry", () => countsNoRules);
 
   it.effect("reports a file that is not UTF-8 instead of skipping it", () => reportsNotUtf8);
+
+  it.effect("checks the given files against every file of the repository", () => checksGivenFiles);
 
   it.effect("runs a rule written in Rust from the same plugins and rules", () => runsRust, {
     timeout: NATIVE_TIMEOUT,
@@ -372,6 +491,31 @@ layer(fixtureLayer)("skill task: write-rules", (it) => {
       const found = yield* graded(registeredOnly());
 
       notDeepStrictEqual(found, WRITE_RULES_EXPECTED);
+    }),
+  );
+});
+
+layer(fixtureLayer)("edges", (it) => {
+  it.effect.each(EDGES)("$name", ({ tree, expected }) =>
+    Effect.gen(function* edges() {
+      const read = yield* readTree(tree);
+
+      deepStrictEqual(shownEdges(read.edges), expected);
+      deepStrictEqual(read.findings, []);
+    }),
+  );
+
+  it.effect.each(UNREAD)("$name", ({ tree, expected }) =>
+    Effect.gen(function* unread() {
+      const { findings } = yield* readTree(tree);
+
+      deepStrictEqual(
+        pipe(
+          findings,
+          Arr.map(({ rule, file, line }) => `${rule} ${file}:${String(line)}`),
+        ),
+        expected,
+      );
     }),
   );
 });

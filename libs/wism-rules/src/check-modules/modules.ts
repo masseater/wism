@@ -24,12 +24,33 @@ import {
   stepOf,
 } from "./paths.ts";
 import type { Found, Owned } from "./paths.ts";
-import { modulesBy, rustEdge } from "./rust.ts";
+import { rustEdge } from "./rust.ts";
 
-type GraphEdge = Parameters<Parameters<typeof defineRule>[0]["check"]>[0]["edges"][number];
+type RuleContext = Parameters<Parameters<typeof defineRule>[0]["check"]>[0];
+
+type GraphEdge = RuleContext["edges"][number];
+
+type Graph = Pick<RuleContext, "edges" | "modules">;
 
 /** @hime5 wism.modules.markdown */
 const MARKDOWN = ".md";
+
+type Matcher = ReturnType<typeof matcher>;
+
+/** @hime5 wism.modules.globs */
+interface Globs {
+  readonly files: Matcher;
+  readonly entries: Matcher;
+}
+
+/** @hime5 wism.modules.compiled */
+const COMPILED = new WeakMap<Owned["tree"], Globs>();
+
+const globsOf = (tree: Owned["tree"]): Globs =>
+  COMPILED.getOrInsertComputed(tree, ({ files, entries }) => ({
+    files: matcher(files),
+    entries: matcher(entries),
+  }));
 
 const dirsOf = (rest: string): readonly string[] => Arr.dropRight(segments(rest), ONE);
 
@@ -38,7 +59,7 @@ interface ScriptHop {
   readonly owned: Owned;
   readonly edge: GraphEdge;
   readonly fromRest: Option.Option<string>;
-  readonly entry: (name: string) => boolean;
+  readonly entry: Matcher;
 }
 
 const scriptFound =
@@ -85,14 +106,10 @@ const scriptEdge = (layout: Layout, edge: GraphEdge, target: string): Found =>
     ),
     Arr.map((owned): Found => {
       const inSource = sourcePath(layout, owned);
-      const hop = {
-        owned,
-        edge,
-        fromRest: inSource(edge.from),
-        entry: matcher(owned.tree.entries),
-      };
+      const { files, entries } = globsOf(owned.tree);
+      const hop = { owned, edge, fromRest: inSource(edge.from), entry: entries };
       return inSource(target).pipe(
-        Option.filter(matcher(owned.tree.files)),
+        Option.filter(files),
         Option.match({ onNone: () => NOTHING, onSome: scriptFound(hop) }),
       );
     }),
@@ -100,15 +117,18 @@ const scriptEdge = (layout: Layout, edge: GraphEdge, target: string): Found =>
   );
 
 export const checkModules =
-  (edges: readonly GraphEdge[]) =>
+  ({ edges, modules }: Graph) =>
   (layout: Layout): readonly Finding[] => {
-    const rust = rustEdge(layout, modulesBy(layout));
+    const rust = rustEdge(layout, modules);
     const tracked = new Set(layout.files);
     const found = pipe(
       edges,
       Arr.map((edge): Found => {
         if (edge.target.type === "module") {
-          return rust(edge, edge.target.value);
+          return Option.match(Option.fromUndefinedOr(edge.target.file), {
+            onNone: () => NOTHING,
+            onSome: (file) => rust(edge, file),
+          });
         }
         if (Str.endsWith(MARKDOWN)(Str.toLowerCase(edge.from)) || !tracked.has(edge.target.value)) {
           return NOTHING;

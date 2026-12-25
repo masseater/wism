@@ -7,7 +7,7 @@ import { failedWith } from "#/errors.ts";
 
 type ToolError = Effect.Error<typeof installAll>;
 
-export { decodeGraph, decodeNotUtf8 } from "./graph.ts";
+export { decodeGraph } from "./graph.ts";
 
 /** @hime5 wism.native.native-options */
 export interface NativeOptions {

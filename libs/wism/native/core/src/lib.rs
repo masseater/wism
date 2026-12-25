@@ -4,6 +4,9 @@ mod collect_imports;
 mod fixture;
 mod import;
 mod locate_modules;
+mod read_rust;
+mod read_script;
+mod resolve_paths;
 mod text;
 mod transfer;
 

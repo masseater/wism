@@ -2,7 +2,7 @@ import type { mergeOutcomes } from "@r_masseater/vpa";
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation } from "@tanstack/oracles";
-import { Array as Arr, pipe } from "effect";
+import { Array as Arr, Struct, pipe } from "effect";
 import type { Effect } from "effect";
 import { array, constantFrom, nat, option, record, string, tuple } from "fast-check";
 
@@ -39,6 +39,12 @@ const CONTEXTS = "contexts";
 
 /** @hime5 wism.test.run.files */
 const FILES = ["a.ts", "b.ts", "docs/c.md"] as const;
+
+/** @hime5 wism.test.run.modules */
+const MODULES: RuleContext["modules"] = { "src/lib.rs": [] };
+
+/** @hime5 wism.test.run.settings */
+const SETTINGS: RuleContext["settings"] = { local: { depth: 2 } };
 
 /** @hime5 wism.test.run.written-report */
 interface WrittenReport {
@@ -108,6 +114,8 @@ const expectedContext = ({ limit }: WrittenRule): Omit<RuleContext, "report"> =>
   root: "/repo",
   files: FILES,
   edges: [],
+  modules: MODULES,
+  settings: SETTINGS,
   options: { limit },
 });
 
@@ -162,7 +170,7 @@ oracleProperty({
   owns: ["src/run-rules.ts#runScriptRules"],
   law: {
     statement:
-      "runScriptRules hands every rule the graph and its own options, and turns every report into one finding of that rule, in the order of the rules and of their reports, at the reported position or at 1:1, with the reported fix.",
+      "runScriptRules hands every rule the graph, the settings and its own options, and turns every report into one finding of that rule, in the order of the rules and of their reports, at the reported position or at 1:1, with the reported fix.",
     authority: "libs/wism/skills/write-rules/SKILL.md, what check receives and what report records",
     limits: "Evaluated on up to four rules with up to four reports each over three files.",
   },
@@ -177,14 +185,21 @@ oracleProperty({
   }),
   driver: (rules: readonly WrittenRule[], observe) => {
     const contexts: Omit<RuleContext, "report">[] = [];
-    const seen = ({ root, files, edges, options }: RuleContext): void => {
-      contexts.push({ root, files, edges, options });
+    const seen = (context: RuleContext): void => {
+      contexts.push(Struct.omit(context, ["report"]));
     };
     const active = pipe(
       rules,
       Arr.map((rule) => ruleOf(rule, seen)),
     );
-    observe(FINDINGS, runScriptRules(active)({ root: "/repo", files: FILES, edges: [] }));
+    const graph = {
+      root: "/repo",
+      files: FILES,
+      edges: [],
+      modules: MODULES,
+      settings: SETTINGS,
+    };
+    observe(FINDINGS, runScriptRules(active)(graph));
     observe(CONTEXTS, contexts);
   },
   check: (_rules, observations, expected) =>
@@ -196,7 +211,7 @@ oracleProperty({
     ) ??
     differs(
       CONTEXTS,
-      "graph and options of the rule",
+      "graph, settings and options of the rule",
       observedAt(observations, CONTEXTS),
       expected.contexts,
     ) ??

@@ -3,9 +3,11 @@ import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { Array as Arr, Option, pipe } from "effect";
 import type { Effect } from "effect";
 
-import type { GraphEdge, Report, Rule } from "#/rule/index.ts";
+import type { Report, Rule } from "#/rule/index.ts";
 
 type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
+
+type RuleContext = Parameters<Rule["check"]>[0];
 
 type ActiveRule<Given> = Omit<
   Effect.Success<ReturnType<ReturnType<typeof defineLinter>["resolve"]>>[number],
@@ -16,12 +18,7 @@ type ActiveRule<Given> = Omit<
 /** @hime5 wism.run.first */
 const FIRST = 1;
 
-/** @hime5 wism.run.graph */
-export interface Graph {
-  readonly files: readonly string[];
-  readonly root: string;
-  readonly edges: readonly GraphEdge[];
-}
+type Graph = Omit<RuleContext, "options" | "report">;
 
 const writtenFix = ({ fix }: Report): Pick<Finding, "fix"> =>
   pipe(

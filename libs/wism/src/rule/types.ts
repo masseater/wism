@@ -5,7 +5,7 @@ type RuleMeta = Parameters<ReturnType<typeof defineLinter>["defineRule"]>[0];
 /** @hime5 wism.types.import-target */
 export type ImportTarget =
   | { readonly type: "file"; readonly value: string }
-  | { readonly type: "module"; readonly value: readonly string[] };
+  | { readonly type: "module"; readonly value: readonly string[]; readonly file?: string };
 
 /** @hime5 wism.types.graph-edge */
 export interface GraphEdge {
@@ -31,7 +31,9 @@ export interface RuleContext {
   readonly root: string;
   readonly files: readonly string[];
   readonly edges: readonly GraphEdge[];
+  readonly modules: Readonly<Record<string, readonly string[]>>;
   readonly options: Readonly<Record<string, unknown>>;
+  readonly settings: Readonly<Record<string, unknown>>;
   readonly report: (report: Report) => void;
 }
 

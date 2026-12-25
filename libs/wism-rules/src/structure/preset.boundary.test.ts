@@ -221,6 +221,50 @@ const trees = Effect.gen(function* trees() {
   ]);
 });
 
+/** @hime5 wism-rules.test.preset.layers */
+const layers = Effect.gen(function* layers() {
+  const tree = {
+    "libs/kit/package.json": `{ "name": "kit" }`,
+    "libs/kit/kit.ts": MODULE,
+    "libs/kit/src/index.ts": MODULE,
+    "skills/write/SKILL.md": "# write\n",
+    "skills/write/notes.txt": "x\n",
+  };
+  const whole = structure({ kinds: [moduleTree({ paths: ["libs/*"] })] });
+  const both = [
+    "structure/placement libs/kit/kit.ts:1",
+    "structure/placement skills/write/notes.txt:1",
+  ];
+  const beside = yield* lintTree(tree, { extends: [whole, structure({ kinds: [skill()] })] });
+  const above = yield* lintTree(tree, { extends: [whole], ...structure({ kinds: [skill()] }) });
+  const twice = yield* lintTree(tree, {
+    extends: [{ extends: [whole] }, structure({ kinds: [skill()] }), whole],
+  });
+
+  deepStrictEqual(linesOf(beside), both);
+  deepStrictEqual(linesOf(above), both);
+  deepStrictEqual(linesOf(twice), both);
+});
+
+/** @hime5 wism-rules.test.preset.overlap */
+const overlap = Effect.gen(function* overlap() {
+  const diagnostics = yield* lintTree(
+    {
+      "libs/kit/package.json": `{ "name": "kit" }`,
+      "libs/kit/kit.ts": MODULE,
+      "libs/kit/src/index.ts": `import { lex } from "./parse/lex.ts";\nexport const run = lex;\n`,
+      "libs/kit/src/parse/index.ts": `export { lex } from "./lex.ts";\n`,
+      "libs/kit/src/parse/lex.ts": MODULE,
+    },
+    structure({ kinds: [moduleTree({ paths: ["libs/*"] }), moduleTree({ paths: ["libs/kit"] })] }),
+  );
+
+  deepStrictEqual(linesOf(diagnostics), [
+    "structure/placement libs/kit/kit.ts:1",
+    "structure/public-api libs/kit/src/index.ts:1",
+  ]);
+});
+
 /** @hime5 wism-rules.test.lint-structure.timeout */
 const TIMEOUT = 60_000;
 
@@ -316,4 +360,8 @@ layer(nodeServices)("structure", (it) => {
   it.effect("turns on only the rules of the chosen presets", () => chosen);
 
   it.effect("checks entries, wildcards and cycles in module trees", () => trees);
+
+  it.effect("adds up the kinds of every structure() that the settings layer", () => layers);
+
+  it.effect("reports a file that two kinds own once", () => overlap);
 });

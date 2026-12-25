@@ -16,7 +16,7 @@ description: Use when a repository that lints with @r_masseater/wism needs a str
 - [lint.boundary.test.ts](../../src/lint.boundary.test.ts)
 - [script imports](../../native/core/src/collect_imports/script.rs)
 - [Markdown links](../../native/core/src/collect_imports/markdown.rs)
-- [Rust use paths](../../native/core/src/collect_imports/rust.rs)
+- [Rust paths](../../native/core/src/read_rust/mod.rs) and [where they lead](../../native/core/src/resolve_paths/mod.rs)
 
 A wism rule is an object with `meta.description` and a synchronous `check`. wism calls `check` once per run with the whole graph and turns each `report` into a finding named `plugin/rule`.
 
@@ -61,21 +61,25 @@ A rule runs only when `rules` names it as `<plugin key>/<rule key>` with `"error
 
 `check` receives:
 
-| Field     | Value                                                                                            |
-| --------- | ------------------------------------------------------------------------------------------------ |
-| `root`    | Absolute path of the repository                                                                  |
-| `files`   | Every linted file, relative to `root`, with `/` separators                                       |
-| `edges`   | One edge per resolved import, `use` path or local Markdown link                                  |
-| `options` | The options object of the rule's entry, `{}` when the entry is a plain `"error"`                 |
-| `report`  | Records a finding: `{ path, message, line?, column?, fix? }`, where `path` is relative to `root` |
+| Field      | Value                                                                                                |
+| ---------- | ---------------------------------------------------------------------------------------------------- |
+| `root`     | Absolute path of the repository                                                                      |
+| `files`    | Every linted file, relative to `root`, with `/` separators, also when `wism` was given a few of them |
+| `edges`    | One edge per resolved import, Rust path or local Markdown link                                       |
+| `modules`  | The module path of each Rust file from its crate root: `{ "src/parse/lex.rs": ["parse", "lex"] }`    |
+| `options`  | The options object of the rule's entry, `{}` when the entry is a plain `"error"`                     |
+| `settings` | The `settings` of the key, where the rules of a plugin share values                                  |
+| `report`   | Records a finding: `{ path, message, line?, column?, fix? }`, where `path` is relative to `root`     |
 
-An edge has `from` (the file that imports), `specifier` (the text written in the source), `target`, `line`, `column` and `wildcard` (`export *`, `export * as`, or Rust `pub use ...::*`).
+An edge has `from` (the file that imports), `specifier` (the text written in the source), `target`, `line`, `column` and `wildcard` (`export *`, `export * as`, or Rust `pub use ...::*`). `line` and `column` start at 1, and `column` counts UTF-16 units.
 
-- A TypeScript or JavaScript import is an edge only when it resolves to a file of the repository outside `node_modules`. Its `target` is `{ type: "file", value: "<path from root>" }`, after relative paths, `tsconfig.json` path aliases and `package.json` `imports` such as `#/*` are resolved. Package imports, `node:` modules and relative imports of missing files are not edges.
+- In TypeScript and JavaScript, `import`, `export … from`, `import()`, `require()`, `import x = require()` and `import()` types are edges when they resolve to a file of the repository outside `node_modules`. The `target` is `{ type: "file", value: "<path from root>" }`, after relative paths, `tsconfig.json` path aliases and `package.json` `imports` such as `#/*` are resolved. An import of another workspace by its package name is an edge to the file that its `exports` names. Installed packages, `node:` modules and imports of missing files are not edges, and neither are `declare module`, `/// <reference>`, `require.resolve()`, `import.meta.resolve()`, `new URL()`, `vi.mock()` and JSDoc types.
 - A Markdown link without a scheme, `#` or leading `/` is an edge to `{ type: "file" }` with the decoded path, even when no file exists there.
-- A Rust path that starts with `crate`, `self` or `super` is an edge to `{ type: "module", value: ["parse", "lex", "Token"] }`, the path from the crate root with items included. External crates are not edges.
+- In Rust, each name of a `use` and each path in the code that leads into the own crate is an edge to `{ type: "module", value: ["parse", "lex", "Token"], file: "src/parse/lex.rs" }`. `value` is the path from the crate root with items included, and `file` holds the last module on it. A path that begins with a name from a `use` is an edge only when it goes on into another module, because the `use` already is one. A name that another file re-exports leads to that file. Other crates are not edges, even those of the same workspace.
 
 Match on `edge.target`, not on `edge.specifier`: an alias such as `@test/helpers.ts` names no folder of the file it reaches.
+
+A file that wism cannot read whole has edges missing, so it is a finding of its own: `syntax`, `utf8` or `unreadable`. `rules` cannot turn these off; leave the file out with `ignores`.
 
 ### Take options from the rule entry
 
@@ -129,6 +133,16 @@ report({
 
 `range` holds the UTF-16 offsets of the text to replace, in the file without its byte order mark; read the file from `root` to find them. Leave `fix` out when the correction is a choice between several.
 
+### Share values between the rules of a plugin
+
+`options` belong to one rule. Values that several rules read, or that several entries of `extends` add to, go into `settings` under the name of the plugin. The layers are merged key by key, and a later layer replaces a list.
+
+```ts
+settings: { local: { folders: { testing: "libs/kit/src/testing" } } },
+```
+
+A rule reads them from `settings["local"]`, typed `unknown`.
+
 ### Combine with the structure rules
 
 ```ts
@@ -152,7 +166,7 @@ export default defineConfig({
 
 ### Write the rule in Rust
 
-A Rust rule implements `Rule` of the `wism` crate, whose `Read` is `Graph`, and `plugin!` turns the rules into an addon that `nativePlugin(import.meta.url)` loads from the folder of its `Cargo.toml`. It appears in `plugins` and `rules` like a TypeScript rule.
+A Rust rule implements `Rule` of the `wism` crate, whose `Read` is `Graph` with `files`, `edges`, `modules` and `settings`, and `plugin!` turns the rules into an addon that `nativePlugin(import.meta.url)` loads from the folder of its `Cargo.toml`. It appears in `plugins` and `rules` like a TypeScript rule.
 
 ```rust
 use wism::{Context, Graph, Rule, plugin};
@@ -199,9 +213,9 @@ Write the files into a temporary directory, run `git init` in it, and call the `
 
 A finding either fails the run or is not a rule. Write `"error"` or `"off"`.
 
-### MEDIUM: Expecting edges for packages or missing files
+### MEDIUM: Expecting edges for installed packages or missing files
 
-A rule that forbids a package import, or reports TypeScript imports of missing files, sees no edge for them. Read the file text yourself from `root` and `files` with `node:fs` inside `check`; `check` must stay synchronous because wism does not await it ([run-rules.ts](../../src/run-rules.ts)).
+A rule that forbids an installed package, or reports TypeScript imports of missing files, sees no edge for them. Read the file text yourself from `root` and `files` with `node:fs` inside `check`; `check` must stay synchronous because wism does not await it ([run-rules.ts](../../src/run-rules.ts)).
 
 ### MEDIUM: Reporting absolute paths or no position
 

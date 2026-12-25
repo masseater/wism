@@ -39,11 +39,14 @@ const compile = (kind: Kind): readonly Compiled[] =>
     })),
   );
 
+/** @hime5 wism.placement.compiled-kinds */
+const COMPILED = new WeakMap<Kind, readonly Compiled[]>();
+
 const placementFindings =
-  (compiled: (kind: Kind) => readonly Compiled[], path: string) =>
+  (path: string) =>
   (within: string, kind: Kind): readonly Finding[] =>
     pipe(
-      compiled(kind),
+      COMPILED.getOrInsertComputed(kind, compile),
       Arr.filter((placement) => placement.files(within) && !placement.allow(within)),
       Arr.map(({ message }) => atFile({ path, rule: PLACEMENT, message })),
     );
@@ -68,13 +71,13 @@ const treeFindings = (instance: Instance, within: string): readonly Finding[] =>
   );
 
 const findingsAt =
-  (layout: Layout, compiled: (kind: Kind) => readonly Compiled[]) =>
+  (layout: Layout) =>
   (path: string): readonly Finding[] =>
     pipe(
       layout.owners(path),
       Arr.flatMap((instance) => {
         const own = (within: string): readonly Finding[] => [
-          ...placementFindings(compiled, path)(within, instance.kind),
+          ...placementFindings(path)(within, instance.kind),
           ...treeFindings(instance, within),
         ];
         return Option.match(layout.inner(instance)(path), {
@@ -87,16 +90,9 @@ const findingsAt =
 const keyOf = ({ path, rule, message }: Finding): string => `${path}\0${rule}\0${message}`;
 
 export const checkPlacement = (layout: Layout): readonly Finding[] => {
-  const compiled = new Map(
-    pipe(
-      layout.instances,
-      Arr.map(({ kind }) => [kind, compile(kind)] as const),
-    ),
-  );
-  const lookup = (kind: Kind): readonly Compiled[] => compiled.get(kind) ?? [];
   const keyed = pipe(
     layout.files,
-    Arr.flatMap(findingsAt(layout, lookup)),
+    Arr.flatMap(findingsAt(layout)),
     Arr.map((item) => [keyOf(item), item] as const),
   );
   return [...new Map(keyed).values()];

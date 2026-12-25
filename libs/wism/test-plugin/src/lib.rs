@@ -1,4 +1,4 @@
-use wism::{Context, Finding, Graph, Rule, plugin};
+use wism::{Context, Graph, Rule, plugin};
 
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -11,15 +11,8 @@ impl Rule for NoWildcard {
     const DESCRIPTION: &'static str = "Leaves no wildcard re-export";
 
     fn check(&self, context: &mut Context<'_, Self::Read>) {
-        let found: Vec<Finding> = context
-            .read()
-            .edges
-            .iter()
-            .filter(|edge| edge.wildcard)
-            .map(|edge| edge.finding("re-exports with a wildcard"))
-            .collect();
-        for finding in found {
-            context.report(finding);
+        for edge in context.read().edges.iter().filter(|edge| edge.wildcard) {
+            context.report(edge.finding("re-exports with a wildcard"));
         }
     }
 }

@@ -1,6 +1,6 @@
 import { baseName, below, segments } from "@r_masseater/quinvaro";
 import { matcher } from "@r_masseater/quinvaro/glob";
-import { Array as Arr, Option, pipe } from "effect";
+import { Array as Arr, Option } from "effect";
 
 import type { Kind, Tree } from "./types.ts";
 
@@ -18,21 +18,19 @@ const isCommandEntry = (inner: string): boolean => {
   return parts.length === TWO && Option.contains(Arr.head(parts), COMMAND);
 };
 
-const treeEntry =
-  (tree: Tree) =>
-  (rest: string): boolean => {
+const treeEntry = (tree: Tree): ((inner: string) => boolean) => {
+  const isEntry = matcher(tree.entries);
+  const isPublic = (rest: string): boolean => {
     const parts = segments(rest);
-    return parts.length === ONE || (parts.length === TWO && matcher(tree.entries)(baseName(rest)));
+    return parts.length === ONE || (parts.length === TWO && isEntry(baseName(rest)));
   };
+  return (inner) => Option.exists(below(tree.dir)(inner), isPublic);
+};
 
-const sourceEntry = (kind: Kind, inner: string): boolean =>
-  pipe(
-    Option.fromNullishOr(kind.tree),
-    Option.flatMap((found) => Option.map(below(found.dir)(inner), treeEntry(found))),
-    Option.getOrElse(() => false),
-  );
-
-export const isPublicEntry =
-  (kind: Kind) =>
-  (inner: string): boolean =>
-    isCommandEntry(inner) || sourceEntry(kind, inner);
+export const isPublicEntry = (kind: Kind): ((inner: string) => boolean) => {
+  const isInTree = Option.match(Option.fromNullishOr(kind.tree), {
+    onNone: () => (): boolean => false,
+    onSome: treeEntry,
+  });
+  return (inner) => isCommandEntry(inner) || isInTree(inner);
+};

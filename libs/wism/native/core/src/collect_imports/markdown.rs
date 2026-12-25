@@ -62,13 +62,11 @@ pub fn links(path: &str, text: &str) -> Vec<Edge> {
         .filter_map(|(event, range)| match event {
             Event::Start(Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. }) => {
                 let destination = local(&dest_url)?.to_owned();
-                let (line, column) = lines.position(range.start);
                 Some(Edge {
                     from: path.to_owned(),
                     target: Target::File(target_of(path, &destination)),
                     specifier: destination,
-                    line,
-                    column,
+                    at: lines.position(range.start),
                     wildcard: false,
                 })
             }
@@ -80,48 +78,34 @@ pub fn links(path: &str, text: &str) -> Vec<Edge> {
 #[cfg(test)]
 mod tests {
     use super::links;
-    use crate::import::Target;
+    use crate::fixture::shown;
 
     #[test]
     fn resolves_local_links_and_skips_the_rest() {
         let text = "[a](./guide%20one.md#top) [b](https://x.dev) [c](#here) [d](/site)\n![e](../img/logo.png?raw)\n[f](mailto:me@x.dev) [g](github:o/r/x.md) [h](npm:effect@4.0.0)\n";
-        let found: Vec<(String, usize)> = links("docs/index.md", text)
-            .into_iter()
-            .map(|edge| match edge.target {
-                Target::File(path) => (path, edge.line),
-                Target::Module(path) => (path.join("::"), edge.line),
-            })
-            .collect();
         assert_eq!(
-            found,
-            vec![
-                ("docs/guide one.md".to_owned(), 1),
-                ("img/logo.png".to_owned(), 2)
+            shown(&links("docs/index.md", text)),
+            [
+                "docs/index.md:1:1 docs/guide one.md",
+                "docs/index.md:2:1 img/logo.png"
             ]
         );
     }
+
     #[test]
     fn reads_reference_links_and_skips_code() {
         let text = "See [guide][g] and `[x](./code.md)`.\n\n```md\n[y](./fenced.md)\n```\n\n[g]: ../guide.md\n";
-        let found: Vec<(String, usize, usize)> = links("docs/a/index.md", text)
-            .into_iter()
-            .map(|edge| match edge.target {
-                Target::File(path) => (path, edge.line, edge.column),
-                Target::Module(path) => (path.join("::"), edge.line, edge.column),
-            })
-            .collect();
-        assert_eq!(found, vec![("docs/guide.md".to_owned(), 1, 5)]);
+        assert_eq!(
+            shown(&links("docs/a/index.md", text)),
+            ["docs/a/index.md:1:5 docs/guide.md"]
+        );
     }
 
     #[test]
     fn keeps_links_that_climb_out_of_the_repository() {
-        let found: Vec<String> = links("README.md", "[up](../../x.md)\n")
-            .into_iter()
-            .map(|edge| match edge.target {
-                Target::File(path) => path,
-                Target::Module(path) => path.join("::"),
-            })
-            .collect();
-        assert_eq!(found, vec!["../../../x.md"]);
+        assert_eq!(
+            shown(&links("README.md", "[up](../../x.md)\n")),
+            ["README.md:1:1 ../../../x.md"]
+        );
     }
 }
