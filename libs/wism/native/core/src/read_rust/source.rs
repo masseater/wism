@@ -37,12 +37,17 @@ pub struct ChildFile {
     pub name: String,
     pub places: Vec<String>,
     pub is_placed: bool,
+    pub is_private: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ScopeKind {
     File,
-    Inline { name: String, place: Option<String> },
+    Inline {
+        name: String,
+        place: Option<String>,
+        is_private: bool,
+    },
     Block,
 }
 

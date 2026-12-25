@@ -5,6 +5,7 @@ import type { defineTool, installAll, mergeOutcomes } from "@r_masseater/vpa";
 import {
   Array as Arr,
   Effect,
+  Equal,
   FileSystem,
   Match,
   Option,
@@ -325,35 +326,89 @@ const reportsNotUtf8 = Effect.gen(function* notUtf8() {
 
 /** @hime5 wism.test.lint.checks-given-files */
 const checksGivenFiles = Effect.gen(function* givenFiles() {
-  const tracked = defineRule({
-    meta: { description: "Links only to tracked files" },
-    check: ({ files, edges, report }) => {
+  const shared = defineRule({
+    meta: { description: "Only one file imports a file" },
+    check: ({ edges, report }) => {
       for (const { from, line, target } of edges) {
-        if (target.type === "file" && !Arr.contains(files, target.value)) {
-          report({ path: from, line, message: `links to ${target.value}` });
+        const isShared = pipe(
+          edges,
+          Arr.some((other) => other.from !== from && Equal.equals(other.target, target)),
+        );
+        if (isShared) {
+          report({ path: from, line, message: "imports a file that another file imports" });
         }
       }
     },
   });
   const outcome = yield* lintTree(
     {
-      "docs/a.md": "[b](./b.md)\n[gone](./gone.md)\n",
-      "docs/b.md": "[gone](./gone.md)\n",
+      "src/a.ts": 'import "./c.ts";\nimport "./d.ts";\n',
+      "src/b.ts": 'import "./d.ts";\n',
+      "src/c.ts": MODULE,
+      "src/d.ts": MODULE,
     },
     {
-      plugins: { local: definePlugin({ rules: { tracked } }) },
-      rules: { "local/tracked": "error" },
+      plugins: { local: definePlugin({ rules: { shared } }) },
+      rules: { "local/shared": "error" },
     },
-    ["docs/a.md"],
+    ["src/a.ts"],
   );
   deepStrictEqual(
     pipe(
       outcome.findings,
       Arr.map(({ file, line, message }) => ({ file, line, message })),
     ),
-    [{ file: "docs/a.md", line: 2, message: "links to docs/gone.md" }],
+    [{ file: "src/a.ts", line: 2, message: "imports a file that another file imports" }],
   );
 });
+
+/** @hime5 wism.test.lint.waits-for-effect */
+const waitsForEffect = Effect.gen(function* waitsForEffect() {
+  const later = defineRule({
+    meta: { description: "Reports after a pause" },
+    check: Effect.fn(function* later({ files, report }: RuleContext) {
+      yield* Effect.yieldNow;
+      for (const path of files) {
+        report({ path, message: "read after a pause" });
+      }
+    }),
+  });
+  const outcome = yield* lintTree(
+    { "src/a.ts": MODULE },
+    {
+      plugins: { local: definePlugin({ rules: { later } }) },
+      rules: { "local/later": "error" },
+    },
+  );
+  deepStrictEqual(idsOf(outcome), ["local/later src/a.ts"]);
+});
+
+/** @hime5 wism.test.lint.broken-checks */
+const BROKEN_CHECKS: readonly { readonly name: string; readonly check: Rule["check"] }[] = [
+  {
+    name: "throws",
+    check: (): void => {
+      Option.getOrThrowWith(Option.none(), () => new TypeError("no edge"));
+    },
+  },
+  { name: "returns an Effect that dies", check: () => Effect.die(new TypeError("no edge")) },
+];
+
+const namesBrokenRule = (check: Rule["check"]): Effect.Effect<void, Outcome, ToolServices> =>
+  Effect.gen(function* broken() {
+    const failure = yield* lintTree(
+      { "src/a.ts": MODULE },
+      {
+        plugins: {
+          local: definePlugin({
+            rules: { broken: defineRule({ meta: { description: "Breaks" }, check }) },
+          }),
+        },
+        rules: { "local/broken": "error" },
+      },
+    ).pipe(Effect.flip);
+    deepStrictEqual(failure.message, "wism rule local/broken failed: TypeError: no edge");
+  });
 
 /** @hime5 wism.test.lint.runs-rust */
 const runsRust = Effect.gen(function* rust() {
@@ -387,6 +442,12 @@ layer(fixtureLayer)("wism", (it) => {
   it.effect("reports a file that is not UTF-8 instead of skipping it", () => reportsNotUtf8);
 
   it.effect("checks the given files against every file of the repository", () => checksGivenFiles);
+
+  it.effect("waits for the Effect that a rule returns", () => waitsForEffect);
+
+  it.effect.each(BROKEN_CHECKS)("names a rule whose check $name", ({ check }) =>
+    namesBrokenRule(check),
+  );
 
   it.effect("runs a rule written in Rust from the same plugins and rules", () => runsRust, {
     timeout: NATIVE_TIMEOUT,

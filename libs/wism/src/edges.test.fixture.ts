@@ -85,15 +85,13 @@ export const EDGES: readonly Case[] = [
   {
     name: "counts columns in UTF-16 units and leaves the byte order mark out",
     tree: {
-      "a.md": "\uFEFF日本 [x](./b.md)\n",
-      "b.md": "# b\n",
       "src/index.ts": '\uFEFFconst 日本 = "😀"; import "./j.ts";\n',
       "src/j.ts": EMPTY,
       "kit/Cargo.toml": CRATE,
       "kit/src/lib.rs": '\uFEFFmod a; const X: &str = "😀日"; use crate::a::B;\n',
       "kit/src/a.rs": "pub struct B;\n",
     },
-    expected: ["a.md:1:4 b.md", "kit/src/lib.rs:1:35 a::B", "src/index.ts:1:25 src/j.ts"],
+    expected: ["kit/src/lib.rs:1:35 a::B", "src/index.ts:1:25 src/j.ts"],
   },
 ];
 

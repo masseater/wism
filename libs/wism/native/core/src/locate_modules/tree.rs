@@ -20,6 +20,7 @@ pub struct Node {
     pub root: usize,
     pub path: Vec<String>,
     pub children: HashMap<String, Vec<usize>>,
+    pub is_private: bool,
     place: Option<Place>,
     is_block: bool,
     dir: String,
@@ -245,6 +246,7 @@ impl<'a> Tree<'a> {
             root: seat.parent.map_or(index, |parent| self.nodes[parent].root),
             path,
             children: HashMap::new(),
+            is_private: false,
             place: seat.place,
             is_block: seat.parent.is_some() && seat.name.is_none(),
             dir: seat.dir,
@@ -281,7 +283,7 @@ impl<'a> Tree<'a> {
                 dir, attribute_dir, ..
             } = &self.nodes[outer];
             let (name, dir, attribute_dir) = match &scope.kind {
-                ScopeKind::Inline { name, place } => {
+                ScopeKind::Inline { name, place, .. } => {
                     let own = place
                         .as_ref()
                         .map_or_else(|| join(dir, name), |place| join(attribute_dir, place));
@@ -289,7 +291,7 @@ impl<'a> Tree<'a> {
                 }
                 ScopeKind::File | ScopeKind::Block => (None, dir.clone(), attribute_dir.clone()),
             };
-            self.add(Seat {
+            let node = self.add(Seat {
                 parent: Some(outer),
                 name,
                 is_listed: true,
@@ -297,6 +299,13 @@ impl<'a> Tree<'a> {
                 dir,
                 attribute_dir,
             });
+            self.nodes[node].is_private = matches!(
+                &scope.kind,
+                ScopeKind::Inline {
+                    is_private: true,
+                    ..
+                }
+            );
         }
         above.push(file);
         for (index, scope) in source.read.scopes.iter().enumerate() {
@@ -305,7 +314,9 @@ impl<'a> Tree<'a> {
                 for found in self.files_of(holder, child) {
                     if !above.contains(&found.file) {
                         let name = Some(&child.name);
-                        self.plant(found.file, Some(holder), name, true, found.dir, above);
+                        let node =
+                            self.plant(found.file, Some(holder), name, true, found.dir, above);
+                        self.nodes[node].is_private = child.is_private;
                     }
                 }
             }

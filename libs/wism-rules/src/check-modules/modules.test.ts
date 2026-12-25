@@ -6,7 +6,8 @@ import { array, boolean, constantFrom, nat, record, uniqueArray } from "fast-che
 import type { Arbitrary } from "fast-check";
 
 import type { Finding } from "#/finding.ts";
-import { moduleTree } from "#/kind/index.ts";
+import { moduleTree, skill } from "#/kind/index.ts";
+import type { Kind } from "#/kind/index.ts";
 import { makeLayout } from "#/layout/index.ts";
 
 import { checkModules } from "./modules.ts";
@@ -94,6 +95,18 @@ const MARKERS: Readonly<Record<Language, string>> = {
   rust: "Cargo.toml",
 };
 
+/** @hime5 wism.test.modules.kinds */
+const KINDS: Readonly<Record<Language, (dir: string) => readonly Kind[]>> = {
+  typescript: (dir) => [moduleTree({ dir }), moduleTree({ language: "rust" }), skill()],
+  rust: (dir) => [moduleTree({ dir, language: "rust" }), moduleTree(), skill()],
+};
+
+/** @hime5 wism.test.modules.between */
+const BETWEEN: Readonly<Record<Language, readonly string[]>> = {
+  typescript: ["libs/kit/src/native/Cargo.toml", "libs/kit/skills/greet/SKILL.md"],
+  rust: ["libs/kit/src/native/package.json", "libs/kit/src/parse/SKILL.md"],
+};
+
 /** @hime5 wism.test.modules.dirs */
 const DIRS: Readonly<Record<Language, readonly string[]>> = {
   typescript: ["src", "src", "src", ""],
@@ -102,7 +115,7 @@ const DIRS: Readonly<Record<Language, readonly string[]>> = {
 
 /** @hime5 wism.test.modules.names */
 const NAMES: Readonly<Record<Language, readonly string[]>> = {
-  typescript: ["index.ts", "index.tsx", "read.ts", "run.ts", "data.json", "notes.md"],
+  typescript: ["index.ts", "index.tsx", "read.ts", "run.ts", "data.json"],
   rust: ["lib.rs", "mod.rs", "read.rs", "run.rs"],
 };
 
@@ -133,6 +146,8 @@ const place = constantFrom(
   "libs/kit/src",
   "libs/kit/src/inner/src",
   "libs/kit/src/bin",
+  "libs/kit/src/native",
+  "libs/kit/skills/greet/scripts",
   "libs/kit/bin",
   "libs/kit",
   "libs/tool/src",
@@ -253,7 +268,6 @@ const reachedIn = (plan: Plan): readonly Reached[] =>
   pipe(
     plan.edges,
     Arr.filter((edge) => Arr.contains(plan.files, fileOf(edge)) && isCode(fileOf(edge))),
-    Arr.filter(({ from }) => !Str.endsWith(".md")(from)),
     Arr.flatMap((edge) =>
       pipe(
         endsOf(plan, edge),
@@ -364,6 +378,7 @@ const findingsOf =
     const markers = pipe(
       WORKSPACES,
       Arr.map((workspace) => `${workspace}/${MARKERS[language]}`),
+      Arr.appendAll(BETWEEN[language]),
     );
     const moduleAt = (path: string): readonly string[] =>
       pipe(spotOf(plan, path), Option.match({ onNone: () => [], onSome: (spot) => spot.folders }));
@@ -372,7 +387,7 @@ const findingsOf =
       Arr.map((path) => [path, moduleAt(path)] as const),
       Rec.fromEntries,
     );
-    const layout = makeLayout([moduleTree({ language, dir })])([...files, ...markers]);
+    const layout = makeLayout(KINDS[language](dir))([...files, ...markers]);
     return pipe(
       checkModules({ edges, modules })(layout),
       Arr.filter((finding) => finding.rule === rule),
@@ -501,6 +516,15 @@ const wildcard = (name: string) => (): Written => ({
   links: [{ from: 0, to: 1, wildcard: true, listed: true }],
 });
 
+const importInSkill = (): Written => ({
+  dir: "",
+  files: [
+    { place: "libs/kit/skills/greet/scripts", folders: [], name: "run.ts" },
+    { place: "libs/kit", folders: ["parse", "lex"], name: "read.ts" },
+  ],
+  links: [{ from: 0, to: 1, wildcard: false, listed: true }],
+});
+
 const importOfInner = (): Written => ({
   dir: "src",
   files: [
@@ -549,7 +573,7 @@ oracleProperty({
   owns: ["src/check-modules/modules.ts#checkModules"],
   law: {
     statement:
-      "An import of a script in the same workspace passes when the script sits in a folder around the importing file or is the index file of a folder there, and is reported otherwise. A file outside the tree counts as sitting at its top.",
+      "An import of a script in the same workspace passes when the script sits in a folder around the importing file or is the index file of a folder there, and is reported otherwise. A file outside the tree counts as sitting at its top, and a skill or a crate inside the workspace changes nothing.",
     authority: AUTHORITY,
     limits: LIMITS,
   },
@@ -559,6 +583,7 @@ oracleProperty({
       { name: "an entry two folders down", enters: [REPORTED], build: deepImport("index.ts") },
       { name: "a workspace inside the tree", enters: [REPORTED], build: importOfInner },
       { name: "the workspace as the tree", enters: [REPORTED], build: importInWhole },
+      { name: "a script of a skill", enters: [REPORTED], build: importInSkill },
     ],
     states: [REPORTED],
     runs: RUNS,
@@ -637,7 +662,7 @@ oracleProperty({
   owns: ["src/check-modules/modules.ts#checkModules"],
   law: {
     statement:
-      "In a crate, a path passes when its module is around the module that writes it or directly below one that is, every wildcard re-export is reported, and the cycles are found as in TypeScript. Files of src/bin and outside src are not checked.",
+      "In a crate, a path passes when its module is around the module that writes it or directly below one that is, every wildcard re-export is reported, and the cycles are found as in TypeScript. Files of src/bin and outside src are not checked, and a skill or a workspace inside the crate changes nothing.",
     authority: AUTHORITY,
     limits: LIMITS,
   },

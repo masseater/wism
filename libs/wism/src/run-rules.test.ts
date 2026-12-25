@@ -2,9 +2,8 @@ import type { mergeOutcomes } from "@r_masseater/vpa";
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation } from "@tanstack/oracles";
-import { Array as Arr, Struct, pipe } from "effect";
-import type { Effect } from "effect";
-import { array, constantFrom, nat, option, record, string, tuple } from "fast-check";
+import { Array as Arr, Boolean as Bool, Effect, Struct, pipe } from "effect";
+import { array, boolean, constantFrom, nat, option, record, string, tuple } from "fast-check";
 
 import type { Rule } from "#/rule/index.ts";
 
@@ -58,6 +57,7 @@ interface WrittenReport {
 /** @hime5 wism.test.run.written-rule */
 interface WrittenRule {
   readonly id: string;
+  readonly isEffect: boolean;
   readonly limit: number;
   readonly reports: readonly WrittenReport[];
 }
@@ -120,28 +120,36 @@ const expectedContext = ({ limit }: WrittenRule): Omit<RuleContext, "report"> =>
 });
 
 const ruleOf = (
-  { id, limit, reports }: WrittenRule,
+  { id, isEffect, limit, reports }: WrittenRule,
   seen: (context: RuleContext) => void,
-): ActiveRule<Rule> => ({
-  id,
-  options: { limit },
-  rule: {
-    meta: { description: id },
-    check: (context): void => {
-      seen(context);
-      for (const written of reports) {
-        const { path, message } = written;
-        context.report({
-          path,
-          message,
-          ...lineOf(written),
-          ...columnOf(written),
-          ...fixOf(written),
-        });
-      }
-    },
-  },
-});
+): ActiveRule<Rule> => {
+  const reportAll = ({ report }: RuleContext): void => {
+    for (const written of reports) {
+      const { path, message } = written;
+      report({
+        path,
+        message,
+        ...lineOf(written),
+        ...columnOf(written),
+        ...fixOf(written),
+      });
+    }
+  };
+  const now = (context: RuleContext): void => {
+    seen(context);
+    reportAll(context);
+  };
+  const later = Effect.fn(function* later(context: RuleContext) {
+    seen(context);
+    yield* Effect.yieldNow;
+    reportAll(context);
+  });
+  const check = Bool.match(isEffect, {
+    onTrue: (): Rule["check"] => later,
+    onFalse: (): Rule["check"] => now,
+  });
+  return { id, options: { limit }, rule: { meta: { description: id }, check } };
+};
 
 /** @hime5 wism.test.run.position-arbitrary */
 const position = option(nat({ max: 9 }));
@@ -161,6 +169,7 @@ const writtenReport = record({
 /** @hime5 wism.test.run.rule-arbitrary */
 const writtenRule = record({
   id: constantFrom("local/first", "local/second", "structure/placement"),
+  isEffect: boolean(),
   limit: nat({ max: 5 }),
   reports: array(writtenReport, { maxLength: 4 }),
 });
@@ -170,9 +179,10 @@ oracleProperty({
   owns: ["src/run-rules.ts#runScriptRules"],
   law: {
     statement:
-      "runScriptRules hands every rule the graph, the settings and its own options, and turns every report into one finding of that rule, in the order of the rules and of their reports, at the reported position or at 1:1, with the reported fix.",
+      "runScriptRules hands every rule the graph, the settings and its own options, runs the Effect a rule returns, and turns every report into one finding of that rule, in the order of the rules and of their reports, at the reported position or at 1:1, with the reported fix.",
     authority: "libs/wism/skills/write-rules/SKILL.md, what check receives and what report records",
-    limits: "Evaluated on up to four rules with up to four reports each over three files.",
+    limits:
+      "Evaluated on up to four rules with up to four reports each over three files. No rule fails here; lint.boundary.test.ts runs the ones that do.",
   },
   histories: {
     arbitrary: array(writtenRule, { maxLength: 4 }),
@@ -199,8 +209,15 @@ oracleProperty({
       modules: MODULES,
       settings: SETTINGS,
     };
-    observe(FINDINGS, runScriptRules(active)(graph));
-    observe(CONTEXTS, contexts);
+    return runScriptRules(active)(graph).pipe(
+      Effect.flatMap((findings) =>
+        Effect.sync(() => {
+          observe(FINDINGS, findings);
+          observe(CONTEXTS, contexts);
+        }),
+      ),
+      Effect.runPromise,
+    );
   },
   check: (_rules, observations, expected) =>
     differs(

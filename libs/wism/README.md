@@ -2,13 +2,13 @@
 
 ![Logo](https://raw.githubusercontent.com/masseater/wism/main/logo.svg)
 
-A linter for the layout of the files git tracks and the dependencies between them, run from the `wism` key of the `vite.config.ts` of a [Vite+](https://viteplus.dev) repository. A Rust addon reads every import, Rust path and Markdown link of the tracked files into one graph, and the rules you enable check that graph.
+A linter for the layout of the files git tracks and the dependencies between them, run from the `wism` key of the `vite.config.ts` of a [Vite+](https://viteplus.dev) repository. A Rust addon reads every import and Rust path of the tracked files into one graph, and the rules you enable check that graph.
 
-The package holds no rule, so a run without rules fails with "0 enabled rules". The official rules are in [`@r_masseater/wism-rules`](https://www.npmjs.com/package/@r_masseater/wism-rules). A rule of your own is written in TypeScript with `defineRule` and `definePlugin`, or in Rust against the `wism` crate and loaded with `nativePlugin`.
+The package holds no rule, so a run fails until you enable one. The official rules are in [`@r_masseater/wism-rules`](https://www.npmjs.com/package/@r_masseater/wism-rules). A rule of your own is written in TypeScript with `defineRule` and `definePlugin`, or in Rust against the `wism` crate and loaded with `nativePlugin`.
 
 ## Core Concepts
 
-- **Graph**: every tracked file with its imports, the paths of its Rust code into its own crate, and its Markdown links. An import leads to the file that TypeScript resolves it to.
+- **Graph**: every tracked file with its imports and the paths of its Rust code into its own crate. An import leads to the file that TypeScript resolves it to.
 - **Rule**: a check over that graph. The package has none, so they come from `extends` or your own plugins.
 - **Whole-repository run**: all files are checked at once, so there are no `overrides`. `wism <path>...` reads the same graph and prints only the findings in the given files.
 
@@ -57,7 +57,7 @@ A rule is `"error"`, `"off"` or `["error", options]`. The key takes `extends`, `
 
 A file that does not parse, is not UTF-8 or cannot be read is a finding (`syntax`, `utf8`, `unreadable`), because its imports would be missing from the graph. `ignores` leaves such a file out.
 
-A report may carry `fix: { range: [start, end], text }`, in offsets of the file without its byte order mark, and `vp exec wism --fix` writes it. The official rules carry none, because where a file or an import belongs is a decision.
+A report may carry `fix: { range: [start, end], text }`, in offsets of the file without its byte order mark, and `vp run wism --fix` writes it. The official rules carry none, because where a file or an import belongs is a decision.
 
 A rule written in Rust implements `Rule` of the `wism` crate, which reads the graph, and is loaded from the folder of its `Cargo.toml` with `nativePlugin(import.meta.url)`.
 

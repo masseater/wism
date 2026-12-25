@@ -2,7 +2,7 @@
 
 The repository keeps TypeScript workspaces (each with a `package.json`) and Rust crates (each with a `Cargo.toml`) directly under `libs/`, and Agent Skills under `skills/`. Each workspace may hold a `fixtures/` folder of deliberately broken sample projects.
 
-Configure `@r_masseater/wism-rules` so that every structure check of the package runs as an error on the workspaces, crates and skills, except that the Markdown link check is off. Nothing under a `fixtures/` folder may be linted.
+Configure `@r_masseater/wism-rules` so that every structure check of the package runs as an error on the workspaces, crates and skills, except that an entry file may re-export everything with a wildcard. Nothing under a `fixtures/` folder may be linted.
 
 ## Check
 

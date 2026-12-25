@@ -17,6 +17,15 @@ export const MARKERS = { typescript: "package.json", rust: "Cargo.toml" } as con
 
 export type Language = keyof typeof MARKERS;
 
+/** @hime5 wism.kind-types.sources */
+export const SOURCES: Readonly<Record<Language, readonly string[]>> = {
+  typescript: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
+  rust: ["**/*.rs"],
+};
+
+/** @hime5 wism.kind-types.config-files */
+export const CONFIG_FILES = "*.config.{ts,mts,js,mjs}";
+
 /** @hime5 wism.kind-types.tree-schema */
 const TreeSchema = Schema.Struct({
   dir: Schema.String,
