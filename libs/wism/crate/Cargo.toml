@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 serde = { version = "=1.0.230", features = ["derive"] }
-vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.6.2" }
+vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.7.0" }
 
 [lints]
 workspace = true
