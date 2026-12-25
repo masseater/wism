@@ -1,6 +1,6 @@
 {
   "name": "@r_masseater/wism-rules",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "The official rules of the wism linter: the structure plugin that checks where files sit and how modules import each other, with the kinds of directories it applies to.",
   "keywords": [
     "architecture",
