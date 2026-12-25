@@ -122,4 +122,4 @@ Files left out by `ignores` are not in the graph. A Markdown link to such a file
 - [layout.ts](../../src/layout/layout.ts)
 - [placement.ts](../../src/check-placement/placement.ts)
 - [imports.ts](../../src/check-imports/imports.ts)
-- [preset.test.ts](../../src/structure/preset.test.ts)
+- [preset.boundary.test.ts](../../src/structure/preset.boundary.test.ts)

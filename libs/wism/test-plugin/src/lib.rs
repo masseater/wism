@@ -1,5 +1,8 @@
 use wism::{Context, Finding, Graph, Rule, plugin};
 
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 pub struct NoWildcard;
 
 impl Rule for NoWildcard {

@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use oxc_allocator::Allocator;
-use oxc_parser::Parser;
+use oxc_parser::{ParseOptions, Parser};
 use oxc_resolver::{ResolveOptions, Resolver, TsconfigDiscovery};
 use oxc_span::SourceType;
 use oxc_syntax::module_record::ExportImportName;
@@ -41,9 +41,17 @@ fn unquote(text: &str) -> Option<&str> {
 fn requests(path: &str, text: &str) -> Vec<Request> {
     let allocator = Allocator::default();
     let source_type = SourceType::from_path(path).unwrap_or_default();
-    let parsed = Parser::new(&allocator, text, source_type).parse();
-    let record = &parsed.module_record;
+    let options = ParseOptions {
+        build_module_record: true,
+        ..ParseOptions::default()
+    };
+    let parsed = Parser::new(&allocator, text, source_type)
+        .with_options(options)
+        .parse();
     let mut found: Vec<Request> = Vec::new();
+    let Some(record) = &parsed.module_record else {
+        return found;
+    };
     for (specifier, requested) in &record.requested_modules {
         for request in requested {
             found.push(Request {

@@ -6,4 +6,4 @@ Configure `@r_masseater/wism-rules` so that every structure check of the package
 
 ## Check
 
-The fixture tree and the expected findings are in [preset.test.fixture.ts](../../../src/structure/preset.test.fixture.ts). [preset.test.ts](../../../src/structure/preset.test.ts) grades a solution by running the `wism` check on a Git repository built from that tree, and shows that the mistakes the skill warns about fail the same assertion.
+The fixture tree and the expected findings are in [preset.test.fixture.ts](../../../src/structure/preset.test.fixture.ts). [preset.boundary.test.ts](../../../src/structure/preset.boundary.test.ts) grades a solution by running the `wism` check on a Git repository built from that tree, and shows that the mistakes the skill warns about fail the same assertion.

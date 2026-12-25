@@ -1,129 +1,161 @@
+import { differs, oracleProperty, pass } from "@tanstack/oracles";
+import type { Observation } from "@tanstack/oracles";
 import { Array as Arr, pipe } from "effect";
-import { expect, test } from "vite-plus/test";
+import { array, boolean, constantFrom, nat, oneof, record, string, subarray } from "fast-check";
+
+import type { GraphEdge } from "#/rule/index.ts";
 
 import { decodeGraph, decodeNotUtf8 } from "./graph.ts";
+
+/** @hime5 wism.test.graph.runs */
+const RUNS = 200;
+
+/** @hime5 wism.test.graph.one */
+const ONE = 1;
+
+/** @hime5 wism.test.graph.fixed-seeds */
+const FIXED_SEEDS: readonly number[] = [ONE];
 
 /** @hime5 wism.test.graph.word */
 const WORD = 4;
 
-/** @hime5 wism.test.graph.padding */
-const PADDING = 0;
+/** @hime5 wism.test.graph.start */
+const START = 0;
 
-/** @hime5 wism.test.graph.words */
-interface Words {
-  readonly from: number;
-  readonly kind: number;
-  readonly target: number;
-  readonly specifier: number;
-  readonly line: number;
-  readonly column: number;
-  readonly wildcard: number;
+/** @hime5 wism.test.graph.edges */
+const EDGES = "edges";
+
+/** @hime5 wism.test.graph.not-utf8 */
+const NOT_UTF8 = "not UTF-8";
+
+/** @hime5 wism.test.graph.files */
+const FILES: readonly string[] = ["src/app/index.ts", "src/lib.rs", "docs/読み.md", "a.ts"];
+
+/** @hime5 wism.test.graph.kinds */
+const KINDS = { file: 0, module: 1 } as const;
+
+/** @hime5 wism.test.graph.plan */
+interface Plan {
+  readonly edges: readonly GraphEdge[];
+  readonly notUtf8: readonly string[];
 }
 
-const wordsOf = (edge: Words): readonly number[] => [
-  edge.from,
-  edge.kind,
-  edge.target,
-  edge.specifier,
+const observedAt = (observations: readonly Observation[], checkpoint: string): unknown => {
+  for (const entry of observations) {
+    if (entry.checkpoint === checkpoint) {
+      return entry.value;
+    }
+  }
+  return { missingCheckpoint: checkpoint };
+};
+
+const positionOf = (file: string): number => FILES.indexOf(file);
+
+const textOf = ({ target }: GraphEdge): string => {
+  if (target.type === "file") {
+    return target.value;
+  }
+  return Arr.join(target.value, "::");
+};
+
+const edgeWords = (edge: GraphEdge, index: number): readonly number[] => [
+  positionOf(edge.from),
+  KINDS[edge.target.type],
+  index + index,
+  index + index + ONE,
   edge.line,
   edge.column,
-  edge.wildcard,
+  Number(edge.wildcard),
 ];
 
-const encode = (
-  edges: readonly Words[],
-  strings: readonly string[],
-  notUtf8: readonly number[] = [],
-): Uint32Array => {
+const spansOf = (chunks: readonly Uint8Array[]): readonly number[] => {
+  const spans: number[] = [];
+  let at = START;
+  for (const { length } of chunks) {
+    spans.push(at, length);
+    at += length;
+  }
+  return spans;
+};
+
+const bytesOf = (chunk: Uint8Array): readonly number[] => [...chunk];
+
+const packed = (chunks: readonly Uint8Array[]): Uint32Array => {
+  const bytes = pipe(chunks, Arr.flatMap(bytesOf));
+  const padded = new Uint8Array(Math.ceil(bytes.length / WORD) * WORD);
+  padded.set(bytes);
+  return new Uint32Array(padded.buffer);
+};
+
+const encoded = ({ edges, notUtf8 }: Plan): Uint32Array => {
   const encoder = new TextEncoder();
-  const bytes = pipe(
-    strings,
+  const chunks = pipe(
+    edges,
+    Arr.flatMap((edge) => [textOf(edge), edge.specifier]),
     Arr.map((text) => encoder.encode(text)),
   );
-  const spans = pipe(
-    bytes,
-    Arr.scan(PADDING, (offset, chunk) => offset + chunk.length),
-    Arr.zip(bytes),
-    Arr.flatMap(([offset, chunk]) => [offset, chunk.length]),
-  );
-  const blob = Uint8Array.from(
-    pipe(
-      bytes,
-      Arr.flatMap((chunk) => [...chunk]),
-    ),
-  );
-  const padded = new Uint8Array(Math.ceil(blob.length / WORD) * WORD);
-  padded.set(blob);
+  const spans = spansOf(chunks);
+  const { length: size } = pipe(chunks, Arr.flatMap(bytesOf));
   return Uint32Array.from([
     edges.length,
-    strings.length,
-    blob.length,
+    chunks.length,
+    size,
     notUtf8.length,
-    ...pipe(edges, Arr.flatMap(wordsOf)),
+    ...pipe(edges, Arr.flatMap(edgeWords)),
     ...spans,
-    ...new Uint32Array(padded.buffer),
-    ...notUtf8,
+    ...packed(chunks),
+    ...pipe(notUtf8, Arr.map(positionOf)),
   ]);
 };
 
-test("decodes file and module edges with their positions", () => {
-  const words = encode(
-    [
-      { from: 1, kind: 0, target: 0, specifier: 1, line: 3, column: 15, wildcard: 1 },
-      { from: 0, kind: 1, target: 2, specifier: 3, line: 1, column: 5, wildcard: 0 },
-    ],
-    [
-      "src/entities/job/index.ts",
-      "../entities/job/index.ts",
-      "entities::note",
-      "crate::entities::note",
-    ],
-  );
+/** @hime5 wism.test.graph.name-arbitrary */
+const name = constantFrom("entities", "note", "Token", "読み");
 
-  expect(decodeGraph(["src/lib.rs", "src/app/index.ts"])(words)).toStrictEqual([
-    {
-      from: "src/app/index.ts",
-      specifier: "../entities/job/index.ts",
-      target: { type: "file", value: "src/entities/job/index.ts" },
-      line: 3,
-      column: 15,
-      wildcard: true,
-    },
-    {
-      from: "src/lib.rs",
-      specifier: "crate::entities::note",
-      target: { type: "module", value: ["entities", "note"] },
-      line: 1,
-      column: 5,
-      wildcard: false,
-    },
-  ]);
+/** @hime5 wism.test.graph.target-arbitrary */
+const target = oneof(
+  record({ type: constantFrom("file" as const), value: string({ unit: "grapheme" }) }),
+  record({ type: constantFrom("module" as const), value: array(name, { minLength: 1 }) }),
+);
+
+/** @hime5 wism.test.graph.edge-arbitrary */
+const edge = record({
+  from: constantFrom(...FILES),
+  specifier: string({ unit: "grapheme" }),
+  target,
+  line: nat(),
+  column: nat(),
+  wildcard: boolean(),
 });
 
-test("decodes non-ASCII paths", () => {
-  const words = encode(
-    [{ from: 0, kind: 0, target: 0, specifier: 0, line: 1, column: 1, wildcard: 0 }],
-    ["docs/読み.md"],
-  );
-
-  expect(
-    pipe(
-      decodeGraph(["README.md"])(words),
-      Arr.map(({ target }) => target),
-    ),
-  ).toStrictEqual([{ type: "file", value: "docs/読み.md" }]);
+/** @hime5 wism.test.graph.plan-arbitrary */
+const plan = record({
+  edges: array(edge, { maxLength: 6 }),
+  notUtf8: subarray([...FILES]),
 });
 
-test("decodes a graph without edges", () => {
-  expect(decodeGraph(["a.ts"])(encode([], []))).toStrictEqual([]);
-});
-
-/** @hime5 wism.test.graph.second */
-const SECOND = 1;
-
-test("decodes the files that are not UTF-8 after the strings", () => {
-  const words = encode([], ["abcde"], [SECOND]);
-
-  expect(decodeNotUtf8(["a.ts", "b.ts"])(words)).toStrictEqual(["b.ts"]);
-  expect(decodeNotUtf8(["a.ts"])(encode([], ["abcde"]))).toStrictEqual([]);
+oracleProperty({
+  id: "wism.graph.decode",
+  owns: ["src/native/graph.ts#decodeGraph", "src/native/graph.ts#decodeNotUtf8"],
+  law: {
+    statement:
+      "decodeGraph and decodeNotUtf8 read back every edge and every file that is not UTF-8 from the words that the addon writes, in the order they were written.",
+    authority: "libs/wism/AGENTS.md, one graph handed to TypeScript as one Uint32Array",
+    limits:
+      "Evaluated on up to six edges between four files. The words come from an encoder of the test, and lint.boundary.test.ts reads those of the addon.",
+  },
+  histories: {
+    arbitrary: plan,
+    runs: RUNS,
+    fixedSeeds: FIXED_SEEDS,
+  },
+  model: (written: Plan) => written,
+  driver: (written: Plan, observe) => {
+    const words = encoded(written);
+    observe(EDGES, decodeGraph(FILES)(words));
+    observe(NOT_UTF8, decodeNotUtf8(FILES)(words));
+  },
+  check: (_written, observations, expected) =>
+    differs(EDGES, "every edge", observedAt(observations, EDGES), expected.edges) ??
+    differs(NOT_UTF8, "every file", observedAt(observations, NOT_UTF8), expected.notUtf8) ??
+    pass,
 });
