@@ -13,8 +13,8 @@ crate-type = ["cdylib"]
 [dependencies]
 wism-core = { path = "../core" }
 mimalloc = { version = "=3.7.3", features = ["local_dynamic_tls"] }
-napi = { version = "=3.17.0", default-features = false, features = ["napi6"] }
-napi-derive = "=3.8.0"
+napi = { version = "=3.18.0", default-features = false, features = ["napi6"] }
+napi-derive = "=3.9.0"
 tracing = "=0.1.45"
 vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.8.0", features = [
   "telemetry",
@@ -24,4 +24,4 @@ vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe
 workspace = true
 
 [build-dependencies]
-napi-build = "=2.7.0"
+napi-build = "=2.8.0"
