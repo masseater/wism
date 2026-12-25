@@ -1,29 +1,29 @@
 import { baseName, segments } from "@r_masseater/quinvaro";
 import { matcher } from "@r_masseater/quinvaro/glob";
 import type { defineRule } from "@r_masseater/wism";
-import { Array as Arr, Option, String as Str, pipe } from "effect";
+import { Array as Arr, Option, pipe } from "effect";
 
-import { PUBLIC_API, WILDCARD_EXPORT } from "#/check-imports/index.ts";
 import type { Finding } from "#/finding.ts";
-import type { Layout } from "#/layout/index.ts";
+import { withinTree } from "#/layout/index.ts";
+import type { Layout, OwnedTree } from "#/layout/index.ts";
 
 import { cycleFindings } from "./cycles.ts";
 import {
   NOTHING,
   ONE,
+  PUBLIC_API,
   TWO,
+  WILDCARD_EXPORT,
   commonLength,
   entryMessage,
   finding,
   findingIf,
   merged,
-  ownedTrees,
   placeOf,
   reach,
-  sourcePath,
   stepOf,
 } from "./paths.ts";
-import type { Found, Owned } from "./paths.ts";
+import type { Found } from "./paths.ts";
 import { rustEdge } from "./rust.ts";
 
 type RuleContext = Parameters<Parameters<typeof defineRule>[0]["check"]>[0];
@@ -31,9 +31,6 @@ type RuleContext = Parameters<Parameters<typeof defineRule>[0]["check"]>[0];
 type GraphEdge = RuleContext["edges"][number];
 
 type Graph = Pick<RuleContext, "edges" | "modules">;
-
-/** @hime5 wism.modules.markdown */
-const MARKDOWN = ".md";
 
 type Matcher = ReturnType<typeof matcher>;
 
@@ -44,9 +41,9 @@ interface Globs {
 }
 
 /** @hime5 wism.modules.compiled */
-const COMPILED = new WeakMap<Owned["tree"], Globs>();
+const COMPILED = new WeakMap<OwnedTree["tree"], Globs>();
 
-const globsOf = (tree: Owned["tree"]): Globs =>
+const globsOf = (tree: OwnedTree["tree"]): Globs =>
   COMPILED.getOrInsertComputed(tree, ({ files, entries }) => ({
     files: matcher(files),
     entries: matcher(entries),
@@ -56,7 +53,7 @@ const dirsOf = (rest: string): readonly string[] => Arr.dropRight(segments(rest)
 
 /** @hime5 wism.modules.script-hop */
 interface ScriptHop {
-  readonly owned: Owned;
+  readonly owned: OwnedTree;
   readonly edge: GraphEdge;
   readonly fromRest: Option.Option<string>;
   readonly entry: Matcher;
@@ -99,13 +96,10 @@ const scriptFound =
 
 const scriptEdge = (layout: Layout, edge: GraphEdge, target: string): Found =>
   pipe(
-    ownedTrees(layout, edge.from),
-    Arr.filter(
-      ({ instance, tree }) =>
-        tree.language === "typescript" && Arr.contains(layout.owners(target), instance),
-    ),
+    layout.treesIn.typescript(edge.from),
+    Arr.filter((owned) => Arr.contains(layout.treesIn.typescript(target), owned)),
     Arr.map((owned): Found => {
-      const inSource = sourcePath(layout, owned);
+      const inSource = withinTree(owned);
       const { files, entries } = globsOf(owned.tree);
       const hop = { owned, edge, fromRest: inSource(edge.from), entry: entries };
       return inSource(target).pipe(
@@ -130,7 +124,7 @@ export const checkModules =
             onSome: (file) => rust(edge, file),
           });
         }
-        if (Str.endsWith(MARKDOWN)(Str.toLowerCase(edge.from)) || !tracked.has(edge.target.value)) {
+        if (!tracked.has(edge.target.value)) {
           return NOTHING;
         }
         return scriptEdge(layout, edge, edge.target.value);

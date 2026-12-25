@@ -2,7 +2,7 @@ import { ancestors, baseName, below, parent } from "@r_masseater/quinvaro";
 import { matcher } from "@r_masseater/quinvaro/glob";
 import { Array as Arr, Option, Record as Rec, String as Str, pipe } from "effect";
 
-import type { Kind } from "#/kind/index.ts";
+import type { Kind, Language, Tree } from "#/kind/index.ts";
 import { memoize } from "#/memo.ts";
 
 /** @hime5 wism.layout.instance */
@@ -11,13 +11,18 @@ export interface Instance {
   readonly dir: string;
 }
 
+/** @hime5 wism.layout.owned-tree */
+export interface OwnedTree {
+  readonly dir: string;
+  readonly tree: Tree;
+}
+
 /** @hime5 wism.layout.layout */
 export interface Layout {
   readonly files: readonly string[];
-  readonly instances: readonly Instance[];
-  readonly exists: (path: string) => boolean;
   readonly owners: (file: string) => readonly Instance[];
-  readonly inner: (instance: Instance) => (path: string) => Option.Option<string>;
+  readonly trees: (file: string) => readonly OwnedTree[];
+  readonly treesIn: Readonly<Record<Language, (file: string) => readonly OwnedTree[]>>;
 }
 
 /** @hime5 wism.layout.root-path */
@@ -30,75 +35,89 @@ const dirPath = (dir: string): string =>
     Option.getOrElse(() => ROOT_PATH),
   );
 
-const markerDir =
-  (marker: string) =>
-  (file: string): Option.Option<string> =>
+const dirsWith =
+  (files: readonly string[]) =>
+  (marker: string): readonly string[] =>
     pipe(
-      Option.some(file),
-      Option.filter((path) => baseName(path) === marker),
-      Option.map((path) => parent(path)),
+      files,
+      Arr.filter((file) => baseName(file) === marker),
+      Arr.map(parent),
     );
 
 const instancesOf =
   (files: readonly string[]) =>
   (kind: Kind): readonly Instance[] => {
-    const wanted = Option.map(Option.fromNullishOr(kind.paths), matcher);
-    const allowed = (dir: string): boolean =>
-      Option.match(wanted, { onNone: () => true, onSome: (paths) => paths(dirPath(dir)) });
-    const instanceAt = (file: string): Option.Option<Instance> =>
-      pipe(
-        markerDir(kind.marker)(file),
-        Option.filter(allowed),
-        Option.map((dir) => ({ kind, dir })),
-      );
-    return pipe(files, Arr.map(instanceAt), Arr.getSomes);
+    const isWanted = Option.match(Option.fromNullishOr(kind.paths), {
+      onNone: () => (): boolean => true,
+      onSome: matcher,
+    });
+    return pipe(
+      dirsWith(files)(kind.marker),
+      Arr.filter((dir) => isWanted(dirPath(dir))),
+      Arr.map((dir) => ({ kind, dir })),
+    );
   };
 
-/** @hime5 wism.layout.index */
-interface Index {
-  readonly instances: readonly Instance[];
-  readonly byDir: Readonly<Record<string, readonly Instance[]>>;
-  readonly isPath: (path: string) => boolean;
-}
+const treesOf = ({ kind, dir }: Instance): readonly OwnedTree[] =>
+  pipe(
+    Option.fromNullishOr(kind.tree),
+    Option.map((tree) => ({ dir, tree })),
+    Option.toArray,
+  );
 
-const pathsOf = (files: readonly string[]): ((path: string) => boolean) => {
-  const paths = new Set([...files, ...pipe(files, Arr.flatMap(ancestors))]);
-  return (path) => paths.has(path);
-};
-
-const indexOf = (kinds: readonly Kind[], files: readonly string[]): Index => {
-  const instances = pipe(kinds, Arr.flatMap(instancesOf(files)));
-  return {
-    instances,
-    byDir: Arr.groupBy(instances, ({ dir }) => dir),
-    isPath: pathsOf(files),
-  };
-};
-
-const ownersIn =
-  ({ byDir }: Readonly<Index>) =>
-  (file: string): readonly Instance[] =>
+const nearest = <Value extends Pick<Instance, "dir">>(
+  values: readonly Value[],
+): ((file: string) => readonly Value[]) => {
+  const byDir = Arr.groupBy(values, ({ dir }) => dir);
+  return memoize((file) =>
     pipe(
       ancestors(file),
       Arr.findFirst((dir) => Rec.get(byDir, dir)),
-      Option.getOrElse((): readonly Instance[] => []),
-    );
+      Option.getOrElse((): readonly Value[] => []),
+    ),
+  );
+};
 
-const inner =
-  (instance: Instance) =>
+export const withinTree =
+  ({ dir, tree }: OwnedTree) =>
   (path: string): Option.Option<string> =>
-    below(instance.dir)(path);
+    pipe(below(dir)(path), Option.flatMap(below(tree.dir)));
 
 export const makeLayout =
   (kinds: readonly Kind[]) =>
   (files: readonly string[]): Layout => {
-    const index = indexOf(kinds, files);
-    const owners = memoize(ownersIn(index));
+    const instances = pipe(kinds, Arr.flatMap(instancesOf(files)));
+    const trees = pipe(instances, Arr.flatMap(treesOf));
+    const treesIn = (language: Language): Layout["trees"] =>
+      nearest(
+        pipe(
+          trees,
+          Arr.filter(({ tree }) => tree.language === language),
+        ),
+      );
     return {
       files,
-      instances: index.instances,
-      exists: (path) => Str.isEmpty(path) || index.isPath(path),
-      owners,
-      inner,
+      owners: nearest(instances),
+      trees: nearest(trees),
+      treesIn: { typescript: treesIn("typescript"), rust: treesIn("rust") },
     };
   };
+
+export const idlePaths =
+  (kinds: readonly Kind[]) =>
+  (files: readonly string[]): readonly string[] =>
+    pipe(
+      kinds,
+      Arr.flatMap(({ name, marker, paths }) => {
+        const dirs = pipe(dirsWith(files)(marker), Arr.map(dirPath));
+        return pipe(
+          paths ?? [],
+          Arr.filter((path) => !pipe(dirs, Arr.some(matcher([path])))),
+          Arr.map(
+            (path) =>
+              `paths "${path}" of the kind ${name} matches no directory that holds ${marker}`,
+          ),
+        );
+      }),
+      Arr.dedupe,
+    );

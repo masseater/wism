@@ -233,6 +233,49 @@ mod tests {
     }
 
     #[test]
+    fn leads_to_the_entrance_that_hides_a_module_behind_an_item_of_its_name() {
+        assert_eq!(
+            found(&[
+                ("Cargo.toml", ""),
+                (
+                    "src/lib.rs",
+                    "mod by_glob;\nmod by_name;\nmod open;\nmod shut;\nmod user;\n"
+                ),
+                ("src/by_glob.rs", "mod run;\npub use self::run::*;\n"),
+                ("src/by_glob/run.rs", "pub fn run() {}\n"),
+                (
+                    "src/by_name.rs",
+                    "mod near;\nmod run;\npub use self::run::run;\n"
+                ),
+                ("src/by_name/near.rs", "use super::run;\n"),
+                ("src/by_name/run.rs", "pub fn run() {}\n"),
+                (
+                    "src/open.rs",
+                    "pub mod run;\npub use self::run::run;\npub mod inner { mod run {} pub fn run() {} }\n"
+                ),
+                ("src/open/run.rs", "pub fn run() {}\n"),
+                ("src/shut.rs", "mod run;\n"),
+                ("src/shut/run.rs", "pub fn run() {}\n"),
+                (
+                    "src/user.rs",
+                    "use crate::by_glob::run as a;\nuse crate::by_name::run as b;\nuse crate::open::run as c;\nuse crate::open::inner::run as d;\nuse crate::shut::run as e;\n"
+                ),
+            ]),
+            [
+                "src/by_glob.rs:2:9 by_glob::run @ src/by_glob/run.rs *",
+                "src/by_name.rs:3:9 by_name::run::run @ src/by_name/run.rs",
+                "src/by_name/near.rs:1:5 by_name::run @ src/by_name/run.rs",
+                "src/open.rs:2:9 open::run::run @ src/open/run.rs",
+                "src/user.rs:1:5 by_glob::run @ src/by_glob.rs",
+                "src/user.rs:2:5 by_name::run @ src/by_name.rs",
+                "src/user.rs:3:5 open::run @ src/open/run.rs",
+                "src/user.rs:4:5 open::inner::run @ src/open.rs",
+                "src/user.rs:5:5 shut::run @ src/shut/run.rs",
+            ]
+        );
+    }
+
+    #[test]
     fn reads_paths_inside_macros_and_attributes() {
         assert_eq!(
             from_sync(

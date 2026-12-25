@@ -61,9 +61,10 @@ const lintGroup =
     Effect.gen(function* inGroup() {
       const { edges, modules, problems } = yield* collectGraph(root, files);
       const graph = { files, edges, modules, settings };
-      const scripts = yield* Effect.sync(() =>
-        runScriptRules(pipe(rules, Arr.filter(isScript)))({ root, ...graph }),
-      ).pipe(Effect.withSpan("wism.script_rules", { attributes: { "wism.edges": edges.length } }));
+      const runScripts = runScriptRules(pipe(rules, Arr.filter(isScript)));
+      const scripts = yield* runScripts({ root, ...graph }).pipe(
+        Effect.withSpan("wism.script_rules", { attributes: { "wism.edges": edges.length } }),
+      );
       const checkRules = checkNative({ root, files: [], read: graph });
       const natives = yield* checkRules(pipe(rules, Arr.filter(isNative)));
       return [...scripts, ...natives, ...problems];

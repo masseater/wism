@@ -131,6 +131,10 @@ fn text_of(value: &syn::Expr) -> Option<String> {
     }
 }
 
+const fn is_private(visibility: &syn::Visibility) -> bool {
+    matches!(visibility, syn::Visibility::Inherited)
+}
+
 fn place_in(meta: &syn::Meta) -> Option<String> {
     let syn::Meta::NameValue(pair) = meta else {
         return None;
@@ -211,7 +215,7 @@ impl Reader {
     }
 
     fn import(&mut self, item: &syn::ItemUse, binds: bool) {
-        let public = !matches!(item.vis, syn::Visibility::Inherited);
+        let public = !is_private(&item.vis);
         leaves(&item.tree, &mut Vec::new(), None, &mut |leaf| {
             let (path, specifier) =
                 spelled(leaf.path.iter().copied(), item.leading_colon.is_some());
@@ -313,8 +317,14 @@ impl<'ast> Visit<'ast> for Reader {
     fn visit_item_mod(&mut self, item: &'ast syn::ItemMod) {
         let place = placed(&item.attrs);
         let name = name_of(&item.ident);
+        let is_private = is_private(&item.vis);
         if let Some((_, items)) = &item.content {
-            self.within(ScopeKind::Inline { name, place }, |reader| {
+            let kind = ScopeKind::Inline {
+                name,
+                place,
+                is_private,
+            };
+            self.within(kind, |reader| {
                 for item in items {
                     reader.visit_item(item);
                 }
@@ -330,6 +340,7 @@ impl<'ast> Visit<'ast> for Reader {
             name,
             places,
             is_placed,
+            is_private,
         });
     }
 

@@ -258,10 +258,36 @@ impl<'a> Names<'a> {
         from: usize,
         own: Option<Placed>,
     ) -> Looked {
-        match self.direct(node, name, wanted, from, own) {
+        let looked = match self.direct(node, name, wanted, from, own) {
             Looked::Missing => self.through_globs(node, name, wanted, from, own),
             looked => looked,
+        };
+        match looked {
+            Looked::Missing => self.modules(node, name, wanted, |_| true),
+            looked => looked,
         }
+    }
+
+    fn modules(
+        &self,
+        node: usize,
+        name: &str,
+        wanted: Wanted,
+        is_seen: impl Fn(usize) -> bool,
+    ) -> Looked {
+        let mut seen = Seen::default();
+        if wanted != Wanted::Item {
+            let children = self.tree.node(node).children.get(name);
+            for child in children.into_iter().flatten().copied() {
+                if is_seen(child) {
+                    seen.found.push(Reached {
+                        known: node,
+                        ..at_module(child)
+                    });
+                }
+            }
+        }
+        seen.end()
     }
 
     fn direct(
@@ -272,19 +298,12 @@ impl<'a> Names<'a> {
         from: usize,
         own: Option<Placed>,
     ) -> Looked {
-        if wanted != Wanted::Item
-            && let Some(children) = self.tree.node(node).children.get(name)
-        {
-            return Looked::Found(
-                children
-                    .iter()
-                    .map(|child| Reached {
-                        node: *child,
-                        rest: Vec::new(),
-                        known: node,
-                    })
-                    .collect(),
-            );
+        let is_inside = self.tree.is_inside(from, node);
+        let modules = self.modules(node, name, wanted, |child| {
+            is_inside || !self.tree.node(child).is_private
+        });
+        if modules != Looked::Missing {
+            return modules;
         }
         let mut seen = Seen::default();
         let meanings = self

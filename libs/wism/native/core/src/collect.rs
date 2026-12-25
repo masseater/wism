@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use rayon::prelude::*;
 use tracing::info_span;
 
-use crate::collect_imports::{Scripts, links};
+use crate::collect_imports::Scripts;
 use crate::import::{Collected, Problem};
 use crate::locate_modules::{Package, RustSource, Tree};
 use crate::read_rust::read;
@@ -15,14 +15,12 @@ use crate::transfer::encode;
 
 const SCRIPTS: [&str; 8] = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
 const RUST: [&str; 1] = ["rs"];
-const MARKDOWN: [&str; 1] = ["md"];
 const MANIFEST: &str = "Cargo.toml";
 
 #[derive(Clone, Copy)]
 enum Kind {
     Script,
     Rust,
-    Markdown,
     Manifest,
 }
 
@@ -37,8 +35,6 @@ fn kind_of(path: &str) -> Option<Kind> {
         Some(Kind::Script)
     } else if has_extension(path, &RUST) {
         Some(Kind::Rust)
-    } else if has_extension(path, &MARKDOWN) {
-        Some(Kind::Markdown)
     } else if path.rsplit('/').next() == Some(MANIFEST) {
         Some(Kind::Manifest)
     } else {
@@ -94,10 +90,6 @@ impl Collector {
         let text = without_mark(&text);
         Some(match kind {
             Kind::Script => Read::Whole(scripts.read(path, text)),
-            Kind::Markdown => Read::Whole(Collected {
-                edges: links(path, text),
-                ..Collected::default()
-            }),
             Kind::Rust => read_source(path, text),
             Kind::Manifest => read_package(path, text),
         })
@@ -194,9 +186,8 @@ mod tests {
             ),
             ("crates/core/src/app.rs", "use crate::entities;\n"),
             ("crates/core/Cargo.toml", ""),
-            ("libs/kit/README.md", "# kit\n\n[gone](./gone.md)\n"),
             ("libs/kit/src/features/run-kit/index.ts", ""),
-            ("notes.txt", "[x](./y.md)\n"),
+            ("notes.txt", "import \"./y.ts\";\n"),
             ("tools/loose.rs", "use crate::x::y;\n"),
         ]);
         assert_eq!(
@@ -205,7 +196,6 @@ mod tests {
                 "crates/core/src/entities/note.rs:3:5 app::run @ crates/core/src/app.rs",
                 "libs/kit/src/entities/job/index.ts:1:21 libs/kit/src/features/run-kit/index.ts",
                 "crates/core/src/app.rs:1:5 entities @ nowhere",
-                "libs/kit/README.md:3:1 libs/kit/gone.md",
                 "tools/loose.rs:1:5 x::y @ tools/loose.rs",
             ]
         );

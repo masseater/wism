@@ -1,4 +1,5 @@
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
+import type { Effect } from "effect";
 
 type RuleMeta = Parameters<ReturnType<typeof defineLinter>["defineRule"]>[0];
 
@@ -39,5 +40,5 @@ export interface RuleContext {
 
 /** @hime5 wism.types.rule */
 export interface Rule extends RuleMeta {
-  readonly check: (context: RuleContext) => void;
+  readonly check: (context: RuleContext) => void | Effect.Effect<void>;
 }

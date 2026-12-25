@@ -1,21 +1,21 @@
 import type { defineRule } from "@r_masseater/wism";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
-import { PUBLIC_API, WILDCARD_EXPORT } from "#/check-imports/index.ts";
+import { withinTree } from "#/layout/index.ts";
 import type { Layout } from "#/layout/index.ts";
 
 import {
   NOTHING,
   ONE,
+  PUBLIC_API,
   TWO,
+  WILDCARD_EXPORT,
   commonLength,
   entryMessage,
   finding,
   findingIf,
   merged,
-  ownedTrees,
   reach,
-  sourcePath,
   stepOf,
 } from "./paths.ts";
 import type { Found, Hop } from "./paths.ts";
@@ -54,15 +54,12 @@ export const rustEdge =
   (layout: Layout, modules: RuleContext["modules"]) =>
   (edge: GraphEdge, file: string): Found =>
     pipe(
-      ownedTrees(layout, edge.from),
-      Arr.filter(
-        ({ instance, tree }) =>
-          tree.language === "rust" && Arr.contains(layout.owners(file), instance),
-      ),
+      layout.treesIn.rust(edge.from),
+      Arr.filter((owned) => Arr.contains(layout.treesIn.rust(file), owned)),
       Arr.map((owned) => {
         const moduleOf = (path: string): Option.Option<readonly string[]> =>
           pipe(
-            sourcePath(layout, owned)(path),
+            withinTree(owned)(path),
             Option.filter((rest) => !Str.startsWith(BINARIES)(rest)),
             Option.flatMap(() => Option.fromUndefinedOr(modules[path])),
           );

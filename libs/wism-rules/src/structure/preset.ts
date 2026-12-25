@@ -1,16 +1,24 @@
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { definePlugin, defineRule } from "@r_masseater/wism";
 import type { wism } from "@r_masseater/wism";
-import { Array as Arr, Formatter, Option, Record as Rec, Result, Schema, pipe } from "effect";
+import {
+  Array as Arr,
+  Effect,
+  Formatter,
+  Option,
+  Record as Rec,
+  Result,
+  Schema,
+  pipe,
+} from "effect";
 
-import { LINK_TARGET, PUBLIC_API, WILDCARD_EXPORT, checkImports } from "#/check-imports/index.ts";
-import { MODULE_CYCLE, checkModules } from "#/check-modules/index.ts";
-import { LAYERED_TREE, PLACEMENT, checkPlacement } from "#/check-placement/index.ts";
+import { MODULE_CYCLE, PUBLIC_API, WILDCARD_EXPORT, checkModules } from "#/check-modules/index.ts";
+import { LAYERED_TREE, OUTSIDE_KINDS, PLACEMENT, checkPlacement } from "#/check-placement/index.ts";
 import { distinct } from "#/finding.ts";
 import type { Finding } from "#/finding.ts";
 import { KindSchema } from "#/kind/index.ts";
 import type { Kind } from "#/kind/index.ts";
-import { makeLayout } from "#/layout/index.ts";
+import { idlePaths, makeLayout } from "#/layout/index.ts";
 
 type RuleEntry = NonNullable<
   Parameters<ReturnType<typeof defineLinter>["check"]>[0]["settings"]["rules"]
@@ -29,10 +37,10 @@ export const STRUCTURE_PLUGIN = "structure";
 const DESCRIPTIONS: Readonly<Record<string, string>> = {
   [PLACEMENT]: "Each file sits where its kind allows",
   [LAYERED_TREE]: "A module tree has no directory named after a layer",
+  [OUTSIDE_KINDS]: "Each TypeScript, JavaScript and Rust file belongs to a kind",
   [PUBLIC_API]: "Other modules are used through their entry file",
   [WILDCARD_EXPORT]: "An entry file names what it exports",
   [MODULE_CYCLE]: "Modules of one directory do not import each other in a cycle",
-  [LINK_TARGET]: "A Markdown link points at a tracked file",
 };
 
 /** @hime5 wism.preset.error */
@@ -42,14 +50,13 @@ const ERROR: RuleEntry = "error";
 export const PRESETS = {
   entries: [PUBLIC_API, WILDCARD_EXPORT],
   cycles: [MODULE_CYCLE],
-  placement: [PLACEMENT, LAYERED_TREE],
-  links: [LINK_TARGET],
+  placement: [PLACEMENT, LAYERED_TREE, OUTSIDE_KINDS],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
 type PresetName = keyof typeof PRESETS;
 
 /** @hime5 wism.preset.all */
-const ALL: readonly PresetName[] = ["entries", "cycles", "placement", "links"];
+const ALL: readonly PresetName[] = ["entries", "cycles", "placement"];
 
 /** @hime5 wism.preset.structure-options */
 interface StructureOptions {
@@ -73,28 +80,40 @@ const kindsOf = (settings: RuleContext["settings"]): readonly Kind[] =>
     Option.match({ onNone: () => [], onSome: ({ kinds }) => Rec.values(kinds) }),
   );
 
-/** @hime5 wism.preset.analyses */
-const ANALYSES = new WeakMap<RuleContext["edges"], Grouped>();
+/** @hime5 wism.preset.analysis */
+type Analysis = Result.Result<Grouped, string>;
 
-const analyze = (context: RuleContext): Grouped => {
-  const layout = makeLayout(kindsOf(context.settings))(context.files);
-  const found = distinct([
-    ...checkPlacement(layout),
-    ...checkImports(context.edges)(layout),
-    ...checkModules(context)(layout),
-  ]);
-  return Arr.groupBy(found, ({ rule }) => rule);
+/** @hime5 wism.preset.analyses */
+const ANALYSES = new WeakMap<RuleContext["edges"], Analysis>();
+
+const analyze = (context: RuleContext): Analysis => {
+  const kinds = kindsOf(context.settings);
+  return Arr.match(idlePaths(kinds)(context.files), {
+    onEmpty: () => {
+      const layout = makeLayout(kinds)(context.files);
+      const found = distinct([...checkPlacement(layout), ...checkModules(context)(layout)]);
+      return Result.succeed(Arr.groupBy(found, ({ rule }) => rule));
+    },
+    onNonEmpty: (idle) => Result.fail(Arr.join(idle, "\n")),
+  });
 };
 
 const ruleOf = (description: string, name: string): Rule =>
   defineRule({
     meta: { description },
-    check: (context) => {
-      const grouped = ANALYSES.getOrInsertComputed(context.edges, () => analyze(context));
-      for (const { path, line, column, message } of grouped[name] ?? []) {
-        context.report({ path, line, column, message });
-      }
-    },
+    check: (context) =>
+      Result.match(
+        ANALYSES.getOrInsertComputed(context.edges, () => analyze(context)),
+        {
+          onFailure: Effect.die,
+          onSuccess: (grouped) =>
+            Effect.sync(() => {
+              for (const { path, line, column, message } of grouped[name] ?? []) {
+                context.report({ path, line, column, message });
+              }
+            }),
+        },
+      ),
   });
 
 /** @hime5 wism.preset.structure */

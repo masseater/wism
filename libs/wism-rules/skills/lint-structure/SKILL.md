@@ -1,11 +1,11 @@
 ---
 name: lint-structure
-description: Use when setting up or changing the structure and dependency lint of a repository with @r_masseater/wism-rules, or when its findings must be fixed. Covers choosing the directory kinds (TypeScript workspaces, Rust crates, Agent Skills) and presets of `structure()` in the `wism` key of vite.config.ts, turning a rule off, keeping files out of the lint, running the `wism` command, and fixing structure/public-api, wildcard-export, module-cycle, placement, layered-tree and link-target findings. Writing a project's own rule is a separate task.
+description: Use when setting up or changing the structure and dependency lint of a repository with @r_masseater/wism-rules, or when its findings must be fixed. Covers choosing the directory kinds (TypeScript workspaces, Rust crates, Agent Skills) and presets of `structure()` in the `wism` key of vite.config.ts, writing a kind for directories of another shape, turning a rule off, keeping files out of the lint, running `vp run wism`, and fixing structure/public-api, wildcard-export, module-cycle, placement, layered-tree and outside-kinds findings. Writing a project's own rule is a separate task.
 ---
 
 # lint-structure
 
-wism reads every import that resolves to a file of the repository, every Rust path into the own crate and every local Markdown link of the files git lists into one graph, and its rules check that graph. `structure()` from `@r_masseater/wism-rules` turns a list of directory kinds into settings for `extends`: one plugin named `structure` and its rules, each an error.
+wism reads every import that resolves to a file of the repository and every Rust path into the own crate, of the files git lists, into one graph, and its rules check that graph. `structure()` from `@r_masseater/wism-rules` turns a list of directory kinds into settings for `extends`: one plugin named `structure` and its rules, each an error.
 
 ## Setup
 
@@ -27,20 +27,22 @@ export default defineConfig({
         ],
       }),
     ],
-    rules: { "structure/link-target": "off" },
+    rules: { "structure/wildcard-export": "off" },
     ignores: ["**/fixtures/**"],
   },
   run: { tasks: { wism: wism().task } },
 });
 ```
 
-Run `wism` in the directory that holds `vite.config.ts`. It prints one finding per line and exits 1 when there is any. A run with no enabled rule or no file fails instead of passing.
+Run `vp run wism` in the directory that holds `vite.config.ts`. It prints each finding with its rule, message and the line of the file in a frame, and exits 1 when there is any. A run with no enabled rule or no file fails instead of passing.
 
 ## Core Patterns
 
 ### Choose the kinds
 
-A kind applies to every directory that holds its marker file and whose path matches one of its `paths` globs. The glob is matched against that directory as a path from the repository root, `.` for the root itself, with no trailing slash. Without `paths`, every marker file in the repository starts a kind, including a `package.json` or `Cargo.toml` inside test fixtures. A file belongs to the nearest directory above it that a kind applies to.
+A kind applies to every directory that holds its marker file and whose path matches one of its `paths` globs. The glob is matched against that directory as a path from the repository root, `.` for the root itself, with no trailing slash. Every glob has to match at least one such directory, or the run fails with `paths "lib/*" of the kind module-tree matches no directory that holds package.json`. Without `paths`, every marker file in the repository starts a kind, including a `package.json` or `Cargo.toml` inside test fixtures.
+
+Where a file may sit follows the nearest directory above it that a kind applies to. What it may import follows the nearest one above it with a module tree of its language, so the `scripts/` of a skill inside a workspace import the code of that workspace by the same rules as the workspace itself. A TypeScript, JavaScript or Rust file with neither above it is a finding, except a `*.config.{ts,mts,js,mjs}` at the root of the repository.
 
 | Kind                               | Marker         | Layout it enforces                                                                                                                                                                                                         |
 | ---------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -52,19 +54,41 @@ A kind applies to every directory that holds its marker file and whose path matc
 
 Several `structure()` in `extends` add up: the kinds of all of them count, and a rule that one of them turns on checks every kind.
 
-### Choose the presets
+### Write a kind for directories of another shape
 
-`presets` defaults to all four. Pass a subset to turn on only their rules:
-
-| Preset      | Rules                                               |
-| ----------- | --------------------------------------------------- |
-| `entries`   | `structure/public-api`, `structure/wildcard-export` |
-| `cycles`    | `structure/module-cycle`                            |
-| `placement` | `structure/placement`, `structure/layered-tree`     |
-| `links`     | `structure/link-target`                             |
+`kinds` also takes an object. `marker` is the name of a file, without a folder, and every directory that holds it is one of the kind. The patterns of `placements` are matched against the path below that directory, not below the repository root: a file that `files` matches and `allow` does not is a `placement` finding with `message`, or with a text made from `name`.
 
 ```ts
-structure({ kinds: [moduleTree({ paths: ["libs/*"] })], presets: ["placement", "links"] });
+const action = {
+  name: "action",
+  marker: "action.yml",
+  paths: [".github/actions/*"],
+  placements: [
+    {
+      files: ["**/*.ts"],
+      allow: ["*.ts"],
+      message: "sits in a folder of the action. Keep every script next to action.yml.",
+    },
+  ],
+};
+
+structure({ kinds: [action, moduleTree({ paths: ["libs/*"] })] });
+```
+
+A kind may also have `tree`, the module tree that `moduleTree()` fills in: `dir` is its folder, `files` and `entries` are the globs of its files and of the names of its entry files, `language` is `"typescript"` or `"rust"`, and `layerNames` lists the folder names that `layered-tree` forbids.
+
+### Choose the presets
+
+`presets` defaults to all three. Pass a subset to turn on only their rules:
+
+| Preset      | Rules                                                                      |
+| ----------- | -------------------------------------------------------------------------- |
+| `entries`   | `structure/public-api`, `structure/wildcard-export`                        |
+| `cycles`    | `structure/module-cycle`                                                   |
+| `placement` | `structure/placement`, `structure/layered-tree`, `structure/outside-kinds` |
+
+```ts
+structure({ kinds: [moduleTree({ paths: ["libs/*"] })], presets: ["cycles", "placement"] });
 ```
 
 ### Turn a rule off or add rules without losing the preset
@@ -73,7 +97,7 @@ structure({ kinds: [moduleTree({ paths: ["libs/*"] })], presets: ["placement", "
 
 ### Keep files out of the lint
 
-`ignores` holds git glob patterns such as `**/fixtures/**`. Ignored files leave the graph entirely. `wism <pathspec>...` prints only the findings in the given paths, but the graph still holds every file that the key selects. The file list is `git ls-files -co --exclude-standard`, so untracked files that `.gitignore` does not exclude are linted too, and `ignores` is the only way to leave out a file that git tracks.
+`ignores` holds git glob patterns such as `**/fixtures/**`. Ignored files leave the graph entirely, so an ignored `package.json` hides its workspace from every kind. `vp run wism <pathspec>...` prints only the findings in the given paths, but the graph still holds every file that the key selects. The file list is `git ls-files -co --exclude-standard`, so untracked files that `.gitignore` does not exclude are linted too, and `ignores` is the only way to leave out a file that git tracks.
 
 ### Fix the findings
 
@@ -84,7 +108,7 @@ structure({ kinds: [moduleTree({ paths: ["libs/*"] })], presets: ["placement", "
 | `public-api`      | An import reaches past another module's entry file                                                                | Import the module's `index.*` (or `mod.rs`) and export what is needed from there                                          |
 | `wildcard-export` | An entry file re-exports `*` (also `export * as name`, or `pub use ...::*` in Rust)                               | Name each export                                                                                                          |
 | `module-cycle`    | Sibling modules import each other in a cycle                                                                      | Move what both use into a third module that both import                                                                   |
-| `link-target`     | A relative Markdown link points at no listed file                                                                 | Fix the link or add the file; a link to a folder passes when a listed file sits under it                                  |
+| `outside-kinds`   | A TypeScript, JavaScript or Rust file belongs to no kind                                                          | Move it into a directory that a kind covers, or add a kind for its directory                                              |
 
 Before fixing public-api, wildcard-export or module-cycle findings, or when deciding where a new module goes, read [module tree imports](references/module-trees.md).
 
@@ -96,25 +120,24 @@ Before fixing public-api, wildcard-export or module-cycle findings, or when deci
 
 ### HIGH: Naming a rule without its plugin
 
-`"link-target": "off"` or `"placement": "off"` fails the whole run before any file is read, because no plugin has a rule of that id. Write `"structure/link-target"` ([structure.ts](../../src/structure/preset.ts)).
+`"placement": "off"` fails the whole run before any file is read, because no plugin has a rule of that id. Write `"structure/placement"` ([preset.ts](../../src/structure/preset.ts)).
 
 ### HIGH: `"warn"` in `rules`
 
-`"structure/link-target": "warn"` fails the decoding of the key. A rule is `"error"` or `"off"`.
+`"structure/placement": "warn"` fails the decoding of the key. A rule is `"error"` or `"off"`.
 
-### HIGH: A `paths` glob that matches no marker directory
+### HIGH: A `paths` glob for something other than the marker's directory
 
-`moduleTree({ paths: ["libs/kit/"] })` or `paths: ["libs"]` for workspaces at `libs/kit` matches nothing, so the kind never applies and every structure rule passes. Write `libs/*` or `libs/kit`, and `.` for a workspace at the repository root ([layout.ts](../../src/layout/layout.ts)).
+`moduleTree({ paths: ["libs/kit/"] })` or `paths: ["libs"]` for workspaces at `libs/kit` matches nothing and fails the run. Write `libs/*` or `libs/kit`, and `.` for a workspace at the repository root ([layout.ts](../../src/layout/layout.ts)).
 
-### MEDIUM: Ignoring files that tracked documents link to
+### HIGH: Turning `outside-kinds` off for code that no kind covers
 
-Files left out by `ignores` are not in the graph. A Markdown link to such a file becomes a `link-target` finding, and an ignored `package.json` hides its workspace from every kind. Do not ignore files that tracked documents link to or that mark a workspace.
+The code then passes without a check of its place or its imports. Add a kind for its directory, and use `ignores` only for files that are not yours, such as a crate copied in to be patched.
 
 ## Completion
 
-- `wism` exits 0.
-- Add a stray `stray.ts` at the root of one configured workspace and run `wism`: it reports `structure/placement` for that file. If it does not, the kind's `paths` or marker do not match; fix them and remove the file.
-- A `wism` run that fails with an unknown rule id names the rule ids to correct.
+- `vp run wism` exits 0.
+- A run that fails with an unknown rule id or an unmatched `paths` names what to correct.
 
 ## 出典
 
@@ -123,5 +146,5 @@ Files left out by `ignores` are not in the graph. A Markdown link to such a file
 - [kind presets](../../src/kind/presets.ts)
 - [layout.ts](../../src/layout/layout.ts)
 - [placement.ts](../../src/check-placement/placement.ts)
-- [imports.ts](../../src/check-imports/imports.ts)
+- [modules.ts](../../src/check-modules/modules.ts)
 - [preset.boundary.test.ts](../../src/structure/preset.boundary.test.ts)
