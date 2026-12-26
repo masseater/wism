@@ -12,7 +12,7 @@ oxc_allocator = "=0.164.0"
 oxc_ast = "=0.164.0"
 oxc_ast_visit = "=0.164.0"
 oxc_parser = "=0.164.0"
-oxc_resolver = "=11.25.0"
+oxc_resolver = "=11.25.1"
 oxc_span = "=0.164.0"
 oxc_syntax = "=0.164.0"
 proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
