@@ -125,11 +125,11 @@ report({
   line: edge.line,
   column: edge.column,
   message: "imports through the old folder name",
-  fix: { range: [start, end], text: '"#/parse/index.ts"' },
+  fix: { start, end, text: '"#/parse/index.ts"' },
 });
 ```
 
-`range` holds the UTF-16 offsets of the text to replace, in the file without its byte order mark; read the file from `root` to find them. Leave `fix` out when the correction is a choice between several.
+`start` and `end` are the UTF-16 offsets of the text to replace, in the file without its byte order mark; read the file from `root` to find them. Leave `fix` out when the correction is a choice between several.
 
 ### Share values between the rules of a plugin
 
@@ -192,33 +192,24 @@ plugin!(NoWildcard);
 
 ### Test the rule
 
-`checkRepository` runs the key on a repository, as an Effect that needs Node.js services, and gives the outcome with its `findings`. Point it at a temporary Git repository that breaks the rule.
+`lintFiles`, which every linter of the frame shares, writes the given files into a temporary Git repository, runs the key on it and gives the findings, as an Effect that needs Node.js services.
 
 ```ts
-import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
-import { checkRepository, definePlugin } from "@r_masseater/wism";
+import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
+import { definePlugin, wism } from "@r_masseater/wism";
 import { Effect } from "effect";
 import { expect, test } from "vite-plus/test";
 
 import { noTestSupport } from "./wism-rules.ts";
 
 test("reports an import of a test support file", async () => {
-  const root = await mkdtemp(join(tmpdir(), "wism-"));
-  execFileSync("git", ["init", "-q"], { cwd: root });
-  await mkdir(join(root, "testing"));
-  await writeFile(join(root, "testing/seed.ts"), "export const seed = 1;\n");
-  await writeFile(join(root, "run.ts"), 'import { seed } from "./testing/seed.ts";\n');
-  const { findings } = await Effect.runPromise(
-    checkRepository({
-      key: "wism",
-      root,
-      configFiles: [],
-      arguments: [],
+  const findings = await Effect.runPromise(
+    lintFiles(wism(), {
+      files: {
+        "testing/seed.ts": "export const seed = 1;\n",
+        "run.ts": 'import { seed } from "./testing/seed.ts";\n',
+      },
       settings: {
         plugins: { local: definePlugin({ rules: { "no-test-support": noTestSupport } }) },
         rules: { "local/no-test-support": ["error", { folders: ["testing"] }] },

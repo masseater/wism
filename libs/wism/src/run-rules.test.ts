@@ -75,7 +75,8 @@ const fixOf = ({ fix }: WrittenReport): Pick<Report, "fix"> => {
   if (fix === null) {
     return {};
   }
-  return { fix: { range: fix, text: "" } };
+  const [start, end] = fix;
+  return { fix: { start, end, text: "" } };
 };
 
 const lineOf = ({ line }: WrittenReport): Pick<Report, "line"> => {

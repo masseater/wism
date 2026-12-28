@@ -1,25 +1,21 @@
 import { layer as fixtureLayer } from "@effect/platform-node/NodeServices";
 import { layer } from "@effect/vitest";
 import { assertTrue, deepStrictEqual, notDeepStrictEqual } from "@effect/vitest/utils";
-import type { defineTool, installAll, mergeOutcomes } from "@r_masseater/vpa";
+import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import {
   Array as Arr,
   Effect,
   Equal,
-  FileSystem,
   Match,
   Option,
-  Path,
-  Predicate,
   Record as Rec,
   Schema,
   String as Str,
   pipe,
 } from "effect";
-import type { Scope } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { EDGES, UNREAD } from "./edges.test.fixture.ts";
+import { wism } from "./index.ts";
 import { WRITE_RULES_EXPECTED, WRITE_RULES_TREE } from "./lint.test.fixture.ts";
 import { linter } from "./linter.ts";
 import type { GraphEdge, Rule } from "./rule/index.ts";
@@ -31,63 +27,27 @@ const { defineRule, definePlugin, nativePlugin } = linter;
 /** @hime5 wism.test.repository.tree */
 type Tree = Readonly<Record<string, string | Uint8Array>>;
 
-type Outcome = ReturnType<typeof mergeOutcomes>;
+type Findings = Effect.Success<ReturnType<typeof lintFiles>>;
 
-type ToolError = Effect.Error<typeof installAll>;
+type ToolError = Effect.Error<ReturnType<typeof lintFiles>>;
 
-type ToolServices = Effect.Services<
-  ReturnType<NonNullable<Parameters<typeof defineTool>[0]["check"]>>
->;
-
-/** @hime5 wism.test.repository.fixture-services */
-type FixtureServices = ToolServices | Scope.Scope;
+type ToolServices = Effect.Services<ReturnType<typeof lintFiles>>;
 
 type Settings = typeof linter.settings.Type;
-
-const repositoryWith = (tree: Tree): Effect.Effect<string, never, FixtureServices> =>
-  Effect.gen(function* fixture() {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "wism-" }).pipe(Effect.orDie);
-    yield* Effect.forEach(
-      Rec.toEntries(tree),
-      ([name, text]) =>
-        Effect.gen(function* write() {
-          const file = path.join(root, name);
-          yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-          yield* Match.value(text).pipe(
-            Match.when(Predicate.isString, (written) => fs.writeFileString(file, written)),
-            Match.orElse((bytes) => fs.writeFile(file, bytes)),
-          );
-        }),
-      { concurrency: 1 },
-    ).pipe(Effect.orDie);
-    yield* spawner
-      .exitCode(ChildProcess.make("git", ["init", "-q"], { cwd: root }))
-      .pipe(Effect.orDie);
-    return root;
-  });
 
 /** @hime5 wism.test.repository.every-file */
 const EVERY_FILE: readonly string[] = [];
 
 const lintTree = (
-  tree: Tree,
+  files: Tree,
   settings: Settings,
-  files: readonly string[] = EVERY_FILE,
-): Effect.Effect<Outcome, ToolError, ToolServices> =>
-  repositoryWith(tree).pipe(
-    Effect.flatMap((root) =>
-      linter.check({ key: "wism", root, configFiles: [], settings, arguments: files }),
-    ),
-    Effect.scoped,
-  );
+  selected: readonly string[] = EVERY_FILE,
+): ReturnType<typeof lintFiles> => lintFiles(wism(), { files, settings, selected });
 
 /** @hime5 wism.test.repository.read */
 interface Read {
   readonly edges: readonly GraphEdge[];
-  readonly findings: Outcome["findings"];
+  readonly findings: Findings;
 }
 
 const readTree = (tree: Tree): Effect.Effect<Read, ToolError, ToolServices> =>
@@ -99,7 +59,7 @@ const readTree = (tree: Tree): Effect.Effect<Read, ToolError, ToolServices> =>
         seen.push(...edges);
       },
     });
-    const { findings } = yield* lintTree(tree, {
+    const findings = yield* lintTree(tree, {
       plugins: { local: linter.definePlugin({ rules: { see } }) },
       rules: { "local/see": "error" },
     });
@@ -127,9 +87,6 @@ const shownEdges = (edges: readonly GraphEdge[]): readonly string[] =>
     ),
   );
 
-/** @hime5 wism.test.lint.no-rules */
-const NO_RULES = 0;
-
 /** @hime5 wism.test.lint.module-source */
 const MODULE = "export const value = 1;\n";
 
@@ -139,9 +96,9 @@ const NATIVE = new URL("../test-plugin/Cargo.toml", import.meta.url).href;
 /** @hime5 wism.test.lint.native-timeout */
 const NATIVE_TIMEOUT = 600_000;
 
-const idsOf = (outcome: Outcome): readonly string[] =>
+const idsOf = (findings: Findings): readonly string[] =>
   pipe(
-    outcome.findings,
+    findings,
     Arr.map(({ rule, file }) => `${rule} ${file}`),
   );
 
@@ -205,7 +162,7 @@ const runsPlugins = Effect.gen(function* plugins() {
       }
     },
   });
-  const outcome = yield* lintTree(
+  const findings = yield* lintTree(
     {
       "libs/kit/package.json": `{ "name": "kit" }`,
       "libs/kit/kit.ts": MODULE,
@@ -217,7 +174,7 @@ const runsPlugins = Effect.gen(function* plugins() {
       rules: { "local/no-job": "error", "local/quiet": "off" },
     },
   );
-  deepStrictEqual(idsOf(outcome), ["local/no-job libs/kit/src/app/index.ts"]);
+  deepStrictEqual(idsOf(findings), ["local/no-job libs/kit/src/app/index.ts"]);
 });
 
 /** @hime5 wism.test.lint.hands-context */
@@ -265,14 +222,14 @@ const handsContext = Effect.gen(function* graph() {
 
 /** @hime5 wism.test.lint.hands-fix */
 const handsFix = Effect.gen(function* handsFix() {
-  const fix = { range: [MODULE.length, MODULE.length], text: "\n" } as const;
+  const fix = { start: MODULE.length, end: MODULE.length, text: "\n" };
   const spaced = defineRule({
     meta: { description: "Ends a module with a blank line" },
     check: ({ report }) => {
       report({ path: "libs/kit/kit.ts", message: "ends without a blank line", fix });
     },
   });
-  const outcome = yield* lintTree(
+  const findings = yield* lintTree(
     { "libs/kit/package.json": `{ "name": "kit" }`, "libs/kit/kit.ts": MODULE },
     {
       plugins: { local: definePlugin({ rules: { spaced } }) },
@@ -281,7 +238,7 @@ const handsFix = Effect.gen(function* handsFix() {
   );
   deepStrictEqual(
     pipe(
-      outcome.findings,
+      findings,
       Arr.map((finding) => finding.fix),
     ),
     [fix],
@@ -299,8 +256,8 @@ const refusesUnknownPlugin = Effect.gen(function* unknown() {
 
 /** @hime5 wism.test.lint.counts-no-rules */
 const countsNoRules = Effect.gen(function* empty() {
-  const outcome = yield* lintTree({ "libs/kit/kit.ts": MODULE }, {});
-  deepStrictEqual([outcome.rules, outcome.findings], [NO_RULES, []]);
+  const findings = yield* lintTree({ "libs/kit/kit.ts": MODULE }, {});
+  deepStrictEqual(findings, []);
 });
 
 /** @hime5 wism.test.lint.not-utf8-bytes */
@@ -314,14 +271,14 @@ const reportsNotUtf8 = Effect.gen(function* notUtf8() {
       Arr.length(files);
     },
   });
-  const outcome = yield* lintTree(
+  const findings = yield* lintTree(
     { "ok.ts": MODULE, "bad.ts": NOT_UTF8 },
     {
       plugins: { local: definePlugin({ rules: { quiet } }) },
       rules: { "local/quiet": "error" },
     },
   );
-  deepStrictEqual(idsOf(outcome), ["utf8 bad.ts"]);
+  deepStrictEqual(idsOf(findings), ["utf8 bad.ts"]);
 });
 
 /** @hime5 wism.test.lint.checks-given-files */
@@ -340,7 +297,7 @@ const checksGivenFiles = Effect.gen(function* givenFiles() {
       }
     },
   });
-  const outcome = yield* lintTree(
+  const findings = yield* lintTree(
     {
       "src/a.ts": 'import "./c.ts";\nimport "./d.ts";\n',
       "src/b.ts": 'import "./d.ts";\n',
@@ -355,7 +312,7 @@ const checksGivenFiles = Effect.gen(function* givenFiles() {
   );
   deepStrictEqual(
     pipe(
-      outcome.findings,
+      findings,
       Arr.map(({ file, line, message }) => ({ file, line, message })),
     ),
     [{ file: "src/a.ts", line: 2, message: "imports a file that another file imports" }],
@@ -373,14 +330,14 @@ const waitsForEffect = Effect.gen(function* waitsForEffect() {
       }
     }),
   });
-  const outcome = yield* lintTree(
+  const findings = yield* lintTree(
     { "src/a.ts": MODULE },
     {
       plugins: { local: definePlugin({ rules: { later } }) },
       rules: { "local/later": "error" },
     },
   );
-  deepStrictEqual(idsOf(outcome), ["local/later src/a.ts"]);
+  deepStrictEqual(idsOf(findings), ["local/later src/a.ts"]);
 });
 
 /** @hime5 wism.test.lint.broken-checks */
@@ -394,7 +351,7 @@ const BROKEN_CHECKS: readonly { readonly name: string; readonly check: Rule["che
   { name: "returns an Effect that dies", check: () => Effect.die(new TypeError("no edge")) },
 ];
 
-const namesBrokenRule = (check: Rule["check"]): Effect.Effect<void, Outcome, ToolServices> =>
+const namesBrokenRule = (check: Rule["check"]): Effect.Effect<void, Findings, ToolServices> =>
   Effect.gen(function* broken() {
     const failure = yield* lintTree(
       { "src/a.ts": MODULE },
@@ -412,13 +369,13 @@ const namesBrokenRule = (check: Rule["check"]): Effect.Effect<void, Outcome, Too
 
 /** @hime5 wism.test.lint.runs-rust */
 const runsRust = Effect.gen(function* rust() {
-  const outcome = yield* lintTree(GRAPH_TREE, {
+  const findings = yield* lintTree(GRAPH_TREE, {
     plugins: { rs: nativePlugin(NATIVE) },
     rules: { "rs/no-wildcard": "error" },
   });
   deepStrictEqual(
     pipe(
-      outcome.findings,
+      findings,
       Arr.map(({ rule, file, line }) => ({ rule, file, line })),
     ),
     [{ rule: "rs/no-wildcard", file: "libs/kit/src/app/index.ts", line: 1 }],
@@ -462,7 +419,7 @@ const SUPPORT_FOLDER = "libs/kit/src/testing";
 
 const graded = (settings: Settings): Effect.Effect<readonly string[], ToolError, ToolServices> =>
   lintTree(WRITE_RULES_TREE, settings).pipe(
-    Effect.map(({ findings }) =>
+    Effect.map((findings) =>
       pipe(
         findings,
         Arr.map(({ rule, file, line }) => `${rule} ${file}:${String(line)}`),

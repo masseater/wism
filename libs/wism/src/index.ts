@@ -15,6 +15,7 @@ const WISM: ReturnType<typeof defineTool<"wism", Frame["settings"]["Type"], unkn
   module: import.meta.url,
   settings: linter.settings,
   check: linter.check,
+  rules: linter.rules,
 });
 
 /** @stability experimental */
@@ -25,9 +26,6 @@ export const defineRule: Frame["defineRule"] = linter.defineRule;
 export const definePlugin: Frame["definePlugin"] = linter.definePlugin;
 
 export const nativePlugin: Frame["nativePlugin"] = linter.nativePlugin;
-
-/** @stability experimental */
-export const checkRepository: Frame["check"] = linter.check;
 
 declare module "vite" {
   interface UserConfig {

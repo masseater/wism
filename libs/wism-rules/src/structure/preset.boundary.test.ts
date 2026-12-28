@@ -1,20 +1,9 @@
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
 import { layer } from "@effect/vitest";
 import { deepStrictEqual, notDeepStrictEqual } from "@effect/vitest/utils";
-import type { mergeOutcomes, installAll, defineTool } from "@r_masseater/vpa";
-import { checkRepository } from "@r_masseater/wism";
-import {
-  Array as Arr,
-  Effect,
-  FileSystem,
-  Option,
-  Order,
-  Path,
-  Record as Rec,
-  String as Str,
-  pipe,
-} from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
+import { wism } from "@r_masseater/wism";
+import { Array as Arr, Effect, Option, Order, String as Str, pipe } from "effect";
 
 import type { Kind } from "#/kind/index.ts";
 import { moduleTree, skill } from "#/kind/index.ts";
@@ -22,13 +11,11 @@ import { moduleTree, skill } from "#/kind/index.ts";
 import { LINT_STRUCTURE_EXPECTED, LINT_STRUCTURE_TREE } from "./preset.test.fixture.ts";
 import { structure } from "./preset.ts";
 
-type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
+type Finding = Effect.Success<ReturnType<typeof lintFiles>>[number];
 
-type ToolError = Effect.Error<typeof installAll>;
+type ToolError = Effect.Error<ReturnType<typeof lintFiles>>;
 
-type ToolServices = Effect.Services<
-  ReturnType<NonNullable<Parameters<typeof defineTool>[0]["check"]>>
->;
+type ToolServices = Effect.Services<ReturnType<typeof lintFiles>>;
 
 type Settings = ReturnType<typeof structure>;
 
@@ -42,34 +29,10 @@ const ByPlace = Order.combine(
 );
 
 const lintSettings = (
-  tree: Readonly<Record<string, string>>,
+  files: Readonly<Record<string, string>>,
   settings: Settings,
 ): Effect.Effect<readonly Finding[], ToolError, ToolServices> =>
-  Effect.gen(function* fixture() {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "wism-rules-" });
-    yield* Effect.forEach(
-      Rec.toEntries(tree),
-      ([file, text]) => {
-        const target = path.join(root, file);
-        return fs
-          .makeDirectory(path.dirname(target), { recursive: true })
-          .pipe(Effect.andThen(fs.writeFileString(target, text)));
-      },
-      { concurrency: 1, discard: true },
-    );
-    yield* spawner.string(ChildProcess.make("git", ["init", "-q"], { cwd: root }));
-    const outcome = yield* checkRepository({
-      key: "wism",
-      root,
-      configFiles: [],
-      settings,
-      arguments: [],
-    });
-    return pipe(outcome.findings, Arr.sortBy(ByPlace));
-  }).pipe(Effect.scoped);
+  lintFiles(wism(), { files, settings }).pipe(Effect.map(Arr.sortBy(ByPlace)));
 
 const linesOf = (findings: readonly Finding[]): readonly string[] =>
   pipe(
