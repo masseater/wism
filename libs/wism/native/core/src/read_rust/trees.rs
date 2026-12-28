@@ -5,7 +5,7 @@ use ra_ap_parser::SyntaxKind::{
 };
 use ra_ap_parser::{Output, Step, SyntaxKind, T, TopEntryPoint};
 
-use super::grammar::{is_whole, parse};
+use super::grammar::{is_whole, parsed};
 use super::reader::Reader;
 use super::source::{Import, Meaning};
 use super::text_literal::value_of;
@@ -163,12 +163,11 @@ impl Reader<'_, '_> {
 
     fn group(&mut self, open: usize, how: How) {
         let (first, end) = (open + 1, self.tokens.pair(open));
-        if how == How::Code
-            && self.may_start_item(first)
-            && let Ok(output) = parse(self.tokens, first..end)
-            && has_items(&output)
-        {
-            self.walk(&output, first, true);
+        let items = (how == How::Code && self.may_start_item(first))
+            .then(|| parsed(self.tokens, first..end))
+            .filter(|output| is_whole(output) && has_items(output));
+        if let Some(items) = items {
+            self.walk(&items, first, true);
         } else {
             self.scan(open, how);
         }
@@ -218,12 +217,11 @@ impl Reader<'_, '_> {
     }
 
     pub fn use_tree_end(&self, keyword: usize) -> Option<usize> {
-        let first = keyword + 1;
-        self.tree_end(if self.tokens.is_colons(first) {
-            first + 2
-        } else {
-            first
-        })
+        self.tree_end(self.after_root(keyword + 1))
+    }
+
+    fn after_root(&self, start: usize) -> usize {
+        start + if self.tokens.is_colons(start) { 2 } else { 0 }
     }
 
     fn tree_end(&self, start: usize) -> Option<usize> {
@@ -235,7 +233,7 @@ impl Reader<'_, '_> {
             let close = self.tokens.pair(start);
             let mut at = start + 1;
             while at < close {
-                at = self.tree_end(at)?;
+                at = self.tree_end(self.after_root(at))?;
                 if at < close && self.tokens.kind(at) != T![,] {
                     return None;
                 }
@@ -257,16 +255,20 @@ impl Reader<'_, '_> {
     }
 
     pub fn import(&mut self, keyword: usize, is_public: bool, is_bound: bool) {
-        let first = keyword + 1;
-        let is_rooted = self.tokens.is_colons(first);
         let used = Used {
             base: self.trail.len(),
-            is_rooted,
+            is_rooted: false,
             is_public,
             is_bound,
         };
-        self.leaves(used, if is_rooted { first + 2 } else { first }, None);
+        self.tree(used, keyword + 1);
         self.trail.truncate(used.base);
+    }
+
+    fn tree(&mut self, used: Used, start: usize) {
+        let first = self.after_root(start);
+        let is_rooted = used.is_rooted || first != start;
+        self.leaves(Used { is_rooted, ..used }, first, None);
     }
 
     fn leaves(&mut self, used: Used, at: usize, start: Option<usize>) {
@@ -280,7 +282,7 @@ impl Reader<'_, '_> {
             let close = self.tokens.pair(at);
             let mut next = at + 1;
             while next < close {
-                self.leaves(used, next, None);
+                self.tree(used, next);
                 while next < close && self.tokens.kind(next) != T![,] {
                     next = self.tokens.after(next);
                 }
@@ -409,8 +411,8 @@ fn arguments_end(tokens: &Tokens<'_>, start: usize) -> usize {
         }
         at = tokens.after(at);
         if depth == 0 {
-            break;
+            return at;
         }
     }
-    at
+    start
 }
