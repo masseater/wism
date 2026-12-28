@@ -60,4 +60,6 @@ A kind applies to every directory that holds its marker file and matches its `pa
 
 ## Skills
 
+The package ships agent skills in `skills/`. Add `permissions: { "@r_masseater/wism-rules": { skills: true } }` to `pnpm-workspace.yaml` and `vp install` links them into the skill directories of your agents.
+
 - [lint-structure](skills/lint-structure/SKILL.md)
