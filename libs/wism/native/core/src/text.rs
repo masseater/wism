@@ -1,3 +1,5 @@
+use memchr::{memchr_iter, memrchr};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Position {
     pub line: usize,
@@ -8,60 +10,44 @@ impl Position {
     pub const START: Self = Self { line: 1, column: 1 };
 }
 
-struct Wide {
-    end: usize,
-    surplus: usize,
+pub struct Lines<'t> {
+    text: &'t str,
+    offset: usize,
+    at: Position,
 }
 
-pub struct Lines {
-    starts: Vec<usize>,
-    wide: Vec<Wide>,
-}
-
-fn wide_of(text: &str) -> Vec<Wide> {
+fn wide_len(text: &str) -> usize {
     if text.is_ascii() {
-        return Vec::new();
+        text.len()
+    } else {
+        text.chars().map(char::len_utf16).sum()
     }
-    let mut surplus = 0;
-    text.char_indices()
-        .filter(|(_, character)| !character.is_ascii())
-        .map(|(index, character)| {
-            surplus += character.len_utf8() - character.len_utf16();
-            Wide {
-                end: index + character.len_utf8(),
-                surplus,
-            }
-        })
-        .collect()
 }
 
-impl Lines {
+impl<'t> Lines<'t> {
     #[must_use]
-    pub fn new(text: &str) -> Self {
-        let mut starts = vec![0];
-        starts.extend(text.match_indices('\n').map(|(index, _)| index + 1));
+    pub const fn new(text: &'t str) -> Self {
         Self {
-            starts,
-            wide: wide_of(text),
+            text,
+            offset: 0,
+            at: Position::START,
         }
     }
 
-    fn surplus(&self, offset: usize) -> usize {
-        let count = self.wide.partition_point(|wide| wide.end <= offset);
-        count
-            .checked_sub(1)
-            .map_or(0, |last| self.wide[last].surplus)
-    }
-
-    #[must_use]
-    pub fn position(&self, offset: usize) -> Position {
-        let line = self.starts.partition_point(|start| *start <= offset);
-        let start = self.starts[line - 1];
-        let surplus = self.surplus(offset) - self.surplus(start);
-        Position {
-            line,
-            column: offset - start - surplus + 1,
+    pub fn position(&mut self, offset: usize) -> Position {
+        if offset < self.offset {
+            *self = Self::new(self.text);
         }
+        let end = self.text.floor_char_boundary(offset);
+        let passed = &self.text[self.offset..end];
+        if let Some(last) = memrchr(b'\n', passed.as_bytes()) {
+            self.at.line += memchr_iter(b'\n', passed.as_bytes()).count();
+            self.at.column = 1 + wide_len(&passed[last + 1..]);
+        } else {
+            self.at.column += wide_len(passed);
+        }
+        self.offset = end;
+        self.at
     }
 }
 
@@ -139,7 +125,7 @@ mod tests {
 
     #[test]
     fn turns_offsets_into_lines_and_columns() {
-        let lines = Lines::new("ab\ncd\n\nef");
+        let mut lines = Lines::new("ab\ncd\n\nef");
         assert_eq!(lines.position(0), Position::START);
         assert_eq!(lines.position(4), at(2, 2));
         assert_eq!(lines.position(6), at(3, 1));
@@ -149,7 +135,7 @@ mod tests {
     #[test]
     fn counts_columns_in_utf16_units() {
         let text = "x\n日😀z";
-        let lines = Lines::new(text);
+        let mut lines = Lines::new(text);
         assert_eq!(lines.position(text.len() - 1), at(2, 4));
         assert_eq!(lines.position(text.len()), at(2, 5));
     }

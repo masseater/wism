@@ -1,94 +1,114 @@
+#[cfg(test)]
+mod any_crate;
 mod names;
 
 use rayon::prelude::*;
 
 use crate::import::{Edge, Target};
 use crate::locate_modules::{RustSource, Tree};
-use crate::read_rust::Written;
+use crate::read_rust::{RustFile, Written};
+use crate::text::Lines;
 
 use names::{Names, Reached};
 
-const ROOTED: [&str; 4] = ["", "crate", "self", "super"];
+const ROOTED: [&str; 3] = ["crate", "self", "super"];
+const SEPARATOR: &str = "::";
 
-struct Reader<'a> {
-    tree: &'a Tree<'a>,
-    sources: &'a [RustSource],
-    names: Names<'a>,
+struct Reader<'t> {
+    tree: &'t Tree<'t>,
+    sources: &'t [RustSource<'t>],
+    names: Names<'t>,
 }
 
-impl Reader<'_> {
-    fn target(&self, reached: &Reached) -> Target {
-        let path = &self.tree.node(reached.node).path;
+struct Found<'t> {
+    written: &'t Written,
+    target: Target,
+    wildcard: bool,
+}
+
+fn specifier(read: &RustFile<'_>, written: &Written) -> String {
+    let names = read.segments(written).join(SEPARATOR);
+    if written.is_rooted {
+        format!("{SEPARATOR}{names}")
+    } else {
+        names
+    }
+}
+
+impl<'t> Reader<'t> {
+    fn target(&self, reached: &Reached<'_>) -> Target {
         Target::Module {
-            path: path.iter().chain(&reached.rest).cloned().collect(),
+            path: self.tree.path_of(reached.node, &reached.rest),
             file: self
                 .tree
                 .file_of(reached.node)
-                .map(|file| self.sources[file].path.clone()),
+                .map(|file| self.sources[file].index),
         }
     }
 
-    fn edges(
+    fn put<'r>(
         &self,
-        from: &str,
-        written: &Written,
+        written: &'t Written,
         wildcard: bool,
-        reached: &[Reached],
-    ) -> Vec<Edge> {
-        let mut found: Vec<Edge> = Vec::new();
-        for target in reached.iter().map(|reached| self.target(reached)) {
-            if found.iter().all(|edge| edge.target != target) {
-                found.push(Edge {
-                    from: from.to_owned(),
-                    specifier: written.specifier.clone(),
+        reached: impl Iterator<Item = &'r Reached<'t>>,
+        found: &mut Vec<Found<'t>>,
+    ) where
+        't: 'r,
+    {
+        let first = found.len();
+        for target in reached.map(|reached| self.target(reached)) {
+            if found[first..].iter().all(|edge| edge.target != target) {
+                found.push(Found {
+                    written,
                     target,
-                    at: written.at,
                     wildcard,
                 });
             }
         }
+    }
+
+    fn found_in(&self, file: usize) -> Vec<Found<'t>> {
+        let read = &self.sources[file].read;
+        let mut found = Vec::new();
+        for (index, import) in read.imports.iter().enumerate() {
+            let written = &import.written;
+            let nodes = self.tree.nodes_of(file, written);
+            let reached = nodes.flat_map(|node| self.names.import(node, index));
+            let wildcard = import.is_glob && import.is_public;
+            self.put(written, wildcard, reached, &mut found);
+        }
+        for mention in &read.mentions {
+            let written = &mention.written;
+            let segments = read.segments(written);
+            let is_rooted = written.is_rooted || ROOTED.contains(&segments[0]);
+            let nodes = self.tree.nodes_of(file, written);
+            let reached: Vec<Reached<'t>> = nodes
+                .flat_map(|node| self.names.path(node, read, mention))
+                .filter(|reached| is_rooted || reached.node != reached.known)
+                .collect();
+            self.put(written, false, reached.iter(), &mut found);
+        }
+        found.sort_by_key(|found| found.written.offset);
         found
     }
 
     fn edges_of(&self, file: usize) -> Vec<Edge> {
         let source = &self.sources[file];
-        let nodes = |written: &Written| self.tree.nodes_of(file, written.scope);
-        let imports = source
-            .read
-            .imports
-            .iter()
-            .enumerate()
-            .flat_map(|(index, import)| {
-                let reached: Vec<Reached> = nodes(&import.written)
-                    .iter()
-                    .flat_map(|node| self.names.import(*node, index).iter().cloned())
-                    .collect();
-                let wildcard = import.glob && import.public;
-                self.edges(&source.path, &import.written, wildcard, &reached)
-            });
-        let mentions = source.read.mentions.iter().flat_map(|mention| {
-            let written = &mention.written;
-            let is_rooted = written
-                .path
-                .first()
-                .is_some_and(|first| ROOTED.contains(&first.as_str()));
-            let reached: Vec<Reached> = nodes(written)
-                .iter()
-                .flat_map(|node| {
-                    self.names
-                        .path(*node, &written.path, mention.may_end_in_module)
-                })
-                .filter(|reached| is_rooted || reached.node != reached.known)
-                .collect();
-            self.edges(&source.path, written, false, &reached)
-        });
-        let mut found: Vec<Edge> = imports.chain(mentions).collect();
-        found.sort_by_key(|edge| edge.at);
-        found
+        let mut lines = Lines::new(source.text);
+        self.found_in(file)
+            .into_iter()
+            .map(|found| Edge {
+                from: source.index,
+                specifier: specifier(&source.read, found.written),
+                target: found.target,
+                at: lines.position(found.written.offset),
+                wildcard: found.wildcard,
+            })
+            .collect()
     }
 }
 
-pub fn edges(tree: &Tree<'_>, sources: &[RustSource]) -> Vec<Vec<Edge>> {
+pub fn edges<'t>(tree: &'t Tree<'t>, sources: &'t [RustSource<'t>]) -> Vec<Vec<Edge>> {
     let reader = Reader {
         tree,
         sources,
@@ -103,12 +123,16 @@ pub fn edges(tree: &Tree<'_>, sources: &[RustSource]) -> Vec<Vec<Edge>> {
 #[cfg(test)]
 mod tests {
     use super::edges;
-    use crate::fixture::shown;
+    use crate::fixture::{files, shown};
     use crate::locate_modules::{Tree, sources_and_packages};
 
     fn found(entries: &[(&str, &str)]) -> Vec<String> {
         let (sources, packages) = sources_and_packages(entries);
-        shown(&edges(&Tree::new(&sources, &packages), &sources).concat())
+        let paths = files(&entries.iter().map(|(path, _)| *path).collect::<Vec<_>>());
+        shown(
+            &paths,
+            &edges(&Tree::new(&sources, &packages), &sources).concat(),
+        )
     }
 
     fn from_sync(text: &str) -> Vec<String> {

@@ -116,14 +116,14 @@ impl Package {
         .collect()
     }
 
-    pub fn module_of(&self, file: &str) -> Option<Vec<String>> {
+    pub fn module_of<'t>(&self, file: &'t str) -> Option<Vec<&'t str>> {
         let rest = inside(inside(file, &self.dir)?, SOURCES)?;
         if inside(rest, BINARIES).is_some() {
             return None;
         }
         let trimmed = rest.strip_suffix(EXTENSION).unwrap_or(rest);
-        let mut names: Vec<String> = trimmed.split('/').map(ToOwned::to_owned).collect();
-        if names.last().is_some_and(|last| last == MODULE_INDEX) {
+        let mut names: Vec<&str> = trimmed.split('/').collect();
+        if names.last() == Some(&MODULE_INDEX) {
             names.pop();
         }
         Some(names)

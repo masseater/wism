@@ -1,7 +1,7 @@
 use napi::bindgen_prelude::{Result, Uint32Array};
 use napi_derive::napi;
 use tracing::info_span;
-use wism_core::graph;
+use wism_core::Repository;
 
 use vpa_lintframe::telemetry;
 
@@ -17,10 +17,11 @@ pub fn collect(root: String, files: Vec<String>, options: CollectOptions) -> Res
     let CollectOptions { traceparent } = options;
     telemetry::adopt(&span, traceparent.as_deref());
     let _entered = span.enter();
-    let root = std::path::PathBuf::from(root);
-    let found = wism_blood::graph(&root, &files)
-        .unwrap_or_else(|| info_span!("wism.recollect").in_scope(|| graph(root, files)));
-    Ok(Uint32Array::new(found))
+    let repository = Repository {
+        root: root.into(),
+        files,
+    };
+    Ok(Uint32Array::new(repository.graph()))
 }
 
 pub struct Flush;

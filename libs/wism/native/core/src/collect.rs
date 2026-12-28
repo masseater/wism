@@ -1,15 +1,15 @@
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
-use tracing::info_span;
+use tracing::{Span, info_span};
 
-use crate::collect_imports::Scripts;
-use crate::import::{Collected, Problem};
+use crate::collect_imports::{Nearby, Scripts};
+use crate::import::{Collected, Edge, Problem};
 use crate::locate_modules::{Package, RustSource, Tree};
 use crate::read_rust::read;
-use crate::resolve_paths::edges;
+use crate::resolve_paths::edges as edges_of;
 use crate::text::{Lines, has_extension, parent, without_mark};
 use crate::transfer::encode;
 
@@ -26,7 +26,7 @@ enum Kind {
 
 enum Read {
     Whole(Collected),
-    Source(RustSource),
+    Rust(String),
     Package(Package, Option<Problem>),
 }
 
@@ -49,16 +49,6 @@ fn stopped(problem: Problem) -> Read {
     })
 }
 
-fn read_source(path: &str, text: &str) -> Read {
-    match read(text) {
-        Ok(read) => Read::Source(RustSource {
-            path: path.to_owned(),
-            read,
-        }),
-        Err(unparsed) => stopped(Problem::syntax(path, unparsed.at, unparsed.reason)),
-    }
-}
-
 fn read_package(path: &str, text: &str) -> Read {
     let dir = parent(path);
     match Package::read(dir, text) {
@@ -71,99 +61,148 @@ fn read_package(path: &str, text: &str) -> Read {
     }
 }
 
-pub struct Collector {
-    root: PathBuf,
+fn read_source<'t>(index: usize, path: &'t str, text: &'t str) -> Result<RustSource<'t>, Problem> {
+    let text = without_mark(text);
+    match read(text) {
+        Ok(read) => Ok(RustSource {
+            index,
+            path,
+            text,
+            read,
+        }),
+        Err(unparsed) => {
+            let at = Lines::new(text).position(unparsed.offset);
+            Err(Problem::syntax(path, at, unparsed.reason))
+        }
+    }
 }
 
-impl Collector {
-    #[must_use]
-    pub const fn new(root: PathBuf) -> Self {
-        Self { root }
-    }
+struct Collector<'t> {
+    root: &'t Path,
+    scripts: Scripts,
+}
 
-    fn read(&self, scripts: &Scripts, path: &str, kind: Kind) -> Option<Read> {
+impl Collector<'_> {
+    fn read(&self, nearby: &mut Nearby, index: usize, path: &str) -> Option<Read> {
+        let kind = kind_of(path)?;
+        let _file = info_span!("wism.file", "code.file.path" = path).entered();
         let text = match std::fs::read_to_string(self.root.join(path)) {
             Ok(text) => text,
             Err(error) if error.kind() == ErrorKind::NotFound => return None,
             Err(error) => return Some(stopped(Problem::unreadable(path, &error))),
         };
-        let text = without_mark(&text);
         Some(match kind {
-            Kind::Script => Read::Whole(scripts.read(path, text)),
-            Kind::Rust => read_source(path, text),
-            Kind::Manifest => read_package(path, text),
+            Kind::Script => {
+                let text = without_mark(&text);
+                Read::Whole(self.scripts.read(nearby, index, path, text))
+            }
+            Kind::Rust => Read::Rust(text),
+            Kind::Manifest => read_package(path, without_mark(&text)),
         })
-    }
-
-    #[must_use]
-    pub fn collect(&self, files: &[String]) -> Collected {
-        let scripts = Scripts::new(&self.root);
-        let parent = tracing::Span::current();
-        let read: Vec<Read> = files
-            .par_iter()
-            .filter_map(|path| {
-                let kind = kind_of(path)?;
-                let _file =
-                    info_span!(parent: &parent, "wism.file", "code.file.path" = path.as_str())
-                        .entered();
-                self.read(&scripts, path, kind)
-            })
-            .collect();
-        joined(read)
     }
 }
 
-fn joined(read: Vec<Read>) -> Collected {
-    let mut sources = Vec::new();
-    let mut packages = Vec::new();
-    let mut parts = Vec::with_capacity(read.len());
-    let mut problems = BTreeSet::new();
-    for one in read {
+#[derive(Default)]
+struct Loaded {
+    edges: Vec<Vec<Edge>>,
+    texts: Vec<(usize, String)>,
+    packages: Vec<Package>,
+    problems: BTreeSet<Problem>,
+}
+
+fn load(root: &Path, files: &[String]) -> Loaded {
+    let collector = Collector {
+        root,
+        scripts: Scripts::new(root),
+    };
+    let parent = Span::current();
+    let read: Vec<Option<Read>> = files
+        .par_iter()
+        .enumerate()
+        .map_init(Nearby::default, |nearby, (index, path)| {
+            parent.in_scope(|| collector.read(nearby, index, path))
+        })
+        .collect();
+    rayon::spawn(move || drop(collector.scripts));
+    let mut loaded = Loaded::default();
+    for (index, one) in read.into_iter().enumerate() {
+        let mut edges = Vec::new();
         match one {
-            Read::Whole(collected) => {
-                problems.extend(collected.problems);
-                parts.push(Some(collected.edges));
+            Some(Read::Whole(collected)) => {
+                loaded.problems.extend(collected.problems);
+                edges = collected.edges;
             }
-            Read::Source(source) => {
-                sources.push(source);
-                parts.push(None);
+            Some(Read::Rust(text)) => loaded.texts.push((index, text)),
+            Some(Read::Package(package, problem)) => {
+                loaded.packages.push(package);
+                loaded.problems.extend(problem);
             }
-            Read::Package(package, problem) => {
-                packages.push(package);
-                problems.extend(problem);
+            None => {}
+        }
+        loaded.edges.push(edges);
+    }
+    loaded
+}
+
+fn collect(root: &Path, files: &[String]) -> Collected {
+    let Loaded {
+        mut edges,
+        texts,
+        packages,
+        mut problems,
+    } = load(root, files);
+    let parsed: Vec<Result<RustSource<'_>, Problem>> =
+        info_span!("wism.parse_rust", "wism.files" = texts.len()).in_scope(|| {
+            texts
+                .par_iter()
+                .map(|(index, text)| read_source(*index, &files[*index], text))
+                .collect()
+        });
+    let mut sources = Vec::with_capacity(parsed.len());
+    for one in parsed {
+        match one {
+            Ok(source) => sources.push(source),
+            Err(problem) => {
+                problems.insert(problem);
             }
         }
     }
     let _resolve = info_span!("wism.resolve_rust", "wism.files" = sources.len()).entered();
     let tree = Tree::new(&sources, &packages);
-    let mut rust = edges(&tree, &sources).into_iter();
+    for (source, found) in sources.iter().zip(edges_of(&tree, &sources)) {
+        edges[source.index] = found;
+    }
     Collected {
-        edges: parts
-            .into_iter()
-            .flat_map(|part| part.or_else(|| rust.next()).unwrap_or_default())
-            .collect(),
+        edges: edges.into_iter().flatten().collect(),
         modules: tree.modules(),
         problems: problems.into_iter().collect(),
     }
 }
 
-#[must_use]
-pub fn graph(root: PathBuf, files: Vec<String>) -> Vec<u32> {
-    let collected =
-        info_span!("wism.collect_imports").in_scope(|| Collector::new(root).collect(&files));
-    info_span!("wism.encode", "wism.edges" = collected.edges.len())
-        .in_scope(|| encode(files, &collected))
+pub struct Repository {
+    pub root: PathBuf,
+    pub files: Vec<String>,
+}
+
+impl Repository {
+    #[must_use]
+    pub fn graph(&self) -> Vec<u32> {
+        let collected =
+            info_span!("wism.collect_imports").in_scope(|| collect(&self.root, &self.files));
+        info_span!("wism.encode", "wism.edges" = collected.edges.len())
+            .in_scope(|| encode(&collected))
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Collector;
+    use super::collect;
     use crate::fixture::{Tree, files, shown};
     use crate::import::{Collected, Problem};
 
-    fn collect(entries: &[(&str, &str)]) -> Collected {
+    fn collected(entries: &[(&str, &str)]) -> Collected {
         let tree = Tree::new(entries);
-        Collector::new(tree.root.clone()).collect(&Tree::names(entries))
+        collect(&tree.root, &Tree::names(entries))
     }
 
     fn places(problems: &[Problem]) -> Vec<String> {
@@ -175,7 +214,7 @@ mod tests {
 
     #[test]
     fn collects_edges_in_the_order_of_the_files() {
-        let found = collect(&[
+        let entries = [
             (
                 "crates/core/src/entities/note.rs",
                 "\n\nuse crate::app::run;\n",
@@ -189,9 +228,11 @@ mod tests {
             ("libs/kit/src/features/run-kit/index.ts", ""),
             ("notes.txt", "import \"./y.ts\";\n"),
             ("tools/loose.rs", "use crate::x::y;\n"),
-        ]);
+        ];
+        let paths = Tree::names(&entries);
+        let found = collected(&entries);
         assert_eq!(
-            shown(&found.edges),
+            shown(&paths, &found.edges),
             [
                 "crates/core/src/entities/note.rs:3:5 app::run @ crates/core/src/app.rs",
                 "libs/kit/src/entities/job/index.ts:1:21 libs/kit/src/features/run-kit/index.ts",
@@ -202,7 +243,7 @@ mod tests {
         let modules: Vec<String> = found
             .modules
             .iter()
-            .map(|module| format!("{} {}", module.file, module.path.join("::")))
+            .map(|module| format!("{} {}", paths[module.file], module.path))
             .collect();
         assert_eq!(
             modules,
@@ -218,7 +259,7 @@ mod tests {
     #[test]
     fn skips_listed_files_that_are_gone() {
         let tree = Tree::new(&[]);
-        let found = Collector::new(tree.root.clone()).collect(&files(&["gone.ts", "gone.rs"]));
+        let found = collect(&tree.root, &files(&["gone.ts", "gone.rs"]));
         assert_eq!((found.edges, found.problems), (Vec::new(), Vec::new()));
     }
 
@@ -227,12 +268,10 @@ mod tests {
         let tree = Tree::new(&[("ok.ts", ""), ("folder.ts/ok.ts", "")]);
         std::fs::write(tree.root.join("bad.ts"), [0xff, 0xfe])
             .expect("the fixture file is written");
-        let found = Collector::new(tree.root.clone()).collect(&files(&[
-            "ok.ts",
-            "folder.ts",
-            "folder.ts/ok.ts",
-            "bad.ts",
-        ]));
+        let found = collect(
+            &tree.root,
+            &files(&["ok.ts", "folder.ts", "folder.ts/ok.ts", "bad.ts"]),
+        );
         assert_eq!(
             places(&found.problems),
             ["utf8 bad.ts:1", "unreadable folder.ts:1"]
@@ -241,7 +280,7 @@ mod tests {
 
     #[test]
     fn reports_every_file_that_does_not_parse_once() {
-        let found = collect(&[
+        let entries = [
             ("kit/Cargo.toml", "[package]\nname =\n"),
             ("kit/src/a.rs", "pub fn run() {}\n"),
             ("kit/src/lib.rs", "use crate::a::run;\n"),
@@ -250,7 +289,9 @@ mod tests {
             ("src/b.ts", "import \"./c.ts\";\n"),
             ("src/c.ts", "\nconst = ;\n"),
             ("tsconfig.json", "{\n"),
-        ]);
+        ];
+        let paths = Tree::names(&entries);
+        let found = collected(&entries);
         assert_eq!(
             places(&found.problems),
             [
@@ -261,7 +302,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            shown(&found.edges),
+            shown(&paths, &found.edges),
             [
                 "kit/src/lib.rs:1:5 a::run @ kit/src/a.rs",
                 "src/a.ts:1:8 src/c.ts",

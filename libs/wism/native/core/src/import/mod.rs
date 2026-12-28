@@ -7,15 +7,12 @@ const UNREADABLE: &str = "unreadable";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     File(String),
-    Module {
-        path: Vec<String>,
-        file: Option<String>,
-    },
+    Module { path: String, file: Option<usize> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Edge {
-    pub from: String,
+    pub from: usize,
     pub specifier: String,
     pub target: Target,
     pub at: Position,
@@ -60,8 +57,8 @@ impl Problem {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileModule {
-    pub file: String,
-    pub path: Vec<String>,
+    pub file: usize,
+    pub path: String,
 }
 
 #[derive(Debug, Default)]

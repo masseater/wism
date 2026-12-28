@@ -2,7 +2,6 @@
 resolver = "3"
 members = [
   "libs/wism/crate",
-  "libs/wism/native/blood",
   "libs/wism/native/core",
   "libs/wism/native/node",
   "libs/wism/test-plugin",
