@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use ra_ap_parser::SyntaxKind::{FLOAT_NUMBER, IDENT};
+use ra_ap_parser::SyntaxKind::{ERROR, FLOAT_NUMBER, IDENT};
 use ra_ap_parser::{Edition, Input, LexedStr, SyntaxKind, T};
 
 pub const EDITION: Edition = Edition::Edition2021;
@@ -43,6 +43,7 @@ impl<'t> Tokens<'t> {
             if kind.is_trivia() {
                 continue;
             }
+            has_errors |= kind == ERROR;
             let Range { start, end } = lexed.text_range(index);
             let at = list.len();
             let mut link = at;
@@ -149,13 +150,34 @@ impl<'t> Tokens<'t> {
         matches!(kind, IDENT | T![_]) || kind.is_keyword(EDITION)
     }
 
+    fn follows_bang(&self, index: usize) -> bool {
+        index
+            .checked_sub(1)
+            .is_some_and(|before| self.kind(before) == T![!])
+    }
+
+    fn is_word(&self, index: usize) -> bool {
+        match self.kind(index) {
+            IDENT => true,
+            T![try] => self.kind(index + 1) != T!['{'] || self.follows_bang(index),
+            _ => false,
+        }
+    }
+
+    fn contextual(&self, index: usize) -> SyntaxKind {
+        match SyntaxKind::from_contextual_keyword(self.text(index), EDITION) {
+            None | Some(T![cfg] | T![cfg_attr]) => IDENT,
+            Some(T![safe]) if self.kind(index + 1) == T![!] => IDENT,
+            Some(kind) => kind,
+        }
+    }
+
     pub fn input(&self, range: Range<usize>) -> Input {
         let mut input = Input::with_capacity(range.len());
         for index in range {
             let kind = self.kind(index);
-            if kind == IDENT {
-                let contextual = SyntaxKind::from_contextual_keyword(self.text(index), EDITION);
-                input.push_ident(contextual.unwrap_or(IDENT), EDITION);
+            if self.is_word(index) {
+                input.push_ident(self.contextual(index), EDITION);
                 continue;
             }
             input.push(kind, EDITION);

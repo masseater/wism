@@ -9,7 +9,7 @@ use oxc_resolver::{
 
 use crate::import::{Collected, Edge, Problem, Target};
 use crate::read_script::{Form, Request, requests};
-use crate::text::{Lines, Position, parent};
+use crate::text::{Position, Positions, parent};
 
 const EXTENSIONS: [&str; 5] = [".ts", ".tsx", ".d.ts", ".js", ".jsx"];
 const LOOSE_EXTENSIONS: [&str; 12] = [
@@ -55,6 +55,10 @@ pub struct Scripts {
     imports: Resolver,
     requires: Resolver,
     loose: Resolver,
+}
+
+fn counted(from_one: usize) -> u32 {
+    u32::try_from(from_one).unwrap_or(u32::MAX).max(1)
 }
 
 fn owned(items: &[&str]) -> Vec<String> {
@@ -190,8 +194,8 @@ impl Scripts {
             },
             ResolveError::Json(error) => {
                 let at = Position {
-                    line: error.line.max(1),
-                    column: error.column.max(1),
+                    line: counted(error.line),
+                    column: counted(error.column),
                 };
                 Some(Problem::syntax(
                     self.relative(&error.path)?,
@@ -241,7 +245,7 @@ impl Scripts {
 
     #[must_use]
     pub fn read(&self, nearby: &mut Nearby, index: usize, path: &str, text: &str) -> Collected {
-        let mut lines = Lines::new(text);
+        let lines = Positions::new(text);
         let requests = match requests(&mut nearby.allocator, path, text) {
             Ok(found) => found,
             Err(unparsed) => {

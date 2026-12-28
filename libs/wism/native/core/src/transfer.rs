@@ -46,8 +46,8 @@ impl<'t> Strings<'t> {
             self.add(target),
             file,
             self.add(&edge.specifier),
-            word(edge.at.line),
-            word(edge.at.column),
+            edge.at.line,
+            edge.at.column,
             u32::from(edge.wildcard),
         ]
     }
@@ -60,8 +60,8 @@ impl<'t> Strings<'t> {
         [
             self.add(&problem.path),
             self.add(problem.rule),
-            word(problem.at.line),
-            word(problem.at.column),
+            problem.at.line,
+            problem.at.column,
             self.add(&problem.message),
         ]
     }

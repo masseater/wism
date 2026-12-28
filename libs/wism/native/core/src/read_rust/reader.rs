@@ -8,6 +8,7 @@ use ra_ap_parser::SyntaxKind::{
 };
 use ra_ap_parser::{Output, Step, SyntaxKind, T};
 
+use super::grammar::Unparsed;
 use super::source::{ChildFile, Meaning, Mention, RustFile, Scope, ScopeKind, Written, plain};
 use super::text_literal::value_of;
 use super::tokens::Tokens;
@@ -37,7 +38,7 @@ struct Walk<S> {
     open: Vec<Open>,
     paths: Vec<OpenPath>,
     is_nested: bool,
-    is_whole: bool,
+    refused: Option<(usize, String)>,
 }
 
 const fn holds_items(kind: SyntaxKind) -> bool {
@@ -85,10 +86,15 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<S> {
                     self.at += 1;
                     depth -= if ends_in_dot { 1 } else { 2 };
                 }
-                Some(Step::Error { .. }) => self.is_whole = false,
+                Some(Step::Error { msg }) => self.refuse(msg),
                 None => return,
             }
         }
+    }
+
+    fn refuse(&mut self, reason: &str) {
+        self.refused
+            .get_or_insert_with(|| (self.at, reason.to_owned()));
     }
 
     fn root_path(&mut self) {
@@ -155,14 +161,14 @@ impl<'r, 't> Reader<'r, 't> {
         self.trail.truncate(base);
     }
 
-    pub fn walk(&mut self, output: &Output, first: usize, is_nested: bool) -> bool {
+    pub fn walk(&mut self, output: &Output, first: usize, is_nested: bool) -> Option<Unparsed> {
         let mut walk = Walk {
             steps: output.iter(),
             at: first,
             open: Vec::new(),
             paths: Vec::new(),
             is_nested,
-            is_whole: true,
+            refused: None,
         };
         while let Some(step) = walk.steps.next() {
             match step {
@@ -189,17 +195,20 @@ impl<'r, 't> Reader<'r, 't> {
                         self.close(&mut walk);
                     }
                 }
-                Step::Error { .. } => walk.is_whole = false,
+                Step::Error { msg } => walk.refuse(msg),
             }
         }
-        walk.is_whole
+        walk.refused.map(|(at, reason)| Unparsed {
+            offset: self.tokens.start(at),
+            reason,
+        })
     }
 
     fn open<'o, S: Iterator<Item = Step<'o>>>(&mut self, walk: &mut Walk<S>, kind: SyntaxKind) {
         let parent = walk.above(1);
         let mut outer = 0;
         if is_item(kind) && holds_items(parent) {
-            self.is_kept[self.scope] |= parent == STMT_LIST;
+            self.is_kept[self.scope] = true;
             match kind {
                 USE => {
                     self.used(walk.at);

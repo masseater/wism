@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use serde::Deserialize;
 use serde_json::Value;
 
-pub use vpa_lintframe::{Context, Finding, Rule, plugin};
+pub use vpa_lintframe::{Context, Finding, NoOptions, Refused, Rule, plugin};
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]

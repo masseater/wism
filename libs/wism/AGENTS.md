@@ -4,6 +4,6 @@ This workspace is the linter for file structure and dependencies, and it holds n
 
 - Keep rules out of this workspace, and keep its tests on plugins written in the tests.
 - `crate/` is the Rust crate that rules written in Rust depend on. Change the `Graph` it reads and the edges that `src/lint.ts` writes together.
-- Give Rust code tracing spans. When `OTEL_EXPORTER_OTLP_ENDPOINT` is set, the spans go under the caller's trace.
+- Give Rust code tracing spans. When `OTEL_TRACES_EXPORTER=otlp` and `OTEL_EXPORTER_OTLP_ENDPOINT` are set, the spans go under the caller's trace.
 - Build the addon with `vp run native`. The tests depend on that task.
 - `test-plugin/` is a Rust rule that the tests build and load.

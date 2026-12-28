@@ -1,12 +1,11 @@
 import type { mergeOutcomes, installAll, defineTool } from "@r_masseater/vpa";
 import { isNativeRule } from "@r_masseater/vpa-lintframe";
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
-import { callAddon, checkNative, traceparent } from "@r_masseater/vpa-lintframe/addon";
-import { Array as Arr, Effect, Option, pipe } from "effect";
+import { callAddon, checkNative } from "@r_masseater/vpa-lintframe/addon";
+import { Array as Arr, Effect, pipe } from "effect";
 
 import { failedWith } from "#/errors.ts";
 import { decodeGraph, native } from "#/native/index.ts";
-import type { NativeOptions } from "#/native/index.ts";
 import type { Rule } from "#/rule/index.ts";
 
 import { runScriptRules } from "./run-rules.ts";
@@ -36,20 +35,12 @@ const isNative = (active: Active): active is ActiveRule<NativeRule> => isNativeR
 
 const isScript = (active: Active): active is ActiveRule<Rule> => !isNativeRule(active.rule);
 
-const optionsOf = (parent: Option.Option<string>): NativeOptions =>
-  Option.match(parent, {
-    onNone: () => ({}),
-    onSome: (value) => ({ traceparent: value }),
-  });
-
 const collectGraph = Effect.fn(function* collectGraph(root: string, files: readonly string[]) {
-  const parent = yield* traceparent;
-  const options = optionsOf(parent);
   const words = yield* callAddon({
     addon: native,
     name: "wism",
     files: files.length,
-    call: (addon) => addon.collect(root, files, options),
+    call: (addon) => addon.collect(root, files),
     failWith: failedWith,
   });
   return yield* Effect.sync(() => decodeGraph(files)(words)).pipe(Effect.withSpan("wism.decode"));

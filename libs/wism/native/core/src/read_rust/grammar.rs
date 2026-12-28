@@ -55,11 +55,3 @@ pub fn accept(tokens: &Tokens<'_>, range: Range<usize>) -> Result<(), Unparsed> 
         })
     })
 }
-
-pub fn parse(tokens: &Tokens<'_>, range: Range<usize>) -> Result<Output, Unparsed> {
-    let output = parsed(tokens, range.clone());
-    if !is_whole(&output) || tokens.has_errors() {
-        accept(tokens, range)?;
-    }
-    Ok(output)
-}
