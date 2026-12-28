@@ -23,7 +23,7 @@ serde = { version = "=1.0.230", features = ["derive"] }
 syn = { version = "=3.0.10", features = ["full", "visit"] }
 toml = { version = "=1.2.3", default-features = false, features = ["parse", "serde", "std"] }
 tracing = "=0.1.45"
-vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.14.0" }
+vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.15.0" }
 
 [lints]
 workspace = true
