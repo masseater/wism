@@ -110,6 +110,20 @@ mod tests {
         );
     }
 
+    #[test]
+    fn refuses_brackets_that_do_not_match() {
+        for text in [
+            "f!(\n",
+            "f! { a::b( }\n",
+            "f! { mod a { ( } }\n",
+            "f![a::b(];\n",
+            "mod a { ]\n",
+            "#[path = (\nmod a;\n",
+        ] {
+            assert!(read(text).is_err(), "{text}");
+        }
+    }
+
     fn paths(text: &str) -> Vec<String> {
         let file = read(text).expect("the text parses");
         let imports = file.imports.iter().map(|import| &import.written);

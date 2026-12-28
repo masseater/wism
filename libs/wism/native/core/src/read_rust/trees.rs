@@ -98,14 +98,13 @@ impl Reader<'_, '_> {
         at
     }
 
+    fn bracket_of(&self, pound: usize) -> usize {
+        let is_inner = self.tokens.kind(pound + 1) == T![!];
+        pound + if is_inner { 2 } else { 1 }
+    }
+
     pub fn is_valued(&self, pound: usize) -> bool {
-        let open = pound
-            + if self.tokens.kind(pound + 1) == T![!] {
-                2
-            } else {
-                1
-            };
-        let first = open + 1;
+        let first = self.bracket_of(pound) + 1;
         let end = if self.tokens.is_colons(first) {
             self.path_end(first)
         } else {
@@ -115,12 +114,7 @@ impl Reader<'_, '_> {
     }
 
     pub fn attribute(&mut self, pound: usize) {
-        let open = pound
-            + if self.tokens.kind(pound + 1) == T![!] {
-                2
-            } else {
-                1
-            };
+        let open = self.bracket_of(pound);
         let base = self.trail.len();
         let is_rooted = self.tokens.is_colons(open + 1);
         let first = open + if is_rooted { 3 } else { 1 };
