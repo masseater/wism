@@ -17,10 +17,10 @@ pub fn collect(root: String, files: Vec<String>, options: CollectOptions) -> Res
     let CollectOptions { traceparent } = options;
     telemetry::adopt(&span, traceparent.as_deref());
     let _entered = span.enter();
-    Ok(Uint32Array::new(graph(
-        std::path::PathBuf::from(root),
-        files,
-    )))
+    let root = std::path::PathBuf::from(root);
+    let found = wism_blood::graph(&root, &files)
+        .unwrap_or_else(|| info_span!("wism.recollect").in_scope(|| graph(root, files)));
+    Ok(Uint32Array::new(found))
 }
 
 pub struct Flush;

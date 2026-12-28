@@ -1,0 +1,622 @@
+namespace wism.rust
+
+priv const IS_RANGE: u8 = 1
+priv const IS_COMPARISON: u8 = 2
+priv const IS_BLOCK: u8 = 4
+priv const IS_BRACED_MACRO: u8 = 16
+
+priv const P_JUMP: u8 = 0
+priv const P_ASSIGN: u8 = 1
+priv const P_RANGE: u8 = 2
+priv const P_OR: u8 = 3
+priv const P_AND: u8 = 4
+priv const P_COMPARE: u8 = 6
+priv const P_BIT_OR: u8 = 7
+priv const P_BIT_XOR: u8 = 8
+priv const P_BIT_AND: u8 = 9
+priv const P_SHIFT: u8 = 10
+priv const P_SUM: u8 = 11
+priv const P_PRODUCT: u8 = 12
+priv const P_CAST: u8 = 13
+priv const P_NONE: u8 = 255
+
+@derive(Copy)
+priv struct Operator {
+    precedence: u8
+    len: u8
+}
+
+priv fn doubled(r: Reader, next: u8, single: u8, double: u8) -> Operator {
+    if !is_pair(r, 0, next, next) {
+        return if is_pair(r, 0, next, '=') { Operator { precedence: P_ASSIGN, len: 2 } } else { Operator { precedence: single, len: 1 } }
+    }
+    Operator { precedence: double, len: 2 }
+}
+
+priv fn operator(r: Reader) -> Operator {
+    let next = kind(r, 0)
+    if next < '!' || next == IDENT || is_closer(next) || next == ',' || next == ';' || next == '.' {
+        return Operator { precedence: P_NONE, len: 0 }
+    }
+    if next == '&' {
+        return if is_pair(r, 0, '&', '=') { Operator { precedence: P_ASSIGN, len: 2 } } else { doubled(r, '&', P_BIT_AND, P_AND) }
+    }
+    if next == '|' {
+        return if is_pair(r, 0, '|', '=') { Operator { precedence: P_ASSIGN, len: 2 } } else { doubled(r, '|', P_BIT_OR, P_OR) }
+    }
+    if next == '<' || next == '>' {
+        if is_triple(r, next, next, '=') { return Operator { precedence: P_ASSIGN, len: 3 } }
+        if is_pair(r, 0, next, next) { return Operator { precedence: P_SHIFT, len: 2 } }
+        if is_pair(r, 0, next, '=') { return Operator { precedence: P_COMPARE, len: 2 } }
+        if is_pair(r, 0, '<', '-') { return Operator { precedence: P_NONE, len: 0 } }
+        return Operator { precedence: P_COMPARE, len: 1 }
+    }
+    if next == '=' || next == '!' {
+        return if is_pair(r, 0, next, '=') { Operator { precedence: P_COMPARE, len: 2 } } else { Operator { precedence: P_NONE, len: 0 } }
+    }
+    let precedence = if next == '+' || next == '-' {
+        P_SUM
+    } else if next == '*' || next == '/' || next == '%' {
+        P_PRODUCT
+    } else if next == '^' {
+        P_BIT_XOR
+    } else {
+        P_NONE
+    }
+    if precedence == P_NONE { return Operator { precedence, len: 0 } }
+    if is_pair(r, 0, next, '=') { return Operator { precedence: P_ASSIGN, len: 2 } }
+    if is_pair(r, 0, '-', '>') { return Operator { precedence: P_NONE, len: 0 } }
+    Operator { precedence, len: 1 }
+}
+
+priv fn is_assignment(r: Reader) -> bool { kind(r, 0) == '=' && !is_pair(r, 0, '=', '>') }
+
+priv fn precedence_ahead(r: Reader) -> u8 {
+    let found = operator(r)
+    if found.precedence != P_NONE { return found.precedence }
+    if is_assignment(r) { return P_ASSIGN }
+    if is_dots(r, 0) { return P_RANGE }
+    if key(r, 0) == K_AS { P_CAST } else { P_JUMP }
+}
+
+priv fn expression(mut r: Reader) -> u8 fails { Refusal } { full_expression(mut r, true)? }
+
+priv fn full_expression(mut r: Reader, allows_struct: bool) -> u8 fails { Refusal } {
+    let left = unary(mut r, allows_struct)?
+    climb(mut r, left, allows_struct, P_JUMP)?
+}
+
+priv fn climb(mut r: Reader, start: u8, allows_struct: bool, base: u8) -> u8 fails { Refusal } {
+    let left = start
+    while left & IS_RANGE == 0 {
+        let found = operator(r)
+        if found.precedence != P_NONE {
+            if found.precedence < base { break }
+            let compares = found.precedence == P_COMPARE
+            if compares && left & IS_COMPARISON != 0 { fail Refusal.Invalid }
+            r.at += found.len.to_u64()
+            let right = right_side(mut r, allows_struct, found.precedence)? & ENDS_IN_BRACE
+            left = if compares { right | IS_COMPARISON } else { right }
+        } else if P_ASSIGN >= base && is_assignment(r) {
+            r.at += 1
+            left = right_side(mut r, allows_struct, P_ASSIGN)? & ENDS_IN_BRACE
+        } else if P_RANGE >= base && is_dots(r, 0) {
+            left = range(mut r, allows_struct)?
+        } else if P_CAST >= base && key(r, 0) == K_AS {
+            r.at += 1
+            left = type_of(mut r, false)? & ENDS_IN_BRACE
+            if is_dot(r) || kind(r, 0) == '?' || kind(r, 0) == '[' || kind(r, 0) == '(' { fail Refusal.Invalid }
+        } else if is_pair(r, 0, '<', '-') {
+            fail Refusal.Invalid
+        } else {
+            break
+        }
+    }
+    left
+}
+
+priv fn right_side(mut r: Reader, allows_struct: bool, precedence: u8) -> u8 fails { Refusal } {
+    let right = unary(mut r, allows_struct)?
+    while true {
+        let next = precedence_ahead(r)
+        if next < precedence || (next == precedence && precedence != P_ASSIGN) { break }
+        let before = r.at
+        right = climb(mut r, right, allows_struct, next)?
+        if r.at == before { break }
+    }
+    right
+}
+
+priv fn range(mut r: Reader, allows_struct: bool) -> u8 fails { Refusal } {
+    if is_triple(r, '.', '.', '.') { fail Refusal.Invalid }
+    let is_closed = is_triple(r, '.', '.', '=')
+    r.at += if is_closed { 3 } else { 2 }
+    if !is_closed && ends_range(r, allows_struct) { return IS_RANGE }
+    IS_RANGE | (right_side(mut r, allows_struct, P_RANGE)? & ENDS_IN_BRACE)
+}
+
+priv fn ends_range(r: Reader, allows_struct: bool) -> bool {
+    let next = kind(r, 0)
+    if is_closer(next) || next == ',' || next == ';' || next == '?' || next == '=' || next == '+' || next == '/' || next == '%' || next == '^' || next == '>' {
+        return true
+    }
+    if next == '{' { return !allows_struct }
+    is_dot(r)
+        || is_pair(r, 0, '<', '=')
+        || is_pair(r, 0, '!', '=')
+        || is_pair(r, 0, '-', '=')
+        || is_pair(r, 0, '*', '=')
+        || is_pair(r, 0, '&', '=')
+        || is_pair(r, 0, '|', '=')
+        || is_triple(r, '<', '<', '=')
+        || key(r, 0) == K_AS
+}
+
+priv fn unary(mut r: Reader, allows_struct: bool) -> u8 fails { Refusal } {
+    let has_attributes = is_pound(kind(r, 0))
+    if has_attributes { outer_attributes(mut r)? }
+    let next = kind(r, 0)
+    if next == '&' {
+        r.at += 1
+        if key(r, 0) == K_RAW && (key(r, 1) == K_MUT || key(r, 1) == K_CONST) {
+            r.at += 2
+        } else {
+            let _ = eat_key(mut r, K_MUT)
+        }
+        return unary(mut r, allows_struct)? & ENDS_IN_BRACE
+    }
+    if next == '*' || next == '!' || next == '-' {
+        r.at += 1
+        return unary(mut r, allows_struct)? & ENDS_IN_BRACE
+    }
+    let first = atom(mut r, allows_struct)?
+    let found = trailers(mut r, first)?
+    if has_attributes && found & IS_RANGE != 0 { fail Refusal.Invalid }
+    found
+}
+
+priv fn arguments(mut r: Reader) fails { Refusal } {
+    let close = r.tokens[r.at].link.to_u64()
+    r.at += 1
+    while r.at != close {
+        let _ = expression(mut r)?
+        if r.at == close { break }
+        expect(mut r, ',')?
+    }
+    r.at += 1
+}
+
+priv fn check_index(r: Reader, token: Token) fails { Refusal } {
+    let from = token.start.to_u64()
+    let to = token.end.to_u64()
+    if to - from > 9 { fail Refusal.Unsure }
+    for i in from..to {
+        if r.text[i] < '0' || r.text[i] > '9' { fail Refusal.Unsure }
+    }
+}
+
+priv fn member(mut r: Reader) -> bool fails { Refusal } {
+    if is_ident(r, 0) {
+        r.at += 1
+        return true
+    }
+    if kind(r, 0) != INT { fail Refusal.Invalid }
+    check_index(r, r.tokens[r.at])?
+    r.at += 1
+    false
+}
+
+priv fn eat_float_member(mut r: Reader) -> bool fails { Refusal } {
+    let token = r.tokens[r.at]
+    let to = token.end.to_u64()
+    let points: u64 = 0
+    for i in token.start.to_u64()..to {
+        let c = r.text[i]
+        if c == '.' { points += 1 } else if c < '0' || c > '9' { fail Refusal.Unsure }
+    }
+    if points != 1 || to - token.start.to_u64() > 9 { fail Refusal.Unsure }
+    r.at += 1
+    r.text[to - 1] != '.'
+}
+
+priv fn trailers(mut r: Reader, start: u8) -> u8 fails { Refusal } {
+    let found = start
+    while true {
+        let next = kind(r, 0)
+        if next == '.' {
+            if found & IS_RANGE != 0 || is_dots(r, 0) { break }
+            r.at += 1
+            found = 0
+            if kind(r, 0) == FLOAT && eat_float_member(mut r)? { continue }
+            if eat_key(mut r, K_AWAIT) { continue }
+            let is_named = member(mut r)?
+            if is_named && is_colons(r, 0) {
+                let _ = generic_arguments(mut r)?
+                if kind(r, 0) != '(' { fail Refusal.Invalid }
+            }
+            if is_named && kind(r, 0) == '(' { arguments(mut r)? }
+        } else if next == '(' {
+            arguments(mut r)?
+            found = 0
+        } else if next == '[' {
+            let close = r.tokens[r.at].link.to_u64()
+            r.at += 1
+            let _ = expression(mut r)?
+            close_group(mut r, close)?
+            found = 0
+        } else if next == '?' && found & IS_RANGE == 0 {
+            r.at += 1
+            found = 0
+        } else {
+            break
+        }
+    }
+    found
+}
+
+priv fn atom(mut r: Reader, allows_struct: bool) -> u8 fails { Refusal } {
+    let next = kind(r, 0)
+    if next == IDENT {
+        let word = key(r, 0)
+        if word == K_BUILTIN && is_pound(kind(r, 1)) { fail Refusal.Unsure }
+        if !is_keyword(word) || is_root_key(word) || word == K_SELF_TYPE { return path_expression(mut r, allows_struct)? }
+        return keyword_expression(mut r, word, allows_struct)?
+    }
+    if next >= STR && next <= C_STR {
+        r.at += 1
+        return 0
+    }
+    if next == '(' { return paren_expression(mut r)? }
+    if next == '[' { return array_expression(mut r)? }
+    if next == '{' {
+        body(mut r)?
+        return IS_BLOCK | ENDS_IN_BRACE
+    }
+    if next == '|' { return closure(mut r, allows_struct)? }
+    if next == '<' || is_colons(r, 0) { return path_expression(mut r, allows_struct)? }
+    if is_dots(r, 0) { return range(mut r, allows_struct)? }
+    if next == LIFETIME { return labeled_expression(mut r)? }
+    fail Refusal.Invalid
+}
+
+priv fn keyword_expression(mut r: Reader, word: u8, allows_struct: bool) -> u8 fails { Refusal } {
+    let next = kind(r, 1)
+    let word_after = key(r, 1)
+    if word == K_TRUE || word == K_FALSE || word == K_UNDERSCORE {
+        r.at += 1
+        return 0
+    }
+    if word == K_IF { return if_expression(mut r)? }
+    if word == K_MATCH { return match_expression(mut r)? }
+    if word == K_LET {
+        r.at += 1
+        let _ = patterns(mut r, false)?
+        expect(mut r, '=')?
+        let left = unary(mut r, allows_struct)?
+        return climb(mut r, left, allows_struct, P_COMPARE)? & ENDS_IN_BRACE
+    }
+    if word == K_RETURN || word == K_YIELD {
+        r.at += 1
+        return if starts_expression(r) { expression(mut r)? & ENDS_IN_BRACE } else { 0 }
+    }
+    if word == K_BREAK {
+        r.at += 1
+        if eat_lifetime(mut r) && is_colon(r, 0) { fail Refusal.Invalid }
+        let has_value = starts_expression(r) && (allows_struct || kind(r, 0) != '{')
+        return if has_value { expression(mut r)? & ENDS_IN_BRACE } else { 0 }
+    }
+    if word == K_CONTINUE {
+        r.at += 1
+        let _ = eat_lifetime(mut r)
+        return 0
+    }
+    if word == K_FOR && !starts_generics(r, 1) { return for_expression(mut r)? }
+    if word == K_WHILE {
+        r.at += 1
+        let _ = full_expression(mut r, false)?
+        body(mut r)?
+        return IS_BLOCK | ENDS_IN_BRACE
+    }
+    if word == K_LOOP || word == K_UNSAFE || (word == K_CONST && next == '{') {
+        r.at += 1
+        body(mut r)?
+        return IS_BLOCK | ENDS_IN_BRACE
+    }
+    if word == K_ASYNC && (next == '{' || (word_after == K_MOVE && kind(r, 2) == '{')) {
+        r.at += if next == '{' { 1 } else { 2 }
+        block(mut r)?
+        return ENDS_IN_BRACE
+    }
+    if word == K_TRY {
+        if next == '{' {
+            r.at += 1
+            block(mut r)?
+            return IS_BLOCK | ENDS_IN_BRACE
+        }
+        if next == '!' || is_colons(r, 1) { return path_expression(mut r, allows_struct)? }
+        fail Refusal.Invalid
+    }
+    if word == K_BECOME { fail Refusal.Unsure }
+    if word == K_MOVE || word == K_FOR || word == K_CONST || (word == K_ASYNC && (next == '|' || word_after == K_MOVE)) {
+        return closure(mut r, allows_struct)?
+    }
+    fail Refusal.Invalid
+}
+
+priv fn starts_expression(r: Reader) -> bool {
+    let next = kind(r, 0)
+    if next == IDENT { return key(r, 0) != K_AS }
+    if next == '(' || next == '[' || next == '{' || next == LIFETIME || is_pound(next) { return true }
+    if next >= STR && next <= C_STR { return true }
+    if next == '!' { return !is_pair(r, 0, '!', '=') }
+    if next == '-' { return !is_pair(r, 0, '-', '=') && !is_pair(r, 0, '-', '>') }
+    if next == '*' { return !is_pair(r, 0, '*', '=') }
+    if next == '|' { return !is_pair(r, 0, '|', '=') }
+    if next == '&' { return !is_pair(r, 0, '&', '=') }
+    if next == '<' { return !is_pair(r, 0, '<', '=') && !is_triple(r, '<', '<', '=') }
+    is_dots(r, 0) || is_colons(r, 0)
+}
+
+priv fn path_expression(mut r: Reader, allows_struct: bool) -> u8 fails { Refusal } {
+    let found = qualified_path(mut r, true)?
+    let next = kind(r, 0)
+    if next == '!' && !found.is_qualified && found.is_plain && !is_pair(r, 0, '!', '=') {
+        r.at += 1
+        return if macro_body(mut r, found)? { IS_BRACED_MACRO | ENDS_IN_BRACE } else { 0 }
+    }
+    if next != '{' || !allows_struct { return 0 }
+    let close = r.tokens[r.at].link.to_u64()
+    r.at += 1
+    while r.at != close {
+        if is_dots(r, 0) {
+            r.at += 2
+            if r.at != close { let _ = expression(mut r)? }
+            break
+        }
+        outer_attributes(mut r)?
+        let is_named = member(mut r)?
+        if !is_named || kind(r, 0) == ':' {
+            expect(mut r, ':')?
+            let _ = expression(mut r)?
+        }
+        if r.at == close { break }
+        expect(mut r, ',')?
+    }
+    close_group(mut r, close)?
+    ENDS_IN_BRACE
+}
+
+priv fn paren_expression(mut r: Reader) -> u8 fails { Refusal } {
+    arguments(mut r)?
+    0
+}
+
+priv fn array_expression(mut r: Reader) -> u8 fails { Refusal } {
+    let close = r.tokens[r.at].link.to_u64()
+    r.at += 1
+    if r.at == close {
+        r.at += 1
+        return 0
+    }
+    let _ = expression(mut r)?
+    if eat(mut r, ';') {
+        let _ = expression(mut r)?
+    } else {
+        while eat(mut r, ',') {
+            if r.at == close { break }
+            let _ = expression(mut r)?
+        }
+    }
+    close_group(mut r, close)?
+    0
+}
+
+priv fn if_expression(mut r: Reader) -> u8 fails { Refusal } {
+    while true {
+        expect_key(mut r, K_IF)?
+        let _ = full_expression(mut r, false)?
+        block(mut r)?
+        if !eat_key(mut r, K_ELSE) { break }
+        if key(r, 0) != K_IF {
+            block(mut r)?
+            break
+        }
+    }
+    IS_BLOCK | ENDS_IN_BRACE
+}
+
+priv fn for_expression(mut r: Reader) -> u8 fails { Refusal } {
+    r.at += 1
+    let _ = patterns(mut r, false)?
+    expect_key(mut r, K_IN)?
+    let _ = full_expression(mut r, false)?
+    body(mut r)?
+    IS_BLOCK | ENDS_IN_BRACE
+}
+
+priv fn match_expression(mut r: Reader) -> u8 fails { Refusal } {
+    r.at += 1
+    let _ = full_expression(mut r, false)?
+    if kind(r, 0) != '{' { fail Refusal.Invalid }
+    let close = r.tokens[r.at].link.to_u64()
+    r.at += 1
+    inner_attributes(mut r)?
+    while r.at != close {
+        outer_attributes(mut r)?
+        let _ = patterns(mut r, true)?
+        if !is_pair(r, 0, '=', '>') { fail Refusal.Invalid }
+        r.at += 2
+        let arm = leading_expression(mut r)?
+        if !eat(mut r, ',') && arm & IS_BLOCK == 0 && r.at != close { fail Refusal.Invalid }
+    }
+    r.at += 1
+    IS_BLOCK | ENDS_IN_BRACE
+}
+
+priv fn labeled_expression(mut r: Reader) -> u8 fails { Refusal } {
+    r.at += 1
+    expect(mut r, ':')?
+    let word = key(r, 0)
+    if word == K_FOR { return for_expression(mut r)? }
+    if word == K_WHILE || word == K_LOOP { return keyword_expression(mut r, word, true)? }
+    body(mut r)?
+    IS_BLOCK | ENDS_IN_BRACE
+}
+
+priv fn closure(mut r: Reader, allows_struct: bool) -> u8 fails { Refusal } {
+    if key(r, 0) == K_FOR { bound_lifetimes(mut r)? }
+    let _ = eat_key(mut r, K_CONST)
+    let _ = eat_key(mut r, K_ASYNC)
+    let _ = eat_key(mut r, K_MOVE)
+    expect(mut r, '|')?
+    while kind(r, 0) != '|' {
+        outer_attributes(mut r)?
+        let _ = pattern(mut r)?
+        if eat(mut r, ':') { let _ = type_of(mut r, true)? }
+        if kind(r, 0) == '|' { break }
+        expect(mut r, ',')?
+    }
+    r.at += 1
+    if !is_pair(r, 0, '-', '>') { return full_expression(mut r, allows_struct)? & ENDS_IN_BRACE }
+    r.at += 2
+    let _ = type_of(mut r, true)?
+    block(mut r)?
+    ENDS_IN_BRACE
+}
+
+priv fn leading_expression(mut r: Reader) -> u8 fails { Refusal } {
+    outer_attributes(mut r)?
+    let next = kind(r, 0)
+    let word = key(r, 0)
+    let is_leading = next == '{'
+        || next == LIFETIME
+        || word == K_IF
+        || word == K_WHILE
+        || word == K_LOOP
+        || word == K_MATCH
+        || word == K_UNSAFE
+        || (word == K_FOR && !starts_generics(r, 1))
+        || ((word == K_TRY || word == K_CONST) && kind(r, 1) == '{')
+    if !is_leading {
+        let left = unary(mut r, true)?
+        return climb(mut r, left, true, P_JUMP)?
+    }
+    let found = atom(mut r, true)?
+    if !is_dot(r) && kind(r, 0) != '?' { return found }
+    let left = trailers(mut r, found)?
+    climb(mut r, left, true, P_JUMP)?
+}
+
+priv fn block(mut r: Reader) fails { Refusal } {
+    if kind(r, 0) != '{' { fail Refusal.Invalid }
+    let close = r.tokens[r.at].link.to_u64()
+    r.at += 1
+    statements(mut r, close)?
+}
+
+priv fn body(mut r: Reader) fails { Refusal } {
+    if kind(r, 0) != '{' { fail Refusal.Invalid }
+    let close = r.tokens[r.at].link.to_u64()
+    r.at += 1
+    inner_attributes(mut r)?
+    statements(mut r, close)?
+}
+
+priv fn statements(mut r: Reader, close: u64) fails { Refusal } {
+    let outer = enter(mut r, SCOPE_BLOCK, WORD_EMPTY, NONE, false)
+    while true {
+        while eat(mut r, ';') {}
+        if r.at == close { break }
+        let needs_semicolon = statement(mut r)?
+        if r.at == close { break }
+        if needs_semicolon { fail Refusal.Invalid }
+    }
+    r.at += 1
+    r.scope = outer
+}
+
+priv fn is_macro_call(r: Reader) -> u64 {
+    let at = r.at
+    if is_colons(r, 0) { at += 2 }
+    while is_mod_segment(r.tokens[at]) {
+        at += 1
+        if !is_pair_at(r.tokens, at, ':', ':') { return if r.tokens[at].kind == '!' { at } else { 0 } }
+        at += 2
+    }
+    0
+}
+
+priv fn statement(mut r: Reader) -> bool fails { Refusal } {
+    let before = mark(r)
+    let start = r.at
+    outer_attributes(mut r)?
+    let bang = is_macro_call(r)
+    if bang > 0 {
+        let next = r.tokens[bang + 1]
+        if is_name(next) || next.key == K_TRY {
+            item(mut r, before, start)?
+            mark_items(mut r)
+            return false
+        }
+        if next.kind == '{' {
+            let after = next.link.to_u64() + 1
+            let is_continued = r.tokens[after].kind == '?' || (r.tokens[after].kind == '.' && !is_pair_at(r.tokens, after, '.', '.'))
+            if !is_continued {
+                let found = mod_path(mut r)?
+                r.at += 1
+                let _ = macro_body(mut r, found)?
+                let _ = eat(mut r, ';')
+                return false
+            }
+        }
+    }
+    if key(r, 0) == K_LET {
+        local(mut r)?
+        return false
+    }
+    if starts_item(r) {
+        item(mut r, before, start)?
+        mark_items(mut r)
+        return false
+    }
+    let found = leading_expression(mut r)?
+    if eat(mut r, ';') { return false }
+    found & (IS_BLOCK | IS_BRACED_MACRO) == 0
+}
+
+priv fn mark_items(mut r: Reader) {
+    if r.quiet == 0 { r.source.scopes[r.scope.to_u64()].has_items = true }
+}
+
+priv fn local(mut r: Reader) fails { Refusal } {
+    r.at += 1
+    let _ = pattern(mut r)?
+    if eat(mut r, ':') { let _ = type_of(mut r, true)? }
+    if eat(mut r, '=') {
+        let value = expression(mut r)?
+        if value & ENDS_IN_BRACE == 0 && eat_key(mut r, K_ELSE) { block(mut r)? }
+    }
+    expect(mut r, ';')?
+}
+
+priv fn starts_item(r: Reader) -> bool {
+    let word = key(r, 0)
+    if word == 0 { return false }
+    let next = kind(r, 1)
+    let word_after = key(r, 1)
+    if word < K_UNDERSCORE {
+        return (word == K_UNION && is_ident(r, 1))
+            || (word == K_AUTO && word_after == K_TRAIT)
+            || (word == K_DEFAULT && (word_after == K_UNSAFE || word_after == K_IMPL))
+    }
+    if word == K_PUB || word == K_EXTERN || word == K_USE || word == K_FN || word == K_MOD || word == K_TYPE || word == K_STRUCT || word == K_ENUM || word == K_TRAIT || word == K_IMPL || word == K_MACRO {
+        return true
+    }
+    if word == K_CRATE { return !is_colons(r, 1) }
+    if word == K_STATIC { return word_after == K_MUT || is_ident(r, 1) }
+    if word == K_UNSAFE { return next != '{' }
+    if word == K_ASYNC { return word_after == K_UNSAFE || word_after == K_EXTERN || word_after == K_FN }
+    if word != K_CONST { return false }
+    if next == '{' || next == '|' || word_after == K_STATIC || word_after == K_MOVE { return false }
+    word_after != K_ASYNC || key(r, 2) == K_UNSAFE || key(r, 2) == K_EXTERN || key(r, 2) == K_FN
+}

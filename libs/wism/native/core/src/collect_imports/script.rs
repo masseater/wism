@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use oxc_resolver::{Resolution, ResolveError, ResolveOptions, Resolver, TsconfigDiscovery};
 
 use crate::import::{Collected, Edge, Problem, Target};
-use crate::read_script::{Form, Request, requests};
+use crate::read_script::{Form, Request, Unparsed, requests};
 use crate::text::{Lines, Position};
 
 const EXTENSIONS: [&str; 5] = [".ts", ".tsx", ".d.ts", ".js", ".jsx"];
@@ -33,6 +33,12 @@ const DECLARATIONS: [(&str, &[&str]); 3] = [
 ];
 const PACKAGES: &str = "node_modules";
 const VERBATIM: &str = r"\\?\";
+
+#[derive(Default)]
+pub struct Found {
+    pub imports: Vec<(Request, String)>,
+    pub problems: Vec<Problem>,
+}
 
 pub struct Scripts {
     root: PathBuf,
@@ -196,42 +202,54 @@ impl Scripts {
         found.map(|found| running(found.into_path_buf()))
     }
 
+    pub fn find(&self, path: &str, text: &str) -> Result<Found, Unparsed> {
+        let requests = requests(path, text)?;
+        if requests.is_empty() {
+            return Ok(Found::default());
+        }
+        let file = self.root.join(path);
+        let mut found = Found {
+            problems: self.settings(&file),
+            ..Found::default()
+        };
+        for request in requests {
+            match self.resolve(&file, &request) {
+                Ok(reached) => found
+                    .imports
+                    .extend(self.relative(&reached).map(|target| (request, target))),
+                Err(error) => found.problems.extend(self.broken(&error)),
+            }
+        }
+        Ok(found)
+    }
+
     #[must_use]
     pub fn read(&self, path: &str, text: &str) -> Collected {
         let lines = Lines::new(text);
-        let found = match requests(path, text) {
-            Ok(found) => found,
-            Err(unparsed) => {
-                let at = lines.position(unparsed.offset);
-                return Collected {
-                    problems: vec![Problem::syntax(path, at, unparsed.reason)],
-                    ..Collected::default()
-                };
-            }
-        };
-        if found.is_empty() {
-            return Collected::default();
-        }
-        let file = self.root.join(path);
-        let mut read = Collected {
-            problems: self.settings(&file),
-            ..Collected::default()
-        };
-        for request in found {
-            match self.resolve(&file, &request) {
-                Ok(reached) => read
-                    .edges
-                    .extend(self.relative(&reached).map(|target| Edge {
+        match self.find(path, text) {
+            Ok(Found { imports, problems }) => Collected {
+                edges: imports
+                    .into_iter()
+                    .map(|(request, target)| Edge {
                         from: path.to_owned(),
                         at: lines.position(request.offset),
                         wildcard: request.wildcard,
                         specifier: request.specifier,
                         target: Target::File(target),
-                    })),
-                Err(error) => read.problems.extend(self.broken(&error)),
-            }
+                    })
+                    .collect(),
+                problems,
+                ..Collected::default()
+            },
+            Err(unparsed) => Collected {
+                problems: vec![Problem::syntax(
+                    path,
+                    lines.position(unparsed.offset),
+                    unparsed.reason,
+                )],
+                ..Collected::default()
+            },
         }
-        read
     }
 }
 

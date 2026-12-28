@@ -1,0 +1,35 @@
+namespace wism
+
+@derive(Copy)
+priv struct Place {
+    line: u32
+    column: u32
+    start: u64
+    at: u64
+}
+
+priv fn first_place() -> Place { Place { line: 1, column: 1, start: 0, at: 0 } }
+
+priv fn width(text: [u8], from: u64, to: u64) -> u64 {
+    let units: u64 = 0
+    for i in from..to {
+        let c = text[i]
+        if c & 0xc0 != 0x80 { units += if c >= 0xf0 { 2 } else { 1 } }
+    }
+    units
+}
+
+priv fn place_after(text: [u8], before: Place, at: u64) -> Place {
+    let passed = std.bytes.count_byte(text[before.at..at], '\n')
+    let start = before.start
+    if passed > 0 {
+        start = at
+        while text[start - 1] != '\n' { start -= 1 }
+    }
+    Place {
+        line: before.line + passed.to_u32(),
+        column: (width(text, start, at) + 1).to_u32(),
+        start,
+        at,
+    }
+}

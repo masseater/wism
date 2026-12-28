@@ -1,0 +1,366 @@
+namespace wism.rust
+
+priv const TYPE_PATH: u8 = 1
+priv const TYPE_NAME: u8 = 2
+priv const TYPE_BOUND: u8 = 4
+priv const ENDS_IN_BRACE: u8 = 8
+priv const BOUND_IS_TRAIT: u8 = 16
+
+priv fn brace_flag(is_brace: bool) -> u8 { if is_brace { ENDS_IN_BRACE } else { 0 } }
+
+priv fn return_type(mut r: Reader, allows_plus: bool) -> u8 fails { Refusal } {
+    if !is_pair(r, 0, '-', '>') { return 0 }
+    r.at += 2
+    type_of(mut r, allows_plus)? & ENDS_IN_BRACE
+}
+
+priv fn type_of(mut r: Reader, allows_plus: bool) -> u8 fails { Refusal } {
+    let found = kind(r, 0)
+    if found == IDENT {
+        let word = key(r, 0)
+        if !is_keyword(word) || is_root_key(word) || word == K_SELF_TYPE {
+            return path_type(mut r, allows_plus, false)?
+        }
+        return keyword_type(mut r, word, allows_plus)?
+    }
+    if found == '&' {
+        r.at += 1
+        let _ = eat_lifetime(mut r)
+        let _ = eat_key(mut r, K_MUT)
+        return type_of(mut r, false)? & ENDS_IN_BRACE
+    }
+    if found == '(' { return paren_type(mut r, allows_plus)? }
+    if found == '[' {
+        let close = r.tokens[r.at].link.to_u64()
+        r.at += 1
+        let _ = type_of(mut r, true)?
+        if eat(mut r, ';') { let _ = expression(mut r)? }
+        close_group(mut r, close)?
+        return 0
+    }
+    if found == '<' || (found == ':' && is_colons(r, 0)) { return path_type(mut r, allows_plus, false)? }
+    if found == '*' {
+        r.at += 1
+        if !eat_key(mut r, K_CONST) && !eat_key(mut r, K_MUT) { fail Refusal.Invalid }
+        return type_of(mut r, false)? & ENDS_IN_BRACE
+    }
+    if found == '!' {
+        r.at += 1
+        return 0
+    }
+    if found == LIFETIME { return object_type(mut r, true)? }
+    fail Refusal.Invalid
+}
+
+priv fn keyword_type(mut r: Reader, word: u8, allows_plus: bool) -> u8 fails { Refusal } {
+    if word == K_IMPL {
+        r.at += 1
+        let bounds = many_bounds(mut r, allows_plus, true, true)?
+        if bounds & BOUND_IS_TRAIT == 0 { fail Refusal.Invalid }
+        return bounds & ENDS_IN_BRACE
+    }
+    if word == K_DYN {
+        r.at += 1
+        let before = mark(r)
+        let is_pointer = eat(mut r, '*')
+        let found = object_type(mut r, allows_plus)?
+        if !is_pointer { return found }
+        forget(mut r, before)
+        return brace_flag(last_kind(r) == '}')
+    }
+    if word == K_UNDERSCORE {
+        r.at += 1
+        return 0
+    }
+    if word == K_UNSAFE && kind(r, 1) == '<' {
+        let before = mark(r)
+        r.at += 2
+        while kind(r, 0) != '>' {
+            if !eat_lifetime(mut r) { fail Refusal.Invalid }
+            if kind(r, 0) == '>' { break }
+            expect(mut r, ',')?
+        }
+        r.at += 1
+        let _ = type_of(mut r, allows_plus)?
+        forget(mut r, before)
+        return brace_flag(last_kind(r) == '}')
+    }
+    if word == K_FN || word == K_UNSAFE || word == K_EXTERN { return function_type(mut r)? }
+    if word == K_FOR {
+        bound_lifetimes(mut r)?
+        let next = key(r, 0)
+        if next == K_FN || next == K_UNSAFE || next == K_EXTERN {
+            if next == K_UNSAFE && kind(r, 1) == '<' { return keyword_type(mut r, next, allows_plus)? }
+            return function_type(mut r)?
+        }
+        if kind(r, 0) != IDENT || (is_keyword(next) && !is_root_key(next) && next != K_SELF_TYPE) {
+            fail Refusal.Invalid
+        }
+        return path_type(mut r, allows_plus, true)?
+    }
+    fail Refusal.Invalid
+}
+
+priv fn object_type(mut r: Reader, allows_plus: bool) -> u8 fails { Refusal } {
+    let bounds = many_bounds(mut r, allows_plus, false, false)?
+    if bounds & BOUND_IS_TRAIT == 0 { fail Refusal.Invalid }
+    bounds & ENDS_IN_BRACE
+}
+
+priv fn starts_bound(r: Reader) -> bool {
+    let found = kind(r, 0)
+    found == IDENT || found == '?' || found == LIFETIME || found == '(' || (found == ':' && is_colons(r, 0))
+}
+
+priv fn path_type(mut r: Reader, allows_plus: bool, has_lifetimes: bool) -> u8 fails { Refusal } {
+    if key(r, 0) == K_BUILTIN && is_pound(kind(r, 1)) { fail Refusal.Unsure }
+    let found = qualified_path(mut r, false)?
+    if found.is_qualified { return 0 }
+    if kind(r, 0) == '!' && found.is_plain && !is_pair(r, 0, '!', '=') {
+        r.at += 1
+        return brace_flag(macro_body(mut r, found)?)
+    }
+    if has_lifetimes || (allows_plus && kind(r, 0) == '+') {
+        let last: u8 = TYPE_BOUND
+        while allows_plus && eat(mut r, '+') {
+            last = 0
+            if !starts_bound(r) { break }
+            last = bound(mut r, false, false)? & ENDS_IN_BRACE
+        }
+        return last
+    }
+    if found.count == 1 && !found.is_rooted { TYPE_PATH | TYPE_NAME } else { TYPE_PATH }
+}
+
+@inline
+priv fn close_group(mut r: Reader, close: u64) fails { Refusal } {
+    if r.at != close { fail Refusal.Invalid }
+    r.at += 1
+}
+
+priv fn more_bounds(mut r: Reader, first: u8) -> u8 fails { Refusal } {
+    let last = first
+    while eat(mut r, '+') { last = bound(mut r, false, false)? & ENDS_IN_BRACE }
+    last
+}
+
+priv fn paren_type(mut r: Reader, allows_plus: bool) -> u8 fails { Refusal } {
+    let close = r.tokens[r.at].link.to_u64()
+    r.at += 1
+    if r.at == close {
+        r.at += 1
+        return 0
+    }
+    if kind(r, 0) == LIFETIME {
+        let _ = object_type(mut r, true)?
+        close_group(mut r, close)?
+        return 0
+    }
+    if kind(r, 0) == '?' {
+        let first = trait_bound(mut r, false)?
+        close_group(mut r, close)?
+        return more_bounds(mut r, TYPE_BOUND | (first & ENDS_IN_BRACE))?
+    }
+    let first = type_of(mut r, true)?
+    if kind(r, 0) == ',' {
+        while eat(mut r, ',') {
+            if r.at == close { break }
+            let _ = type_of(mut r, true)?
+        }
+        close_group(mut r, close)?
+        return 0
+    }
+    close_group(mut r, close)?
+    if allows_plus && kind(r, 0) == '+' && first & (TYPE_PATH | TYPE_BOUND) != 0 {
+        return more_bounds(mut r, 0)?
+    }
+    0
+}
+
+priv fn abi(mut r: Reader) -> bool {
+    if !eat_key(mut r, K_EXTERN) { return false }
+    let _ = eat(mut r, STR)
+    true
+}
+
+priv fn function_type(mut r: Reader) -> u8 fails { Refusal } {
+    let _ = eat_key(mut r, K_UNSAFE)
+    let _ = abi(mut r)
+    expect_key(mut r, K_FN)?
+    if kind(r, 0) != '(' { fail Refusal.Invalid }
+    let close = r.tokens[r.at].link.to_u64()
+    r.at += 1
+    let is_first = true
+    while r.at != close {
+        outer_attributes(mut r)?
+        let has_name = is_ident(r, 0) || key(r, 0) == K_UNDERSCORE
+        let ahead: u64 = if has_name && is_colon(r, 1) { 2 } else { 0 }
+        if is_dots(r, ahead) && is_dots(r, ahead + 1) {
+            r.at += ahead + 3
+            let _ = eat(mut r, ',')
+            break
+        }
+        if is_first && key(r, 0) == K_MUT && key(r, 1) == K_SELF { fail Refusal.Unsure }
+        r.at += if ahead > 0 || (is_first && key(r, 0) == K_SELF && is_colon(r, 1)) { 2 } else { 0 }
+        let _ = type_of(mut r, true)?
+        is_first = false
+        if r.at == close { break }
+        expect(mut r, ',')?
+    }
+    close_group(mut r, close)?
+    return_type(mut r, false)?
+}
+
+priv fn many_bounds(mut r: Reader, allows_plus: bool, allows_capture: bool, allows_const: bool) -> u8 fails { Refusal } {
+    let seen: u8 = 0
+    while true {
+        let last = bound(mut r, allows_capture, allows_const)?
+        seen = (seen & BOUND_IS_TRAIT) | last
+        if !allows_plus || !eat(mut r, '+') { break }
+        if !starts_bound(r) && !(allows_const && kind(r, 0) == '[') { break }
+    }
+    seen
+}
+
+priv fn bound(mut r: Reader, allows_capture: bool, allows_const: bool) -> u8 fails { Refusal } {
+    if eat_lifetime(mut r) { return 0 }
+    if eat_key(mut r, K_USE) {
+        expect(mut r, '<')?
+        while kind(r, 0) != '>' {
+            if kind(r, 0) != LIFETIME && !is_ident(r, 0) && key(r, 0) != K_SELF_TYPE { fail Refusal.Invalid }
+            r.at += 1
+            if kind(r, 0) == '>' { break }
+            expect(mut r, ',')?
+        }
+        r.at += 1
+        if !allows_capture { fail Refusal.Invalid }
+        return 0
+    }
+    if kind(r, 0) != '(' { return trait_bound(mut r, allows_const)? }
+    let close = r.tokens[r.at].link.to_u64()
+    r.at += 1
+    let found = trait_bound(mut r, allows_const)?
+    close_group(mut r, close)?
+    found
+}
+
+priv fn trait_bound(mut r: Reader, allows_const: bool) -> u8 fails { Refusal } {
+    let before = mark(r)
+    let has_lifetimes = key(r, 0) == K_FOR
+    if has_lifetimes { bound_lifetimes(mut r)? }
+    let is_const = kind(r, 0) == '[' || key(r, 0) == K_CONST
+    if kind(r, 0) == '[' {
+        if key(r, 1) != K_CONST || kind(r, 2) != ']' { fail Refusal.Invalid }
+        r.at += 3
+    } else if is_const {
+        r.at += 1
+    }
+    if is_const && !allows_const { fail Refusal.Invalid }
+    if eat(mut r, '?') && (has_lifetimes || key(r, 0) == K_FOR) { fail Refusal.Invalid }
+    let found = path(mut r, false)?
+    let ends: u8 = 0
+    if !found.has_arguments && (kind(r, 0) == '(' || (is_colons(r, 0) && kind(r, 2) == '(')) {
+        let _ = eat_colons(mut r)
+        let close = r.tokens[r.at].link.to_u64()
+        r.at += 1
+        while r.at != close {
+            let _ = type_of(mut r, true)?
+            if r.at == close { break }
+            expect(mut r, ',')?
+        }
+        r.at += 1
+        ends = return_type(mut r, false)?
+    }
+    if !is_const { return BOUND_IS_TRAIT | ends }
+    forget(mut r, before)
+    BOUND_IS_TRAIT | brace_flag(last_kind(r) == '}')
+}
+
+priv fn bound_lifetimes(mut r: Reader) fails { Refusal } {
+    r.at += 1
+    expect(mut r, '<')?
+    while kind(r, 0) != '>' {
+        outer_attributes(mut r)?
+        generic_parameter(mut r)?
+        if kind(r, 0) == '>' { break }
+        expect(mut r, ',')?
+    }
+    r.at += 1
+}
+
+priv fn generic_parameter(mut r: Reader) fails { Refusal } {
+    if eat_lifetime(mut r) {
+        if !eat(mut r, ':') { return }
+        while !is_ended(r) && kind(r, 0) != ',' && kind(r, 0) != '>' {
+            if !eat_lifetime(mut r) { fail Refusal.Invalid }
+            if !eat(mut r, '+') { break }
+        }
+        return
+    }
+    if eat_key(mut r, K_CONST) {
+        let _ = expect_name(mut r)?
+        expect(mut r, ':')?
+        let _ = type_of(mut r, true)?
+        if eat(mut r, '=') { const_argument(mut r)? }
+        return
+    }
+    let _ = expect_name(mut r)?
+    if eat(mut r, ':') {
+        while !is_ended(r) && kind(r, 0) != ',' && kind(r, 0) != '>' && kind(r, 0) != '=' {
+            let _ = bound(mut r, false, true)?
+            if !eat(mut r, '+') { break }
+        }
+    }
+    if eat(mut r, '=') { let _ = type_of(mut r, true)? }
+}
+
+priv fn generics(mut r: Reader) -> bool fails { Refusal } {
+    if !eat(mut r, '<') { return false }
+    while kind(r, 0) != '>' {
+        outer_attributes(mut r)?
+        if !eat_key(mut r, K_UNDERSCORE) { generic_parameter(mut r)? }
+        if kind(r, 0) == '>' { break }
+        expect(mut r, ',')?
+    }
+    r.at += 1
+    true
+}
+
+priv fn starts_generics(r: Reader, ahead: u64) -> bool {
+    if kind(r, ahead) != '<' { return false }
+    let next = kind(r, ahead + 1)
+    if next == '>' || is_pound(next) || key(r, ahead + 1) == K_CONST { return true }
+    if next != LIFETIME && !is_ident(r, ahead + 1) { return false }
+    let after = kind(r, ahead + 2)
+    after == '>' || after == ',' || after == '=' || is_colon(r, ahead + 2)
+}
+
+priv fn ends_predicates(r: Reader) -> bool {
+    let next = kind(r, 0)
+    is_closer(next) || next == '{' || next == ',' || next == ';' || next == '=' || is_colon(r, 0)
+}
+
+priv fn where_clause(mut r: Reader) -> bool fails { Refusal } {
+    if !eat_key(mut r, K_WHERE) { return false }
+    if starts_generics(r, 0) { fail Refusal.Invalid }
+    while !ends_predicates(r) {
+        outer_attributes(mut r)?
+        if kind(r, 0) == LIFETIME && kind(r, 1) == ':' {
+            r.at += 2
+            while !ends_predicates(r) && kind(r, 0) != ':' {
+                if !eat_lifetime(mut r) { fail Refusal.Invalid }
+                if !eat(mut r, '+') { break }
+            }
+        } else {
+            if key(r, 0) == K_FOR { bound_lifetimes(mut r)? }
+            let _ = type_of(mut r, true)?
+            expect(mut r, ':')?
+            while !ends_predicates(r) {
+                let _ = bound(mut r, false, true)?
+                if !eat(mut r, '+') { break }
+            }
+        }
+        if !eat(mut r, ',') { break }
+    }
+    true
+}

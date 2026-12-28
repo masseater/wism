@@ -400,7 +400,7 @@ fn without_shebang(text: &str) -> Cow<'_, str> {
         .map_or(Cow::Borrowed(text), |rest| Cow::Owned(format!("//{rest}")))
 }
 
-fn parse(text: &str) -> Result<syn::File, (usize, String)> {
+pub fn parse(text: &str) -> Result<syn::File, (usize, String)> {
     let tokens: TokenStream = without_shebang(text)
         .parse()
         .map_err(|error: LexError| (error.span().byte_range().start, error.to_string()))?;
