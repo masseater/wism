@@ -19,8 +19,13 @@ pub struct Tokens<'t> {
     has_errors: bool,
 }
 
-const fn opens(kind: SyntaxKind) -> bool {
-    matches!(kind, T!['('] | T!['['] | T!['{'])
+const fn closer_of(kind: SyntaxKind) -> Option<SyntaxKind> {
+    match kind {
+        T!['('] => Some(T![')']),
+        T!['['] => Some(T![']']),
+        T!['{'] => Some(T!['}']),
+        _ => None,
+    }
 }
 
 const fn closes(kind: SyntaxKind) -> bool {
@@ -31,7 +36,8 @@ impl<'t> Tokens<'t> {
     pub fn new(text: &'t str) -> Self {
         let lexed = LexedStr::new(EDITION, text);
         let mut list: Vec<Token> = Vec::with_capacity(lexed.len());
-        let mut open: Vec<usize> = Vec::new();
+        let mut open: Vec<(usize, SyntaxKind)> = Vec::new();
+        let mut has_errors = lexed.errors().next().is_some();
         for index in 0..lexed.len() {
             let kind = lexed.kind(index);
             if kind.is_trivia() {
@@ -40,13 +46,16 @@ impl<'t> Tokens<'t> {
             let Range { start, end } = lexed.text_range(index);
             let at = list.len();
             let mut link = at;
-            if opens(kind) {
-                open.push(at);
-            } else if closes(kind)
-                && let Some(opener) = open.pop()
-            {
-                list[opener].link = at as u32;
-                link = opener;
+            if let Some(closer) = closer_of(kind) {
+                open.push((at, closer));
+            } else if closes(kind) {
+                match open.pop() {
+                    Some((opener, closer)) if closer == kind => {
+                        list[opener].link = at as u32;
+                        link = opener;
+                    }
+                    _ => has_errors = true,
+                }
             }
             list.push(Token {
                 kind,
@@ -55,11 +64,10 @@ impl<'t> Tokens<'t> {
                 link: link as u32,
             });
         }
-        let has_errors = lexed.errors().next().is_some();
         Self {
             text,
             list,
-            has_errors,
+            has_errors: has_errors || !open.is_empty(),
         }
     }
 
@@ -104,7 +112,7 @@ impl<'t> Tokens<'t> {
     }
 
     pub fn is_open(&self, index: usize) -> bool {
-        opens(self.kind(index))
+        closer_of(self.kind(index)).is_some()
     }
 
     pub fn is_close(&self, index: usize) -> bool {

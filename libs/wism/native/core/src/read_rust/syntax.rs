@@ -68,9 +68,12 @@ pub fn read(text: &str) -> Result<RustFile<'_>, Unparsed> {
         .find(|index| !matches!(tokens.kind(*index), SHEBANG | FRONTMATTER))
         .unwrap_or_else(|| tokens.len());
     let all = first..tokens.len();
+    if tokens.has_errors() {
+        accept(&tokens, all.clone())?;
+    }
     let mut reader = Reader::new(&tokens);
     let is_whole = reader.walk(&parsed(&tokens, all.clone()), first, false);
-    if !is_whole || tokens.has_errors() {
+    if !is_whole {
         accept(&tokens, all)?;
     }
     Ok(reader.end())
