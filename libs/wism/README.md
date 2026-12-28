@@ -57,7 +57,7 @@ A rule is `"error"`, `"off"` or `["error", options]`. The key takes `extends`, `
 
 A file that does not parse, is not UTF-8 or cannot be read is a finding (`syntax`, `utf8`, `unreadable`), because its imports would be missing from the graph. `ignores` leaves such a file out.
 
-A report may carry `fix: { range: [start, end], text }`, in offsets of the file without its byte order mark, and `vp run wism --fix` writes it. The official rules carry none, because where a file or an import belongs is a decision.
+A report may carry `fix: { start, end, text }`, in offsets of the file without its byte order mark, and `vp run wism --fix` writes it. The official rules carry none, because where a file or an import belongs is a decision.
 
 A rule written in Rust implements `Rule` of the `wism` crate, which reads the graph, and is loaded from the folder of its `Cargo.toml` with `nativePlugin(import.meta.url)`.
 
