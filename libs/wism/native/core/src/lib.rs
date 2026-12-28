@@ -12,9 +12,7 @@ mod same_graph;
 mod text;
 mod transfer;
 
-pub use collect::{Collector, graph};
-pub use import::{Edge, Target};
-pub use transfer::encode;
+pub use collect::graph;
 
 pub mod parts {
     pub use crate::collect_imports::Scripts;
@@ -29,6 +27,7 @@ pub mod parts {
 
     #[must_use]
     pub fn refused_rust(text: &str) -> Option<(usize, String)> {
-        crate::read_rust::parse(text).err()
+        let refused = crate::read_rust::read(text).err()?;
+        Some((refused.offset, refused.reason))
     }
 }

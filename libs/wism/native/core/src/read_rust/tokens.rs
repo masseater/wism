@@ -1,141 +1,168 @@
-use proc_macro2::{Delimiter, Literal, Spacing, Span, TokenStream, TokenTree};
-use syn::ext::IdentExt;
+use std::ops::Range;
 
-pub struct TokenPath {
-    pub path: Vec<String>,
-    pub specifier: String,
-    pub span: Span,
-    pub may_end_in_module: bool,
+use ra_ap_parser::SyntaxKind::{
+    self, COLON, FLOAT_NUMBER, IDENT, L_BRACK, L_CURLY, L_PAREN, R_BRACK, R_CURLY, R_PAREN,
+    UNDERSCORE,
+};
+use ra_ap_parser::{Edition, Input, LexedStr};
+
+pub const EDITION: Edition = Edition::Edition2021;
+
+#[derive(Clone, Copy)]
+struct Token {
+    kind: SyntaxKind,
+    start: u32,
+    end: u32,
+    link: u32,
 }
 
-pub enum Piece {
-    Use(syn::ItemUse),
-    Path(TokenPath),
-    Group(Delimiter, TokenStream),
-    Literal(Literal),
+pub struct Tokens<'t> {
+    text: &'t str,
+    list: Vec<Token>,
+    has_errors: bool,
 }
 
-fn is_punct(trees: &[TokenTree], index: Option<usize>, wanted: char) -> bool {
-    index
-        .and_then(|index| trees.get(index))
-        .is_some_and(|tree| matches!(tree, TokenTree::Punct(punct) if punct.as_char() == wanted))
+const fn opens(kind: SyntaxKind) -> bool {
+    matches!(kind, L_PAREN | L_BRACK | L_CURLY)
 }
 
-fn is_ident(trees: &[TokenTree], index: Option<usize>, wanted: &str) -> bool {
-    index
-        .and_then(|index| trees.get(index))
-        .is_some_and(|tree| matches!(tree, TokenTree::Ident(ident) if ident == wanted))
+const fn closes(kind: SyntaxKind) -> bool {
+    matches!(kind, R_PAREN | R_BRACK | R_CURLY)
 }
 
-fn is_joined(trees: &[TokenTree], index: Option<usize>) -> bool {
-    index.is_some_and(|index| {
-        matches!(
-            trees.get(index),
-            Some(TokenTree::Punct(first))
-                if first.as_char() == ':' && first.spacing() == Spacing::Joint
-        ) && is_punct(trees, Some(index + 1), ':')
-    })
-}
-
-fn is_led(trees: &[TokenTree], start: usize) -> bool {
-    is_joined(trees, start.checked_sub(2))
-        && !is_punct(trees, start.checked_sub(3), '>')
-        && !matches!(
-            start.checked_sub(3).and_then(|before| trees.get(before)),
-            Some(TokenTree::Ident(_))
-        )
-}
-
-fn is_continued(trees: &[TokenTree], start: usize) -> bool {
-    (is_joined(trees, start.checked_sub(2)) && !is_led(trees, start))
-        || (is_punct(trees, start.checked_sub(1), '$') && !is_ident(trees, Some(start), "crate"))
-}
-
-fn may_end_in_module(trees: &[TokenTree], end: usize) -> bool {
-    let is_called = matches!(
-        trees.get(end),
-        Some(TokenTree::Group(group)) if group.delimiter() != Delimiter::Bracket
-    ) || is_punct(trees, Some(end), '!')
-        || is_punct(trees, Some(end), '<')
-        || (is_joined(trees, Some(end)) && is_punct(trees, Some(end + 2), '<'));
-    !is_called
-}
-
-fn path_at(trees: &[TokenTree], start: usize) -> Option<(TokenPath, usize)> {
-    let (mut path, mut specifier) = if is_led(trees, start) {
-        (vec![String::new()], vec![String::new()])
-    } else {
-        (Vec::new(), Vec::new())
-    };
-    let mut end = start;
-    while let Some(TokenTree::Ident(ident)) = trees.get(end) {
-        path.push(ident.unraw().to_string());
-        specifier.push(ident.to_string());
-        end += 1;
-        if !(is_joined(trees, Some(end)) && matches!(trees.get(end + 2), Some(TokenTree::Ident(_))))
-        {
-            break;
-        }
-        end += 2;
-    }
-    let found = TokenPath {
-        path,
-        specifier: specifier.join("::"),
-        span: trees.get(start)?.span(),
-        may_end_in_module: may_end_in_module(trees, end),
-    };
-    Some((found, end.max(start + 1)))
-}
-
-fn use_at(trees: &[TokenTree], start: usize) -> Option<(syn::ItemUse, usize)> {
-    let end = trees[start..]
-        .iter()
-        .position(|tree| matches!(tree, TokenTree::Punct(punct) if punct.as_char() == ';'))?
-        + start
-        + 1;
-    let before = |count: usize| start.checked_sub(count);
-    let first = if is_ident(trees, before(1), "pub") {
-        start - 1
-    } else if is_ident(trees, before(2), "pub") {
-        start - 2
-    } else {
-        start
-    };
-    let item = syn::parse2(trees[first..end].iter().cloned().collect()).ok()?;
-    Some((item, end))
-}
-
-fn piece_at(trees: &[TokenTree], index: usize) -> (Option<Piece>, usize) {
-    match &trees[index] {
-        TokenTree::Group(group) => (
-            Some(Piece::Group(group.delimiter(), group.stream())),
-            index + 1,
-        ),
-        TokenTree::Literal(literal) => (Some(Piece::Literal(literal.clone())), index + 1),
-        TokenTree::Ident(ident) => {
-            if ident == "use"
-                && let Some((item, end)) = use_at(trees, index)
-            {
-                return (Some(Piece::Use(item)), end);
+impl<'t> Tokens<'t> {
+    pub fn new(text: &'t str) -> Self {
+        let lexed = LexedStr::new(EDITION, text);
+        let mut list: Vec<Token> = Vec::with_capacity(lexed.len());
+        let mut open: Vec<usize> = Vec::new();
+        for index in 0..lexed.len() {
+            let kind = lexed.kind(index);
+            if kind.is_trivia() {
+                continue;
             }
-            let is_continued = is_continued(trees, index);
-            path_at(trees, index).map_or((None, index + 1), |(found, end)| {
-                let is_path = found.path.len() > 1 && !is_continued;
-                (is_path.then_some(Piece::Path(found)), end)
-            })
+            let Range { start, end } = lexed.text_range(index);
+            let at = list.len();
+            let mut link = at;
+            if opens(kind) {
+                open.push(at);
+            } else if closes(kind)
+                && let Some(opener) = open.pop()
+            {
+                list[opener].link = at as u32;
+                link = opener;
+            }
+            list.push(Token {
+                kind,
+                start: start as u32,
+                end: end as u32,
+                link: link as u32,
+            });
         }
-        TokenTree::Punct(_) => (None, index + 1),
+        let has_errors = lexed.errors().next().is_some();
+        Self {
+            text,
+            list,
+            has_errors,
+        }
     }
-}
 
-pub fn pieces(stream: TokenStream) -> Vec<Piece> {
-    let trees: Vec<TokenTree> = stream.into_iter().collect();
-    let mut found = Vec::new();
-    let mut index = 0;
-    while index < trees.len() {
-        let (piece, next) = piece_at(&trees, index);
-        found.extend(piece);
-        index = next;
+    pub const fn whole(&self) -> &'t str {
+        self.text
     }
-    found
+
+    pub const fn has_errors(&self) -> bool {
+        self.has_errors
+    }
+
+    pub const fn len(&self) -> usize {
+        self.list.len()
+    }
+
+    pub fn kind(&self, index: usize) -> SyntaxKind {
+        self.list
+            .get(index)
+            .map_or(SyntaxKind::EOF, |token| token.kind)
+    }
+
+    pub fn text(&self, index: usize) -> &'t str {
+        self.list.get(index).map_or("", |token| {
+            &self.text[token.start as usize..token.end as usize]
+        })
+    }
+
+    pub fn start(&self, index: usize) -> usize {
+        self.list
+            .get(index)
+            .map_or(self.text.len(), |token| token.start as usize)
+    }
+
+    pub fn end(&self, index: usize) -> usize {
+        self.list
+            .get(index)
+            .map_or(self.text.len(), |token| token.end as usize)
+    }
+
+    pub fn is(&self, index: usize, kind: SyntaxKind, text: &str) -> bool {
+        self.kind(index) == kind && self.text(index) == text
+    }
+
+    pub fn is_open(&self, index: usize) -> bool {
+        opens(self.kind(index))
+    }
+
+    pub fn is_close(&self, index: usize) -> bool {
+        closes(self.kind(index))
+    }
+
+    pub fn pair(&self, index: usize) -> usize {
+        self.list
+            .get(index)
+            .map_or(index, |token| token.link as usize)
+    }
+
+    pub fn after(&self, index: usize) -> usize {
+        if self.is_open(index) {
+            self.pair(index).max(index) + 1
+        } else {
+            index + 1
+        }
+    }
+
+    pub fn is_joint(&self, index: usize) -> bool {
+        self.list
+            .get(index)
+            .zip(self.list.get(index + 1))
+            .is_some_and(|(token, next)| token.end == next.start)
+    }
+
+    pub fn is_colons(&self, index: usize) -> bool {
+        self.kind(index) == COLON && self.kind(index + 1) == COLON && self.is_joint(index)
+    }
+
+    pub fn is_name(&self, index: usize) -> bool {
+        let kind = self.kind(index);
+        matches!(kind, IDENT | UNDERSCORE) || kind.is_keyword(EDITION)
+    }
+
+    pub fn input(&self, range: Range<usize>) -> Input {
+        let mut input = Input::with_capacity(range.len());
+        for index in range {
+            let kind = self.kind(index);
+            if kind == IDENT {
+                let contextual = SyntaxKind::from_contextual_keyword(self.text(index), EDITION);
+                input.push_ident(contextual.unwrap_or(IDENT), EDITION);
+                continue;
+            }
+            input.push(kind, EDITION);
+            let is_joint = if kind == FLOAT_NUMBER {
+                !self.text(index).ends_with('.')
+            } else {
+                self.is_joint(index)
+            };
+            if is_joint {
+                input.was_joint();
+            }
+        }
+        input
+    }
 }

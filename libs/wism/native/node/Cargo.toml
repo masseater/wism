@@ -11,7 +11,6 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-wism-blood = { path = "../blood" }
 wism-core = { path = "../core" }
 mimalloc = { version = "=3.7.3", features = ["local_dynamic_tls"] }
 napi = { version = "=3.18.0", default-features = false, features = ["napi6"] }

@@ -224,14 +224,14 @@ impl Scripts {
     }
 
     #[must_use]
-    pub fn read(&self, path: &str, text: &str) -> Collected {
-        let lines = Lines::new(text);
+    pub fn read(&self, index: usize, path: &str, text: &str) -> Collected {
+        let mut lines = Lines::new(text);
         match self.find(path, text) {
             Ok(Found { imports, problems }) => Collected {
                 edges: imports
                     .into_iter()
                     .map(|(request, target)| Edge {
-                        from: path.to_owned(),
+                        from: index,
                         at: lines.position(request.offset),
                         wildcard: request.wildcard,
                         specifier: request.specifier,
@@ -256,7 +256,7 @@ impl Scripts {
 #[cfg(test)]
 mod tests {
     use super::Scripts;
-    use crate::fixture::{Tree, shown};
+    use crate::fixture::{Tree, files, shown};
 
     fn edges(entries: &[(&str, &str)], from: &str) -> Vec<String> {
         let tree = Tree::new(entries);
@@ -264,7 +264,7 @@ mod tests {
             .iter()
             .find(|(name, _)| *name == from)
             .expect("the file is in the tree");
-        shown(&Scripts::new(&tree.root).read(from, text).edges)
+        shown(&files(&[from]), &Scripts::new(&tree.root).read(0, from, text).edges)
     }
 
     #[test]
@@ -455,7 +455,7 @@ const f = await import(`./f${a}.ts`);
             .expect("the link is made");
         let text = "import \"kit\";\nimport \"kit/lib/a.js\";\nimport \"kit/lib/gone.js\";\n";
         assert_eq!(
-            shown(&Scripts::new(&tree.root).read("a.ts", text).edges),
+            shown(&files(&["a.ts"]), &Scripts::new(&tree.root).read(0, "a.ts", text).edges),
             ["a.ts:1:8 kit/index.ts", "a.ts:2:8 kit/lib/a.ts"]
         );
     }
@@ -483,8 +483,8 @@ const f = await import(`./f${a}.ts`);
         let tree = Tree::new(&[("real/a.ts", ""), ("real/b.ts", "")]);
         let link = tree.root.join("link");
         std::os::unix::fs::symlink(tree.root.join("real"), &link).expect("the link is made");
-        let found = Scripts::new(&link).read("a.ts", "import \"./b.ts\";\n");
-        assert_eq!(shown(&found.edges), ["a.ts:1:8 b.ts"]);
+        let found = Scripts::new(&link).read(0, "a.ts", "import \"./b.ts\";\n");
+        assert_eq!(shown(&files(&["a.ts"]), &found.edges), ["a.ts:1:8 b.ts"]);
     }
 
     #[test]
@@ -498,7 +498,7 @@ const f = await import(`./f${a}.ts`);
         let scripts = Scripts::new(&tree.root);
         let places = |path: &str, text: &str| -> Vec<String> {
             scripts
-                .read(path, text)
+                .read(0, path, text)
                 .problems
                 .iter()
                 .map(|problem| format!("{}:{}", problem.path, problem.at.line))

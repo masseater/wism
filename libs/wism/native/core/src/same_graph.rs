@@ -23,10 +23,12 @@ impl Draw {
             "crate", "self", "super", "a", "b", "c", "d", "::a", "::kit", "kit", "std",
         ]);
         let mut path = first.to_owned();
-        for _ in 0..=self.below(3) {
+        for _ in 0..self.below(3) {
             path.push_str("::");
             path.push_str(self.one(&["a", "b", "c", "d", "super", "r#type"]));
         }
+        path.push_str("::");
+        path.push_str(self.one(&NAMES));
         path
     }
 
@@ -149,7 +151,7 @@ impl Draw {
                 } else {
                     format!(
                         "{}{}",
-                        self.one(&["", "", "\u{feff}", "#!/bin/x\n"]),
+                        self.one(&["", "", "\u{feff}", "#! /bin/x\n"]),
                         self.items(0)
                     )
                 };
@@ -167,7 +169,7 @@ impl Draw {
 
 fn check(root: &Path, files: &[String]) {
     let found = wism_blood::graph(root, files);
-    let expected = crate::graph(root.to_path_buf(), files.to_vec());
+    let expected = crate::graph(root, files);
     assert!(found == Some(expected), "{}", root.display());
 }
 
