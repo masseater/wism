@@ -166,27 +166,24 @@ export default defineConfig({
 
 A Rust rule implements `Rule` of the `wism` crate, whose `Read` is `Graph` with `files`, `edges`, `modules` and `settings`, and `plugin!` turns the rules into an addon that `nativePlugin(import.meta.url)` loads from the folder of its `Cargo.toml`. It appears in `plugins` and `rules` like a TypeScript rule.
 
+`Options` is the type that the options of the rule are read into, and `context.options()` gives it. Use `NoOptions` for a rule without options. Return `Err(Refused::new(message))` for a graph the rule cannot judge, and the check fails with that message and the name of the rule.
+
 ```rust
-use wism::{Context, Graph, Rule, plugin};
+use wism::{Context, Graph, NoOptions, Refused, Rule, plugin};
 
 pub struct NoWildcard;
 
 impl Rule for NoWildcard {
     type Read = Graph;
+    type Options = NoOptions;
     const NAME: &'static str = "no-wildcard";
     const DESCRIPTION: &'static str = "Leaves no wildcard re-export";
 
-    fn check(&self, context: &mut Context<'_, Self::Read>) {
-        let found: Vec<_> = context
-            .read()
-            .edges
-            .iter()
-            .filter(|edge| edge.wildcard)
-            .map(|edge| edge.finding("re-exports with a wildcard"))
-            .collect();
-        for finding in found {
-            context.report(finding);
+    fn check(&self, context: &mut Context<'_, Self>) -> Result<(), Refused> {
+        for edge in context.read().edges.iter().filter(|edge| edge.wildcard) {
+            context.report(edge.finding("re-exports with a wildcard"));
         }
+        Ok(())
     }
 }
 

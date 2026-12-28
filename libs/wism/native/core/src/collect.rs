@@ -10,7 +10,7 @@ use crate::import::{Collected, Edge, Problem};
 use crate::locate_modules::{Package, RustSource, Tree};
 use crate::read_rust::read;
 use crate::resolve_paths::edges as edges_of;
-use crate::text::{Lines, has_extension, parent, without_mark};
+use crate::text::{Positions, has_extension, parent, without_mark};
 use crate::transfer::encode;
 
 const SCRIPTS: [&str; 8] = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];
@@ -54,7 +54,7 @@ fn read_package(path: &str, text: &str) -> Read {
     match Package::read(dir, text) {
         Ok(package) => Read::Package(package, None),
         Err(unparsed) => {
-            let at = Lines::new(text).position(unparsed.offset);
+            let at = Positions::new(text).position(unparsed.offset);
             let problem = Problem::syntax(path, at, unparsed.reason);
             Read::Package(Package::new(dir), Some(problem))
         }
@@ -71,7 +71,7 @@ fn read_source<'t>(index: usize, path: &'t str, text: &'t str) -> Result<RustSou
             read,
         }),
         Err(unparsed) => {
-            let at = Lines::new(text).position(unparsed.offset);
+            let at = Positions::new(text).position(unparsed.offset);
             Err(Problem::syntax(path, at, unparsed.reason))
         }
     }

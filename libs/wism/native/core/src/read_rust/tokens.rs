@@ -149,13 +149,27 @@ impl<'t> Tokens<'t> {
         matches!(kind, IDENT | T![_]) || kind.is_keyword(EDITION)
     }
 
+    fn is_macro_name(&self, index: usize) -> bool {
+        self.kind(index + 1) == T![!]
+            || index
+                .checked_sub(1)
+                .is_some_and(|before| self.kind(before) == T![!])
+    }
+
+    fn contextual(&self, index: usize) -> SyntaxKind {
+        match SyntaxKind::from_contextual_keyword(self.text(index), EDITION) {
+            None | Some(T![cfg] | T![cfg_attr]) => IDENT,
+            Some(T![safe]) if self.is_macro_name(index) => IDENT,
+            Some(kind) => kind,
+        }
+    }
+
     pub fn input(&self, range: Range<usize>) -> Input {
         let mut input = Input::with_capacity(range.len());
         for index in range {
             let kind = self.kind(index);
-            if kind == IDENT {
-                let contextual = SyntaxKind::from_contextual_keyword(self.text(index), EDITION);
-                input.push_ident(contextual.unwrap_or(IDENT), EDITION);
+            if kind == IDENT || (kind == T![try] && self.is_macro_name(index)) {
+                input.push_ident(self.contextual(index), EDITION);
                 continue;
             }
             input.push(kind, EDITION);

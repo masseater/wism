@@ -9,22 +9,20 @@ type ToolError = Effect.Error<typeof installAll>;
 
 export { decodeGraph } from "./graph.ts";
 
-/** @hime5 wism.native.native-options */
-export interface NativeOptions {
-  readonly traceparent?: string;
-}
-
 /** @hime5 wism.native.native */
 export interface Native {
-  readonly collect: (root: string, files: readonly string[], options: NativeOptions) => Uint32Array;
-  readonly flushTelemetry: () => Promise<void>;
+  readonly collect: (root: string, files: readonly string[]) => Uint32Array;
+  readonly startSpans: () => void;
+  readonly takeSpans: () => string;
 }
 
 const isNative = (value: unknown): value is Native =>
   Predicate.hasProperty(value, "collect") &&
   Predicate.isFunction(value.collect) &&
-  Predicate.hasProperty(value, "flushTelemetry") &&
-  Predicate.isFunction(value.flushTelemetry);
+  Predicate.hasProperty(value, "startSpans") &&
+  Predicate.isFunction(value.startSpans) &&
+  Predicate.hasProperty(value, "takeSpans") &&
+  Predicate.isFunction(value.takeSpans);
 
 /**
  * @hime5 wism.native.addon

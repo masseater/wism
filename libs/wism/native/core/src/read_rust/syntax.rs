@@ -25,11 +25,11 @@ pub fn read(text: &str) -> Result<RustFile<'_>, Unparsed> {
 #[cfg(test)]
 mod tests {
     use super::read;
-    use crate::text::{Lines, Position};
+    use crate::text::{Position, Positions};
 
-    fn stops_at(text: &str) -> (usize, usize) {
+    fn stops_at(text: &str) -> (u32, u32) {
         let unparsed = read(text).expect_err("the text does not parse");
-        let Position { line, column } = Lines::new(text).position(unparsed.offset);
+        let Position { line, column } = Positions::new(text).position(unparsed.offset);
         (line, column)
     }
 
@@ -104,6 +104,37 @@ mod tests {
             paths("wrap! { &'static ::core::fmt::Debug }\n"),
             ["::core::fmt::Debug"]
         );
+    }
+
+    #[test]
+    fn reads_the_calls_of_macros_that_are_named_like_a_keyword() {
+        for name in [
+            "safe", "try", "cfg", "auto", "default", "union", "raw", "yeet",
+        ] {
+            assert_eq!(
+                paths(&format!(
+                    "{name}! {{ use crate::a::B; mod c {{ use crate::d::E; }} }}\nfn go() {{ {name}!(crate::f::g()); }}\n"
+                )),
+                ["crate::a::B", "crate::d::E", "crate::f::g"],
+                "{name}"
+            );
+            assert_eq!(
+                paths(&format!(
+                    "macro_rules! {name} {{ () => {{ $crate::a::b() }}; }}\nuse crate::c::D;\n"
+                )),
+                ["crate::c::D", "crate::a::b"],
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn reads_the_path_of_a_module_below_any_condition() {
+        for condition in ["unix", "version(\"1.70\")", "accessible(::std::mem::take)"] {
+            let text = format!("#[cfg_attr({condition}, path = \"new.rs\")]\nmod a;\n");
+            let file = read(&text).expect("the text parses");
+            assert_eq!(file.children[0].places, ["new.rs"], "{condition}");
+        }
     }
 
     #[test]

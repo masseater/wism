@@ -199,7 +199,7 @@ impl<'r, 't> Reader<'r, 't> {
         let parent = walk.above(1);
         let mut outer = 0;
         if is_item(kind) && holds_items(parent) {
-            self.is_kept[self.scope] |= parent == STMT_LIST;
+            self.is_kept[self.scope] = true;
             match kind {
                 USE => {
                     self.used(walk.at);

@@ -7,7 +7,7 @@ use rayon::prelude::*;
 use crate::import::{Edge, Target};
 use crate::locate_modules::{RustSource, Tree};
 use crate::read_rust::{RustFile, Written};
-use crate::text::Lines;
+use crate::text::Positions;
 
 use names::{Names, Reached};
 
@@ -94,7 +94,7 @@ impl<'t> Reader<'t> {
 
     fn edges_of(&self, file: usize) -> Vec<Edge> {
         let source = &self.sources[file];
-        let mut lines = Lines::new(source.text);
+        let lines = Positions::new(source.text);
         self.found_in(file)
             .into_iter()
             .map(|found| Edge {
@@ -310,6 +310,27 @@ mod tests {
                 "src/features/sync.rs:2:13 shared::x @ src/shared.rs",
                 "src/features/sync.rs:3:16 entities::note @ src/entities/note.rs",
                 "src/features/sync.rs:5:27 shared::y @ src/shared.rs",
+            ]
+        );
+    }
+
+    #[test]
+    fn keeps_what_a_macro_imports_inside_the_function_that_calls_it() {
+        assert_eq!(
+            found(&[
+                ("Cargo.toml", ""),
+                (
+                    "src/lib.rs",
+                    "mod a;\nmod b;\nuse a as near;\nfn f() { wrap! { use crate::b as near; } near::c::go(); }\nfn g() { near::c::go(); }\n"
+                ),
+                ("src/a.rs", "pub mod c;\n"),
+                ("src/a/c.rs", "pub fn go() {}\n"),
+                ("src/b.rs", "pub mod c;\n"),
+                ("src/b/c.rs", "pub fn go() {}\n"),
+            ])[2..],
+            [
+                "src/lib.rs:4:42 b::c::go @ src/b/c.rs",
+                "src/lib.rs:5:10 a::c::go @ src/a/c.rs",
             ]
         );
     }

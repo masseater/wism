@@ -15,8 +15,8 @@ wism-core = { path = "../core" }
 mimalloc = { version = "=3.7.3", features = ["local_dynamic_tls"] }
 napi = { version = "=3.18.0", default-features = false, features = ["napi6"] }
 napi-derive = "=3.9.0"
-tracing = { version = "=0.1.45", features = ["max_level_info"] }
-vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.8.0", features = [
+tracing = "=0.1.45"
+vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.13.0", features = [
   "telemetry",
 ] }
 

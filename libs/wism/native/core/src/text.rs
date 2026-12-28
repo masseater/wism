@@ -1,53 +1,37 @@
-use memchr::{memchr_iter, memrchr};
+use vpa_lintframe::Lines;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Position {
-    pub line: usize,
-    pub column: usize,
+    pub line: u32,
+    pub column: u32,
 }
 
 impl Position {
     pub const START: Self = Self { line: 1, column: 1 };
 }
 
-pub struct Lines<'t> {
+pub struct Positions<'t> {
     text: &'t str,
-    offset: usize,
-    at: Position,
+    lines: Lines<'t>,
 }
 
-fn wide_len(text: &str) -> usize {
-    if text.is_ascii() {
-        text.len()
-    } else {
-        text.chars().map(char::len_utf16).sum()
-    }
-}
-
-impl<'t> Lines<'t> {
+impl<'t> Positions<'t> {
     #[must_use]
-    pub const fn new(text: &'t str) -> Self {
+    pub fn new(text: &'t str) -> Self {
         Self {
             text,
-            offset: 0,
-            at: Position::START,
+            lines: Lines::new(text),
         }
     }
 
-    pub fn position(&mut self, offset: usize) -> Position {
-        if offset < self.offset {
-            *self = Self::new(self.text);
+    #[must_use]
+    pub fn position(&self, offset: usize) -> Position {
+        let at = self.text.floor_char_boundary(offset);
+        let place = self.lines.place(at..at);
+        Position {
+            line: place.line,
+            column: place.column,
         }
-        let end = self.text.floor_char_boundary(offset);
-        let passed = &self.text[self.offset..end];
-        if let Some(last) = memrchr(b'\n', passed.as_bytes()) {
-            self.at.line += memchr_iter(b'\n', passed.as_bytes()).count();
-            self.at.column = 1 + wide_len(&passed[last + 1..]);
-        } else {
-            self.at.column += wide_len(passed);
-        }
-        self.offset = end;
-        self.at
     }
 }
 
@@ -116,16 +100,17 @@ pub fn has_extension(path: &str, extensions: &[&str]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        Lines, Position, ancestors, has_extension, inside, join, normalize, parent, without_mark,
+        Position, Positions, ancestors, has_extension, inside, join, normalize, parent,
+        without_mark,
     };
 
-    const fn at(line: usize, column: usize) -> Position {
+    const fn at(line: u32, column: u32) -> Position {
         Position { line, column }
     }
 
     #[test]
     fn turns_offsets_into_lines_and_columns() {
-        let mut lines = Lines::new("ab\ncd\n\nef");
+        let lines = Positions::new("ab\ncd\n\nef");
         assert_eq!(lines.position(0), Position::START);
         assert_eq!(lines.position(4), at(2, 2));
         assert_eq!(lines.position(6), at(3, 1));
@@ -135,9 +120,10 @@ mod tests {
     #[test]
     fn counts_columns_in_utf16_units() {
         let text = "x\n日😀z";
-        let mut lines = Lines::new(text);
+        let lines = Positions::new(text);
         assert_eq!(lines.position(text.len() - 1), at(2, 4));
         assert_eq!(lines.position(text.len()), at(2, 5));
+        assert_eq!(lines.position(4), at(2, 1));
     }
 
     #[test]

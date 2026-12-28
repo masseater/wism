@@ -148,7 +148,12 @@ fn may_name_inside(text: &str) -> bool {
         let mut after = bytes[at + IMPORT.len()..].iter();
         after
             .find(|byte| !byte.is_ascii_whitespace())
-            .is_some_and(|byte| matches!(byte, b'(' | b'.' | b'/' | b'<' | b'\x0b' | b'\x80'..))
+            .is_some_and(|byte| {
+                matches!(
+                    byte,
+                    b'(' | b'.' | b'/' | b'<' | b'-' | b'\\' | b'\x0b' | b'\x80'..
+                )
+            })
     };
     holds(REQUIRE) || holds(ESCAPE) || memmem::find_iter(bytes, IMPORT).any(calls)
 }
@@ -285,6 +290,15 @@ mod tests {
             read("x.tsx", "const a = <A b={import(\"a\")} />;\n"),
             ["23 import a"]
         );
+    }
+
+    #[test]
+    fn reads_an_import_expression_whatever_stands_before_its_bracket() {
+        for between in ["", " ", "\u{b}", "\u{a0}", "/* b */", "// b\n", "\n--> b\n"] {
+            let text = format!("import{between}(\"a\");\n");
+            let found = format!("{} import a", text.len() - "\"a\");\n".len());
+            assert_eq!(read("x.cjs", &text), [found], "{between:?}");
+        }
     }
 
     #[test]
