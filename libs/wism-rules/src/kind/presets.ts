@@ -98,9 +98,9 @@ export const skill = (options: PresetOptions = {}): Kind => ({
   placements: [
     {
       files: ["**"],
-      allow: ["SKILL.md", "usecases/**", "references/**", "scripts/**", "assets/**"],
+      allow: ["SKILL.md", "usecases/**", "references/**", "scripts/**", "assets/**", "evals/**"],
       message:
-        "is not part of an Agent Skill's layout. A skill holds SKILL.md, usecases/, references/, scripts/ and assets/.",
+        "is not part of an Agent Skill's layout. A skill holds SKILL.md, usecases/, references/, scripts/, assets/ and evals/.",
     },
   ],
 });

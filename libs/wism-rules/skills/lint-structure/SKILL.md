@@ -48,7 +48,7 @@ Where a file may sit follows the nearest directory above it that a kind applies 
 | ---------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `moduleTree()`                     | `package.json` | Scripts sit under `src/`; only `bin/**`, `*.config.{ts,mts,js,mjs}`, `alchemy.*.ts` and `*.d.{ts,mts,cts}` may sit outside. Each folder under `src/` is a module used through its `index.*`, with no cycles and no layers. |
 | `moduleTree({ language: "rust" })` | `Cargo.toml`   | `.rs` files sit under `src/`; only `build.rs`, `benches/**` and `tests/**` may sit outside. A module is used through its `mod.rs` or `<module>.rs`.                                                                        |
-| `skill()`                          | `SKILL.md`     | A skill directory holds only `SKILL.md`, `usecases/`, `references/`, `scripts/` and `assets/`.                                                                                                                             |
+| `skill()`                          | `SKILL.md`     | A skill directory holds only `SKILL.md`, `usecases/`, `references/`, `scripts/`, `assets/` and `evals/`.                                                                                                                   |
 
 `moduleTree({ dir: "lib" })` puts the module tree under `lib/` instead of `src/`. Any `dir` other than `src` also drops the placement of scripts for that kind, so files outside the tree are no longer reported.
 
