@@ -10,4 +10,4 @@ mod resolve_paths;
 mod text;
 mod transfer;
 
-pub use collect::graph;
+pub use collect::Repository;

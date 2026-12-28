@@ -5,9 +5,9 @@ use ra_ap_parser::SyntaxKind::{
 };
 use ra_ap_parser::{Output, Step, SyntaxKind, T, TopEntryPoint};
 
+use super::grammar::{is_whole, parse};
 use super::reader::Reader;
 use super::source::{Import, Meaning};
-use super::syntax::parse;
 use super::text_literal::value_of;
 use super::tokens::Tokens;
 
@@ -34,12 +34,6 @@ struct Used {
     is_rooted: bool,
     is_public: bool,
     is_bound: bool,
-}
-
-pub fn is_whole(output: &Output) -> bool {
-    output
-        .iter()
-        .all(|step| !matches!(step, Step::Error { .. }))
 }
 
 const fn starts_item(kind: SyntaxKind) -> bool {

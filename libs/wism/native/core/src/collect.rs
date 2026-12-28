@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 use tracing::{Span, info_span};
@@ -179,10 +179,19 @@ fn collect(root: &Path, files: &[String]) -> Collected {
     }
 }
 
-#[must_use]
-pub fn graph(root: &Path, files: &[String]) -> Vec<u32> {
-    let collected = info_span!("wism.collect_imports").in_scope(|| collect(root, files));
-    info_span!("wism.encode", "wism.edges" = collected.edges.len()).in_scope(|| encode(&collected))
+pub struct Repository {
+    pub root: PathBuf,
+    pub files: Vec<String>,
+}
+
+impl Repository {
+    #[must_use]
+    pub fn graph(&self) -> Vec<u32> {
+        let collected =
+            info_span!("wism.collect_imports").in_scope(|| collect(&self.root, &self.files));
+        info_span!("wism.encode", "wism.edges" = collected.edges.len())
+            .in_scope(|| encode(&collected))
+    }
 }
 
 #[cfg(test)]

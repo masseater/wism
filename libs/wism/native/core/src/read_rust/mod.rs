@@ -1,3 +1,4 @@
+mod grammar;
 mod reader;
 mod source;
 mod syntax;
