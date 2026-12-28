@@ -81,6 +81,8 @@ const accepts = Effect.gen(function* accepts() {
     "skills/write/usecases/draft.md": "# draft\n",
     "skills/write/scripts/check.ts": MODULE,
     "skills/write/assets/logo.svg": "<svg/>\n",
+    "skills/write/evals/short-note/prompt.md": "# short note\n",
+    "skills/write/evals/short-note/graders/tone.md": "# tone\n",
   });
 
   deepStrictEqual(linesOf(diagnostics), []);
