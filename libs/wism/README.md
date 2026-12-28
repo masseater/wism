@@ -63,4 +63,6 @@ A rule written in Rust implements `Rule` of the `wism` crate, which reads the gr
 
 ## Skills
 
+The package ships agent skills in `skills/`. Add `permissions: { "@r_masseater/wism": { skills: true } }` to `pnpm-workspace.yaml` and `vp install` links them into the skill directories of your agents.
+
 - [write-rules](skills/write-rules/SKILL.md)
