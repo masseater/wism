@@ -1,0 +1,94 @@
+namespace wism
+
+pub struct Package {
+    dir: str
+    library: str
+    named: Vec<str>
+}
+
+priv fn plain_package(dir: [u8]) -> Package {
+    Package { dir: text_of(dir), library: text_of(join(dir, b"src/lib.rs")), named: [] }
+}
+
+priv fn text_of(bytes: [u8]) -> str { std.text.from_utf8_lossy(bytes) }
+
+@derive(Copy)
+priv enum Doubt { Unread }
+
+priv fn put_place(dir: [u8], path: str, mut out: Vec<str>) {
+    if normalize(join(dir, path)) is .Some(place) { out.push(text_of(place)) }
+}
+
+priv fn entry_path(entries: [toml.Entry]) -> Option<str> fails { Doubt } {
+    for entry in entries {
+        if entry.key != "path" { continue }
+        let toml.Value.Str { v } = entry.value else { fail Doubt.Unread }
+        return .Some(v.clone())
+    }
+    .None
+}
+
+priv fn put_entries(value: toml.Value, dir: [u8], mut out: Vec<str>) fails { Doubt } {
+    let toml.Value.Array { items } = value else { fail Doubt.Unread }
+    for item in items {
+        let toml.Value.Table { entries } = item else { fail Doubt.Unread }
+        if entry_path(entries)? is .Some(path) { put_place(dir, path, mut out) }
+    }
+}
+
+priv fn package_of(dir: [u8], text: [u8]) -> Package fails { Doubt } {
+    let whole = try { toml.parse_bytes(text)? } catch { _ => fail Doubt.Unread }
+    let toml.Value.Table { entries } = whole else { fail Doubt.Unread }
+    let package = plain_package(dir)
+    for key in ["bin", "test", "bench", "example"] {
+        for entry in entries {
+            if entry.key == key { put_entries(entry.value, dir, mut package.named)? }
+        }
+    }
+    for entry in entries {
+        if entry.key == "lib" {
+            let toml.Value.Table { entries: inner } = entry.value else { fail Doubt.Unread }
+            if entry_path(inner)? is .Some(path) {
+                if normalize(join(dir, path)) is .Some(place) { package.library = text_of(place) }
+            }
+        }
+        if entry.key == "package" {
+            let toml.Value.Table { entries: inner } = entry.value else { fail Doubt.Unread }
+            for setting in inner {
+                if setting.key != "build" { continue }
+                if setting.value is .Str { v } { put_place(dir, v, mut package.named) }
+            }
+        }
+    }
+    package
+}
+
+priv fn is_entry_in(rest: [u8], folder: [u8]) -> bool {
+    if !is_inside(rest, folder) { return false }
+    let inner = below(rest, folder)
+    let slash = inner.find_byte(0, inner.len(), '/')
+    slash == inner.len() || inner[slash + 1..inner.len()].eq(b"main.rs")
+}
+
+priv fn is_entry(rest: [u8]) -> bool {
+    is_entry_in(rest, b"src/bin") || is_entry_in(rest, b"tests") || is_entry_in(rest, b"benches") || is_entry_in(rest, b"examples")
+}
+
+priv fn is_module_path(p: Package, path: [u8]) -> bool {
+    if !is_inside(path, p.dir) { return false }
+    let rest = below(path, p.dir)
+    is_inside(rest, b"src") && !is_inside(below(rest, b"src"), b"bin")
+}
+
+priv fn put_module_names(p: Package, path: [u8], mut v: Vocabulary, sources: Vec<RustSource>, mut out: Vec<u32>) {
+    let rest = below(below(path, p.dir), b"src")
+    let end = rest.len()
+    if ends_with(rest, b".rs") { end -= 3 }
+    let start: u64 = 0
+    while start <= end {
+        let slash = rest.find_byte(start, end, '/')
+        let name = rest[start..slash]
+        if slash < end || !name.eq(b"mod") { out.push(learn_name(mut v, sources, name)) }
+        start = slash + 1
+    }
+}

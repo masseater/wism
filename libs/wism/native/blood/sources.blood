@@ -1,0 +1,85 @@
+namespace wism
+
+pub struct RustSource {
+    file: u32
+    read: wism.rust.Source
+    words: wism.rust.Words
+    text: Vec<u8>
+    bound: Bounds
+}
+
+pub struct Bounds {
+    slots: Vec<u32>
+    next: Vec<u32>
+    globs: Vec<u32>
+    next_glob: Vec<u32>
+}
+
+priv const NONE: u32 = 0xffff_ffff
+
+@inline @overflow(wrap)
+priv fn slot_of(hash: u64, scope: u32, last: u64) -> u64 {
+    let mixed = (hash ^ scope.to_u64()) * 0x9e37_79b9_7f4a_7c15
+    (mixed >> 32) & last
+}
+
+priv fn local_hash(words: wism.rust.Words, word: u32) -> u64 {
+    if word < wism.rust.FIRST_WORD { word.to_u64() } else { words.list[(word - wism.rust.FIRST_WORD).to_u64()].hash }
+}
+
+priv fn bounds_of(read: wism.rust.Source, words: wism.rust.Words) -> Bounds {
+    let count = read.bounds.len()
+    let size: u64 = 8
+    while size < count * 2 { size *= 2 }
+    let b = Bounds { slots: Vec.filled(size, NONE), next: Vec.filled(count, NONE), globs: [], next_glob: [] }
+    for back in 1..count + 1 {
+        let i = count - back
+        let bound = read.bounds[i]
+        let slot = slot_of(local_hash(words, bound.word), bound.scope, size - 1)
+        while b.slots[slot] != NONE {
+            let other = read.bounds[b.slots[slot].to_u64()]
+            if other.scope == bound.scope && other.word == bound.word { break }
+            slot = (slot + 1) & (size - 1)
+        }
+        b.next[i] = b.slots[slot]
+        b.slots[slot] = i.to_u32()
+    }
+    for back in 1..read.imports.len() + 1 {
+        let i = read.imports.len() - back
+        let import = read.imports[i]
+        if !import.is_glob || !import.is_bound { continue }
+        if b.globs.is_empty() {
+            b.globs = Vec.filled(read.scopes.len(), NONE)
+            b.next_glob = Vec.filled(read.imports.len(), NONE)
+        }
+        b.next_glob[i] = b.globs[import.scope.to_u64()]
+        b.globs[import.scope.to_u64()] = i.to_u32()
+    }
+    b
+}
+
+pub fn RustSource.first_bound(s: RustSource, scope: u32, word: u32, hash: u64) -> u32 {
+    let last = s.bound.slots.len() - 1
+    let slot = slot_of(hash, scope, last)
+    while s.bound.slots[slot] != NONE {
+        let index = s.bound.slots[slot]
+        let bound = s.read.bounds[index.to_u64()]
+        if bound.scope == scope && bound.word == word { return index }
+        slot = (slot + 1) & last
+    }
+    NONE
+}
+
+pub fn RustSource.first_glob(s: RustSource, scope: u32) -> u32 {
+    if s.bound.globs.is_empty() { NONE } else { s.bound.globs[scope.to_u64()] }
+}
+
+priv fn source_of(file: u32, move read: wism.rust.Source, move words: wism.rust.Words, move text: Vec<u8>) -> RustSource {
+    let is_sorted = true
+    for i in 1..read.children.len() {
+        if read.children[i - 1].scope > read.children[i].scope { is_sorted = false }
+    }
+    if !is_sorted { read.children.sort_by_key({ child => child.scope }) }
+    let bound = bounds_of(read, words)
+    RustSource { file, read: move read, words: move words, text: move text, bound: move bound }
+}

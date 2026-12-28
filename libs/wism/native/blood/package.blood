@@ -1,0 +1,6 @@
+Package {
+    name: "wism"
+    entry: "wism"
+    ffi: Ffi { symbols: ["wism_core_*", "wism_host_*"] }
+    deps: [Dep { name: "toml", source: .Blood }]
+}

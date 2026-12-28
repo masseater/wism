@@ -1,0 +1,386 @@
+namespace wism
+
+priv const MISSING: u8 = 0
+priv const OUTSIDE: u8 = 1
+priv const WAITING: u8 = 2
+priv const FOUND: u8 = 3
+
+priv const HOLDER: u8 = 0
+priv const ITEM: u8 = 1
+priv const ANYTHING: u8 = 2
+
+priv const FOLLOWED: u8 = 0
+priv const KEPT: u8 = 1
+priv const HIDDEN: u8 = 2
+
+priv const UNSETTLED: u32 = 0xffff_ffff
+
+@derive(Copy)
+priv struct Cell {
+    up: u32
+    word: u32
+}
+
+@derive(Copy)
+priv struct Reached {
+    node: u32
+    known: u32
+    rest: u32
+}
+
+@derive(Copy)
+priv struct Slot {
+    first: u32
+    count: u32
+}
+
+pub struct World {
+    ground: Ground
+    tree: Tree
+    cells: Vec<Cell>
+    reached: Vec<Reached>
+    slots: Vec<Slot>
+}
+
+@derive(Copy)
+priv struct Step {
+    node: u32
+    entry: u32
+}
+
+priv struct Walk {
+    found: Vec<Reached>
+    cells: Vec<Cell>
+    queue: Vec<Step>
+    visited: Vec<u32>
+}
+
+@derive(Copy)
+priv struct Ask {
+    word: u32
+    hash: u64
+    wanted: u8
+    own: u32
+}
+
+@derive(Copy)
+priv struct Seen {
+    is_waiting: bool
+    is_outside: bool
+}
+
+priv fn new_walk() -> Walk { Walk { found: [], cells: [], queue: [], visited: [] } }
+
+priv fn note(mut seen: Seen, looked: u8) {
+    if looked == WAITING { seen.is_waiting = true }
+    if looked == OUTSIDE { seen.is_outside = true }
+}
+
+priv fn ended(seen: Seen, k: Walk, base: u64) -> u8 {
+    if k.found.len() > base { return FOUND }
+    if seen.is_waiting { return WAITING }
+    if seen.is_outside { OUTSIDE } else { MISSING }
+}
+
+priv fn put_module(mut k: Walk, node: u32, known: u32) -> u8 {
+    k.found.push(Reached { node, known, rest: NONE })
+    FOUND
+}
+
+priv fn put_item(w: World, mut k: Walk, node: u32, word: u32) -> u8 {
+    let rest = new_cell(w, mut k, NONE, word)
+    k.found.push(Reached { node, known: node, rest })
+    FOUND
+}
+
+priv fn new_cell(w: World, mut k: Walk, up: u32, word: u32) -> u32 {
+    k.cells.push(Cell { up, word })
+    (w.cells.len() + k.cells.len() - 1).to_u32()
+}
+
+priv fn cell_at(w: World, k: Walk, index: u32) -> Cell {
+    let at = index.to_u64()
+    if at < w.cells.len() { w.cells[at] } else { k.cells[at - w.cells.len()] }
+}
+
+priv fn asked(w: World, word: u32, wanted: u8, own: u32) -> Ask {
+    Ask { word, hash: hash_of_word(w.ground.words, word), wanted, own }
+}
+
+priv fn source_at(w: World, node: u32) -> u32 { w.tree.nodes[node.to_u64()].file }
+
+priv fn slot_at(w: World, node: u32, import: u32) -> u32 {
+    w.tree.plants[w.tree.nodes[node.to_u64()].plant.to_u64()].slots + import
+}
+
+priv fn follow(w: World, mut k: Walk, node: u32, path: [u32], end: u8, own: u32) -> u8 {
+    let is_outside = !path.is_empty() && path[0] == wism.rust.WORD_EMPTY
+    let start: u64 = if is_outside { 1 } else { 0 }
+    if path.len() <= start { return MISSING }
+    let base = k.found.len()
+    let first = path[start] & ~wism.rust.RAW
+    let module = w.tree.nodes[node.to_u64()].module
+    let ask = asked(w, first, if path.len() == start + 1 { end } else { HOLDER }, own)
+    let looked = if is_outside {
+        prelude(w, mut k, node, ask)
+    } else if first == wism.rust.WORD_CRATE {
+        put_module(mut k, w.tree.nodes[node.to_u64()].root, w.tree.nodes[node.to_u64()].root)
+    } else if first == wism.rust.WORD_SELF {
+        put_module(mut k, module, module)
+    } else if first == wism.rust.WORD_SUPER {
+        above(w, mut k, module)
+    } else {
+        lexical(w, mut k, node, ask)
+    }
+    if looked != FOUND { return looked }
+    for i in start + 1..path.len() {
+        let ask = asked(w, path[i] & ~wism.rust.RAW, if i + 1 == path.len() { end } else { HOLDER }, own)
+        let count = k.found.len() - base
+        for at in base..base + count {
+            if step(w, mut k, node, k.found[at], ask) == WAITING {
+                k.found.truncate(base)
+                return WAITING
+            }
+        }
+        let next = k.found.len() - base - count
+        for at in 0..next { k.found[base + at] = k.found[base + count + at] }
+        k.found.truncate(base + next)
+    }
+    if k.found.len() > base { FOUND } else { MISSING }
+}
+
+priv fn above(w: World, mut k: Walk, module: u32) -> u8 {
+    let outer = w.tree.nodes[module.to_u64()].parent
+    if outer == NONE { return OUTSIDE }
+    let node = w.tree.nodes[outer.to_u64()].module
+    put_module(mut k, node, node)
+}
+
+priv fn step(w: World, mut k: Walk, from: u32, reached: Reached, ask: Ask) -> u8 {
+    if reached.rest == NONE {
+        if ask.word == wism.rust.WORD_SELF {
+            k.found.push(reached)
+            return FOUND
+        }
+        if ask.word == wism.rust.WORD_SUPER { return above(w, mut k, reached.node) }
+        let base = k.found.len()
+        let looked = member(w, mut k, reached.node, from, ask)
+        if looked == FOUND {
+            for i in base..k.found.len() { k.found[i].known = reached.known }
+            return FOUND
+        }
+        if looked == WAITING { return WAITING }
+    }
+    let rest = new_cell(w, mut k, reached.rest, ask.word)
+    k.found.push(Reached { node: reached.node, known: reached.known, rest })
+    FOUND
+}
+
+priv fn lexical(w: World, mut k: Walk, node: u32, ask: Ask) -> u8 {
+    let module = w.tree.nodes[node.to_u64()].module
+    let at = node
+    while true {
+        let looked = member(w, mut k, at, node, ask)
+        if looked != MISSING { return looked }
+        let outer = w.tree.nodes[at.to_u64()].parent
+        if at == module || outer == NONE { break }
+        at = outer
+    }
+    prelude(w, mut k, node, ask)
+}
+
+priv fn prelude(w: World, mut k: Walk, node: u32, ask: Ask) -> u8 {
+    let root = w.tree.nodes[node.to_u64()].root
+    let at = w.tree.nodes[root.to_u64()]
+    if at.scope == NONE { return MISSING }
+    let source = w.ground.sources[at.file.to_u64()]
+    let index = source.first_bound(at.scope, ask.word, ask.hash)
+    while index != NONE {
+        if source.read.bounds[index.to_u64()].meaning == wism.rust.BOUND_ROOT { return put_module(mut k, root, node) }
+        index = source.bound.next[index.to_u64()]
+    }
+    MISSING
+}
+
+priv fn member(w: World, mut k: Walk, node: u32, from: u32, ask: Ask) -> u8 {
+    let looked = direct(w, mut k, node, from, ask)
+    if looked != MISSING { return looked }
+    looked = through_globs(w, mut k, node, from, ask)
+    if looked != MISSING { return looked }
+    modules(w, mut k, node, NONE, ask)
+}
+
+priv fn modules(w: World, mut k: Walk, node: u32, from: u32, ask: Ask) -> u8 {
+    if ask.wanted == ITEM { return MISSING }
+    let looked = MISSING
+    let child = w.tree.children_of(node, ask.word)
+    while child != NONE {
+        if from == NONE || !w.tree.nodes[child.to_u64()].is_private || w.tree.is_within(from, node) {
+            looked = put_module(mut k, child, node)
+        }
+        child = w.tree.next_child[child.to_u64()]
+    }
+    looked
+}
+
+priv fn direct(w: World, mut k: Walk, node: u32, from: u32, ask: Ask) -> u8 {
+    let looked = modules(w, mut k, node, from, ask)
+    if looked != MISSING { return looked }
+    let at = w.tree.nodes[node.to_u64()]
+    if at.scope == NONE { return MISSING }
+    let base = k.found.len()
+    let seen = Seen { is_waiting: false, is_outside: false }
+    let source = w.ground.sources[at.file.to_u64()]
+    let index = source.first_bound(at.scope, ask.word, ask.hash)
+    while index != NONE {
+        let bound = source.read.bounds[index.to_u64()]
+        if bound.meaning == wism.rust.BOUND_IMPORT {
+            note(mut seen, imported(w, mut k, node, bound.import, from, ask))
+        } else if bound.meaning == wism.rust.BOUND_OUTSIDE {
+            seen.is_outside = true
+        } else if bound.meaning == wism.rust.BOUND_ROOT {
+            let _ = put_module(mut k, at.root, at.root)
+        } else if bound.meaning == wism.rust.BOUND_TYPE || ask.wanted != HOLDER {
+            let _ = put_item(w, mut k, node, ask.word)
+        }
+        index = source.bound.next[index.to_u64()]
+    }
+    ended(seen, k, base)
+}
+
+priv fn imported(w: World, mut k: Walk, node: u32, import: u32, from: u32, ask: Ask) -> u8 {
+    let slot = slot_at(w, node, import)
+    if slot == ask.own { return MISSING }
+    let alias = alias_of(w, node, import, from)
+    if alias == HIDDEN { return MISSING }
+    if alias == KEPT { return put_item(w, mut k, node, ask.word) }
+    let held = w.slots[slot.to_u64()]
+    if held.first == UNSETTLED { return WAITING }
+    if held.count == 0 { return OUTSIDE }
+    let looked = MISSING
+    for i in held.first..held.first + held.count {
+        let reached = w.reached[i.to_u64()]
+        if ask.wanted == ITEM && reached.rest == NONE { continue }
+        k.found.push(Reached { node: reached.node, known: reached.node, rest: reached.rest })
+        looked = FOUND
+    }
+    looked
+}
+
+priv fn alias_of(w: World, node: u32, import: u32, from: u32) -> u8 {
+    let source = source_at(w, node)
+    if source == source_at(w, from) { return FOLLOWED }
+    if w.ground.sources[source.to_u64()].read.imports[import.to_u64()].is_public { return KEPT }
+    if w.tree.is_within(from, node) { FOLLOWED } else { HIDDEN }
+}
+
+priv fn through_globs(w: World, mut k: Walk, node: u32, from: u32, ask: Ask) -> u8 {
+    let start = w.tree.nodes[node.to_u64()]
+    if start.scope == NONE || w.ground.sources[start.file.to_u64()].first_glob(start.scope) == NONE { return MISSING }
+    let base = k.found.len()
+    let seen = Seen { is_waiting: false, is_outside: false }
+    k.visited.clear()
+    k.queue.clear()
+    k.visited.push(node)
+    k.queue.push(Step { node, entry: NONE })
+    let taken: u64 = 0
+    while taken < k.queue.len() {
+        let at = k.queue[taken]
+        taken += 1
+        let place = w.tree.nodes[at.node.to_u64()]
+        if place.scope == NONE { continue }
+        let source = w.ground.sources[place.file.to_u64()]
+        let import = source.first_glob(place.scope)
+        while import != NONE {
+            through_glob(w, mut k, at, import, if at.node == node { from } else { node }, ask, mut seen)
+            import = source.bound.next_glob[import.to_u64()]
+        }
+    }
+    ended(seen, k, base)
+}
+
+priv fn through_glob(w: World, mut k: Walk, at: Step, import: u32, user: u32, ask: Ask, mut seen: Seen) {
+    let slot = slot_at(w, at.node, import)
+    if slot == ask.own { return }
+    let alias = alias_of(w, at.node, import, user)
+    if alias == HIDDEN { return }
+    let held = w.slots[slot.to_u64()]
+    if held.first == UNSETTLED {
+        seen.is_waiting = true
+        return
+    }
+    let entry = if at.entry == NONE && alias == KEPT { at.node } else { at.entry }
+    for i in held.first..held.first + held.count {
+        let reached = w.reached[i.to_u64()]
+        if reached.rest != NONE || k.visited.contains(reached.node) { continue }
+        k.visited.push(reached.node)
+        let base = k.found.len()
+        let looked = direct(w, mut k, reached.node, at.node, ask)
+        if looked == MISSING {
+            k.queue.push(Step { node: reached.node, entry })
+        } else if looked == FOUND && entry != NONE {
+            k.found.truncate(base)
+            let _ = put_item(w, mut k, entry, ask.word)
+        } else {
+            note(mut seen, looked)
+        }
+    }
+}
+
+@derive(Copy)
+priv struct Unsettled {
+    node: u32
+    import: u32
+    slot: u32
+}
+
+priv fn try_settle(mut w: World, mut k: Walk, one: Unsettled) -> bool {
+    k.found.clear()
+    k.cells.clear()
+    let source = w.ground.sources[source_at(w, one.node).to_u64()]
+    let import = source.read.imports[one.import.to_u64()]
+    let path = source.read.segments[import.first.to_u64()..(import.first + import.count).to_u64()]
+    let looked = follow(w, mut k, one.node, path, ANYTHING, one.slot)
+    if looked == WAITING { return false }
+    w.slots[one.slot.to_u64()] = Slot { first: w.reached.len().to_u32(), count: k.found.len().to_u32() }
+    if looked == FOUND {
+        w.reached.append_copy(k.found)
+        w.cells.append_copy(k.cells)
+    }
+    true
+}
+
+priv fn settle(mut w: World) {
+    let k = new_walk()
+    let waiting: Vec<Unsettled> = Vec.with_capacity(w.tree.slot_count.to_u64())
+    for i in 0..w.ground.sources.len() {
+        let source = w.ground.sources[i]
+        for at in 0..source.read.imports.len() {
+            let scope = source.read.imports[at].scope
+            for index in w.tree.plants_of[i] {
+                let plant = w.tree.plants[index.to_u64()]
+                waiting.push(Unsettled { node: plant.first + scope, import: at.to_u32(), slot: plant.slots + at.to_u32() })
+            }
+        }
+    }
+    while true {
+        let kept: u64 = 0
+        for i in 0..waiting.len() {
+            let one = waiting[i]
+            if try_settle(mut w, mut k, one) { continue }
+            waiting[kept] = one
+            kept += 1
+        }
+        let before = waiting.len()
+        waiting.truncate(kept)
+        if kept == before { break }
+    }
+    for one in waiting { w.slots[one.slot.to_u64()] = Slot { first: 0, count: 0 } }
+}
+
+pub fn settled(move ground: Ground, move tree: Tree) -> World {
+    let slots: Vec<Slot> = Vec.filled(tree.slot_count.to_u64(), Slot { first: UNSETTLED, count: 0 })
+    let w = World { ground: move ground, tree: move tree, cells: [], reached: [], slots: move slots }
+    settle(mut w)
+    w
+}

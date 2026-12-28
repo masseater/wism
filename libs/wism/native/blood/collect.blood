@@ -1,0 +1,143 @@
+namespace wism
+
+pub shareable extern service Host {
+    fn script(context: u64, index: u64, text: [u8]) -> u64 = "wism_host_script"
+    fn refused(context: u64, index: u64, text: [u8]) -> u64 = "wism_host_refused"
+    fn manifest(context: u64, index: u64, text: [u8]) -> u64 = "wism_host_manifest"
+    fn unreadable(context: u64, index: u64) -> u64 = "wism_host_unreadable"
+    fn take(mut into: [u8]) = "wism_host_take"
+    fn answer(context: u64, bytes: [u8]) = "wism_host_answer"
+    fn open(context: u64, span: u64, value: u64) = "wism_host_open"
+    fn close() = "wism_host_close"
+}
+
+priv const SPAN_FILE: u64 = 0
+priv const SPAN_COLLECT: u64 = 1
+priv const SPAN_RESOLVE: u64 = 2
+priv const SPAN_ENCODE: u64 = 3
+
+priv const NOT_UTF8: str = "The file is not valid UTF-8, so wism cannot read it"
+
+pub enum Read {
+    Nothing
+    Whole { part: Part, problems: Vec<Problem> }
+    Source { source: RustSource }
+    Found { package: Package, problems: Vec<Problem> }
+    Undecided
+}
+
+priv fn taken(len: u64) -> Vec<u8> needs { Host } {
+    let into: Vec<u8> = Vec.filled(len, 0)
+    Host.take(mut into)
+    into
+}
+
+priv fn stopped(move problem: Problem) -> Read { Read.Whole { part: new_part(), problems: [move problem] } }
+
+priv fn word_at(bytes: [u8], index: u64) -> u32 { std.bytes.load_u32_le(bytes, index * 4) }
+
+priv fn syntax_at(path: [u8], text: [u8], at: u64, message: [u8]) -> Problem {
+    let place = place_after(text, first_place(), at)
+    Problem { path: text_of(path), line: place.line, column: place.column, rule: "syntax", message: text_of(message) }
+}
+
+priv fn read_script(context: u64, f: Files, index: u64, text: [u8]) -> Read needs { Host } {
+    let len = Host.script(context, index, text)
+    if len == 0 { return .Nothing }
+    let answer = taken(len)
+    let edges = word_at(answer, 0).to_u64()
+    let count = word_at(answer, 1).to_u64()
+    let at = 2 + edges * 4
+    let blob = (at + count * 4) * 4
+    let part = new_part()
+    let place = first_place()
+    let own = f.canonical(index)
+    for i in 0..edges {
+        let first = 2 + i * 4
+        let specifier = blob + word_at(answer, first + 2).to_u64()
+        let target = specifier + word_at(answer, first + 3).to_u64()
+        place = place_after(text, place, word_at(answer, first).to_u64())
+        let reached = put_text(mut part, answer[specifier..target])
+        let written = put_text(mut part, answer[blob..specifier])
+        blob = target
+        for word in [own, FILE_TARGET, reached, NONE, written, place.line, place.column, word_at(answer, first + 1)] {
+            part.records.push(word)
+        }
+    }
+    let problems: Vec<Problem> = []
+    for i in 0..count {
+        let first = at + i * 4
+        let line = word_at(answer, first)
+        let column = word_at(answer, first + 1)
+        let path = blob + word_at(answer, first + 2).to_u64()
+        let message = path + word_at(answer, first + 3).to_u64()
+        let problem = syntax_at(answer[blob..path], text, if line == 0 { column.to_u64() } else { 0 }, answer[path..message])
+        if line > 0 {
+            problem.line = line
+            problem.column = column
+        }
+        problems.push(move problem)
+        blob = message
+    }
+    .Whole { part, problems }
+}
+
+priv fn read_rust(context: u64, f: Files, index: u64, move text: Vec<u8>) -> Read needs { Host } {
+    let copied: Vec<u8> = Vec.with_capacity(text.len() + 128)
+    copied.push_bytes(text)
+    let read: Option<(wism.rust.Source, wism.rust.Words, Vec<u8>)> = try { .Some(wism.rust.read(move copied)?) } catch { _ => .None }
+    if read is .Some((source, words, held)) {
+        return .Source { source: source_of(index.to_u32(), move source, move words, move held) }
+    }
+    let len = Host.refused(context, index, text)
+    if len == 0 { return .Undecided }
+    let answer = taken(len)
+    stopped(syntax_at(f.path(index), text, word_at(answer, 0).to_u64(), answer[4..answer.len()]))
+}
+
+priv fn read_manifest(context: u64, f: Files, index: u64, text: [u8]) -> Read needs { Host } {
+    let dir = parent(f.path(index))
+    let read: Option<Package> = try { .Some(package_of(dir, text)?) } catch { _ => .None }
+    if read is .Some(package) { return .Found { package, problems: [] } }
+    let len = Host.manifest(context, index, text)
+    if len == 0 { return .Undecided }
+    let answer = taken(len)
+    let problem = syntax_at(f.path(index), text, word_at(answer, 0).to_u64(), answer[4..answer.len()])
+    .Found { package: plain_package(dir), problems: [move problem] }
+}
+
+priv fn unreadable(context: u64, f: Files, index: u64) -> Read needs { Host } {
+    let len = Host.unreadable(context, index)
+    if len == 0 { return .Nothing }
+    let answer = taken(len)
+    stopped(Problem { path: text_of(f.path(index)), line: 1, column: 1, rule: "unreadable", message: text_of(answer) })
+}
+
+priv fn read_file(context: u64, f: Files, root: [u8], index: u64, kind: u8) -> Read needs { Host, std.sys.Fs } {
+    let held = std.bytes.Bytes.new()
+    let path = text_of(join(root, f.path(index)))
+    let is_read = try {
+        std.sys.Fs.read_into(path, mut held)?
+        true
+    } catch {
+        _ => false,
+    }
+    if !is_read { return unreadable(context, f, index) }
+    let text = held.into_vec()
+    if !std.bytes.is_valid_utf8(text) {
+        return stopped(Problem { path: text_of(f.path(index)), line: 1, column: 1, rule: "utf8", message: NOT_UTF8.clone() })
+    }
+    if text.len() >= 3 && text[0] == 0xef && text[1] == 0xbb && text[2] == 0xbf { text.consume(3) }
+    if kind == SCRIPT { return read_script(context, f, index, text) }
+    if kind == RUST { return read_rust(context, f, index, move text) }
+    read_manifest(context, f, index, text)
+}
+
+priv fn read_any(context: u64, f: Files, root: [u8], index: u64) -> Read needs { Host, std.sys.Fs } {
+    let kind = kind_of(f.path(index))
+    if kind == OTHER { return .Nothing }
+    Host.open(context, SPAN_FILE, index)
+    let read = read_file(context, f, root, index, kind)
+    Host.close()
+    read
+}

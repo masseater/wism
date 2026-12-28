@@ -1,0 +1,268 @@
+namespace wism
+
+@derive(Copy)
+priv struct Node {
+    parent: u32
+    root: u32
+    module: u32
+    name: u32
+    file: u32
+    scope: u32
+    plant: u32
+    is_private: bool
+    has_children: bool
+}
+
+priv struct Plant {
+    source: u32
+    first: u32
+    slots: u32
+    dir: Vec<u8>
+}
+
+@derive(Copy)
+priv struct Children {
+    first: u32
+    last: u32
+}
+
+pub struct Tree {
+    nodes: Vec<Node>
+    next_child: Vec<u32>
+    children: Map<u64, Children>
+    plants: Vec<Plant>
+    plants_of: Vec<Vec<u32>>
+    slot_count: u32
+}
+
+pub struct Ground {
+    files: Files
+    sources: Vec<RustSource>
+    packages: Vec<Package>
+    words: Vocabulary
+    by_path: Map<str, u32>
+}
+
+priv const NO_NAME: u32 = 0xffff_ffff
+
+pub fn Ground.path(g: Ground, source: u32) -> [u8] { g.files.path(g.sources[source.to_u64()].file.to_u64()) }
+
+priv fn child_key(node: u32, word: u32) -> u64 { node.to_u64() << 32 | word.to_u64() }
+
+pub fn Tree.children_of(t: Tree, node: u32, word: u32) -> u32 {
+    if !t.nodes[node.to_u64()].has_children { return NONE }
+    if t.children.lookup(child_key(node, word)) is .Some(found) { found.first } else { NONE }
+}
+
+pub fn Tree.is_within(t: Tree, node: u32, outer: u32) -> bool {
+    let at = node
+    while at != NONE && at > outer { at = t.nodes[at.to_u64()].parent }
+    at == outer
+}
+
+priv fn list_child(mut t: Tree, node: u32, word: u32, child: u32) {
+    t.nodes[node.to_u64()].has_children = true
+    let key = child_key(node, word)
+    if t.children.index_of_opt(key) is .Some(index) {
+        let last = t.children.values_view()[index].last
+        t.next_child[last.to_u64()] = child
+        t.children.with_value_mut(index) { mut found => found.last = child }
+    } else {
+        let _ = t.children.put(key, Children { first: child, last: child })
+    }
+}
+
+priv fn add_node(mut t: Tree, parent: u32, name: u32, is_listed: bool, source: u32, scope: u32, plant: u32) -> u32 {
+    let index = t.nodes.len().to_u32()
+    let node = Node {
+        parent,
+        root: index,
+        module: index,
+        name,
+        file: source,
+        scope,
+        plant,
+        is_private: false,
+        has_children: false,
+    }
+    if parent != NONE {
+        let above = t.nodes[parent.to_u64()]
+        node.root = above.root
+        if name == NO_NAME { node.module = above.module }
+        if source == NONE { node.file = above.file }
+    }
+    t.nodes.push(node)
+    t.next_child.push(NONE)
+    if parent != NONE && name != NO_NAME && is_listed { list_child(mut t, parent, name, index) }
+    index
+}
+
+priv fn empty_node(mut t: Tree, parent: u32, name: u32) -> u32 { add_node(mut t, parent, name, true, NONE, NONE, NONE) }
+
+priv fn plant(mut t: Tree, g: Ground, source: u32, holder: u32, name: u32, is_listed: bool, move dir: Vec<u8>, mut above: Vec<u32>) -> u32 {
+    let from = source.to_u64()
+    let index = t.plants.len().to_u32()
+    let first = add_node(mut t, holder, name, is_listed, source, 0, index)
+    t.plants.push(Plant { source, first, slots: t.slot_count, dir: move dir })
+    t.plants_of[from].push(index)
+    t.slot_count += g.sources[from].read.imports.len().to_u32()
+    for i in 1..g.sources[from].read.scopes.len() {
+        let scope = g.sources[from].read.scopes[i]
+        let is_inline = scope.kind == wism.rust.SCOPE_INLINE
+        let own = if is_inline { scope.word } else { NO_NAME }
+        let node = add_node(mut t, first + scope.parent, own, true, source, i.to_u32(), index)
+        t.nodes[node.to_u64()].is_private = is_inline && scope.is_private
+    }
+    above.push(source)
+    for i in 0..g.sources[from].read.children.len() {
+        let child = g.sources[from].read.children[i]
+        let owner = first + child.scope
+        let own = child_dir(t, g, index, child.scope, false)
+        let placed = child_dir(t, g, index, child.scope, true)
+        for at in child.first..child.first + child.count {
+            let written = g.sources[from].read.places[at.to_u64()]
+            let .Some(path) = normalize(join(placed, written)) else { continue }
+            let .Some(file) = g.by_path.lookup_bytes(path) else { continue }
+            path.truncate(parent(path).len())
+            grow(mut t, g, file, owner, child, move path, mut above)
+        }
+        if child.is_placed { continue }
+        let base = join(own, spelled(g.words, g.sources, child.word))
+        let len = base.len()
+        base.push_bytes(b".rs")
+        let found = g.by_path.lookup_bytes(base)
+        if found is .None {
+            base.truncate(len)
+            base.push_bytes(b"/mod.rs")
+            found = g.by_path.lookup_bytes(base)
+        }
+        base.truncate(len)
+        if found is .Some(file) { grow(mut t, g, file, owner, child, move base, mut above) }
+    }
+    above.truncate(above.len() - 1)
+    first
+}
+
+priv fn grow(mut t: Tree, g: Ground, file: u32, holder: u32, child: wism.rust.Child, move dir: Vec<u8>, mut above: Vec<u32>) {
+    if above.contains(file) { return }
+    let node = plant(mut t, g, file, holder, child.word, true, move dir, mut above)
+    t.nodes[node.to_u64()].is_private = child.is_private
+}
+
+priv fn child_dir(t: Tree, g: Ground, index: u32, scope: u32, is_placed: bool) -> Vec<u8> {
+    let plant = t.plants[index.to_u64()]
+    if scope == 0 {
+        let out: Vec<u8> = []
+        if is_placed { out.push_bytes(parent(g.path(plant.source))) } else { out.push_bytes(plant.dir) }
+        return out
+    }
+    let read = g.sources[plant.source.to_u64()].read
+    let found = read.scopes[scope.to_u64()]
+    if found.kind != wism.rust.SCOPE_INLINE { return child_dir(t, g, index, found.parent, is_placed) }
+    if found.place != wism.rust.NONE {
+        return join(child_dir(t, g, index, found.parent, true), read.places[found.place.to_u64()])
+    }
+    join(child_dir(t, g, index, found.parent, false), spelled(g.words, g.sources, found.word))
+}
+
+priv fn plant_root(mut t: Tree, g: Ground, source: u32) -> u32 {
+    let dir: Vec<u8> = []
+    dir.push_bytes(parent(g.path(source)))
+    let above: Vec<u32> = []
+    plant(mut t, g, source, NONE, NO_NAME, true, move dir, mut above)
+}
+
+priv fn owner_of(g: Ground, dirs: Map<str, u32>, source: u32) -> u32 {
+    let dir = parent(g.path(source))
+    while true {
+        if dirs.lookup_bytes(dir) is .Some(found) { return found }
+        if dir.is_empty() { break }
+        dir = parent(dir)
+    }
+    NONE
+}
+
+priv fn try_root(mut t: Tree, g: Ground, package: u64, path: [u8], mut trunk: u32) {
+    let .Some(source) = g.by_path.lookup_bytes(path) else { return }
+    if !t.plants_of[source.to_u64()].is_empty() { return }
+    let node = plant_root(mut t, g, source)
+    if trunk == NONE && is_module_path(g.packages[package], path) { trunk = node }
+}
+
+priv fn plant_roots(mut t: Tree, g: Ground, package: u64, owned: Vec<u32>) -> u32 {
+    let trunk = NONE
+    let dir: [u8] = g.packages[package].dir
+    try_root(mut t, g, package, g.packages[package].library, mut trunk)
+    try_root(mut t, g, package, join(dir, b"src/main.rs"), mut trunk)
+    try_root(mut t, g, package, join(dir, b"build.rs"), mut trunk)
+    for i in 0..g.packages[package].named.len() { try_root(mut t, g, package, g.packages[package].named[i], mut trunk) }
+    for source in owned {
+        let path = g.path(source)
+        if is_inside(path, dir) && is_entry(below(path, dir)) { try_root(mut t, g, package, path, mut trunk) }
+    }
+    trunk
+}
+
+priv fn plant_by_path(mut t: Tree, g: Ground, source: u32, trunk: u32, names: Vec<u32>) {
+    if names.is_empty() {
+        let _ = plant_root(mut t, g, source)
+        return
+    }
+    let holder = trunk
+    let last = names.len() - 1
+    for i in 0..last {
+        let known = t.children_of(holder, names[i])
+        holder = if known == NONE { empty_node(mut t, holder, names[i]) } else { known }
+    }
+    let path = g.path(source)
+    let dir: Vec<u8> = if ends_with(path, b"/mod.rs") {
+        join(b"", parent(path))
+    } else {
+        join(parent(path), spelled(g.words, g.sources, names[last]))
+    }
+    let is_listed = t.children_of(holder, names[last]) == NONE
+    let above: Vec<u32> = []
+    let _ = plant(mut t, g, source, holder, names[last], is_listed, move dir, mut above)
+}
+
+priv fn grown(mut g: Ground) -> Tree {
+    let count = g.sources.len()
+    let t = Tree { nodes: [], next_child: [], children: Map.new(), plants: [], plants_of: [], slot_count: 0 }
+    for _ in 0..count { t.plants_of.push([]) }
+    let dirs: Map<str, u32> = Map.new()
+    for i in 0..g.packages.len() { let _ = dirs.put(g.packages[i].dir.clone(), i.to_u32()) }
+    let owners: Vec<u32> = Vec.with_capacity(count)
+    let owned: Vec<Vec<u32>> = []
+    for _ in 0..g.packages.len() { owned.push([]) }
+    for i in 0..count {
+        let owner = owner_of(g, dirs, i.to_u32())
+        owners.push(owner)
+        if owner != NONE { owned[owner.to_u64()].push(i.to_u32()) }
+    }
+    let trunks: Vec<u32> = []
+    for i in 0..g.packages.len() { trunks.push(plant_roots(mut t, g, i, owned[i])) }
+    let rest: Vec<u32> = []
+    for i in 0..count { if t.plants_of[i].is_empty() { rest.push(i.to_u32()) } }
+    rest.sort_by({ a, b => by_depth(g.path(a), g.path(b)) })
+    for i in 0..rest.len() {
+        let source = rest[i]
+        if !t.plants_of[source.to_u64()].is_empty() { continue }
+        let owner = owners[source.to_u64()].to_u64()
+        if owners[source.to_u64()] == NONE || !is_module_path(g.packages[owner], g.path(source)) {
+            let _ = plant_root(mut t, g, source)
+            continue
+        }
+        let names: Vec<u32> = []
+        put_module_names(g.packages[owner], g.files.path(g.sources[source.to_u64()].file.to_u64()), mut g.words, g.sources, mut names)
+        if trunks[owner] == NONE { trunks[owner] = empty_node(mut t, NONE, NO_NAME) }
+        plant_by_path(mut t, g, source, trunks[owner], names)
+    }
+    t
+}
+
+priv fn by_depth(a: [u8], b: [u8]) -> Ordering {
+    let depth = std.bytes.count_byte(a, '/')
+    let other = std.bytes.count_byte(b, '/')
+    if depth != other { return if depth < other { .Less } else { .Greater } }
+    std.slice.cmp(a, b)
+}
