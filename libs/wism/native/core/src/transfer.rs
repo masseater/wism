@@ -155,20 +155,18 @@ mod tests {
                 wildcard: false,
             },
         ];
-        let buffer = encode(
-            &Collected {
-                edges,
-                modules: vec![FileModule {
-                    file: 3,
-                    path: "x::y".to_owned(),
-                }],
-                problems: vec![Problem::syntax(
-                    "a.ts",
-                    Position { line: 3, column: 4 },
-                    "expected `;`",
-                )],
-            },
-        );
+        let buffer = encode(&Collected {
+            edges,
+            modules: vec![FileModule {
+                file: 3,
+                path: "x::y".to_owned(),
+            }],
+            problems: vec![Problem::syntax(
+                "a.ts",
+                Position { line: 3, column: 4 },
+                "expected `;`",
+            )],
+        });
         assert_eq!(buffer[..4], [2, 1, 1, 8]);
         let (records, _) = buffer[HEADER_WORDS..].as_chunks::<EDGE_WORDS>();
         let [from, kind, target, file, specifier, line, column, wildcard] = records[0];

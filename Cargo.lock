@@ -3134,14 +3134,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "wism-blood"
-version = "0.1.0"
-dependencies = [
- "tracing",
- "wism-core",
-]
-
-[[package]]
 name = "wism-core"
 version = "0.1.0"
 dependencies = [
@@ -3160,7 +3152,6 @@ dependencies = [
  "syn 3.0.10",
  "toml",
  "tracing",
- "wism-blood",
 ]
 
 [[package]]

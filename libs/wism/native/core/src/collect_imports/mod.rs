@@ -1,3 +1,3 @@
 mod script;
 
-pub use script::Scripts;
+pub use script::{Nearby, Scripts};

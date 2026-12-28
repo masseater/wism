@@ -1,10 +1,7 @@
 use std::ops::Range;
 
-use ra_ap_parser::SyntaxKind::{
-    self, COLON, FLOAT_NUMBER, IDENT, L_BRACK, L_CURLY, L_PAREN, R_BRACK, R_CURLY, R_PAREN,
-    UNDERSCORE,
-};
-use ra_ap_parser::{Edition, Input, LexedStr};
+use ra_ap_parser::SyntaxKind::{FLOAT_NUMBER, IDENT};
+use ra_ap_parser::{Edition, Input, LexedStr, SyntaxKind, T};
 
 pub const EDITION: Edition = Edition::Edition2021;
 
@@ -23,11 +20,11 @@ pub struct Tokens<'t> {
 }
 
 const fn opens(kind: SyntaxKind) -> bool {
-    matches!(kind, L_PAREN | L_BRACK | L_CURLY)
+    matches!(kind, T!['('] | T!['['] | T!['{'])
 }
 
 const fn closes(kind: SyntaxKind) -> bool {
-    matches!(kind, R_PAREN | R_BRACK | R_CURLY)
+    matches!(kind, T![')'] | T![']'] | T!['}'])
 }
 
 impl<'t> Tokens<'t> {
@@ -136,12 +133,12 @@ impl<'t> Tokens<'t> {
     }
 
     pub fn is_colons(&self, index: usize) -> bool {
-        self.kind(index) == COLON && self.kind(index + 1) == COLON && self.is_joint(index)
+        self.kind(index) == T![:] && self.kind(index + 1) == T![:] && self.is_joint(index)
     }
 
     pub fn is_name(&self, index: usize) -> bool {
         let kind = self.kind(index);
-        matches!(kind, IDENT | UNDERSCORE) || kind.is_keyword(EDITION)
+        matches!(kind, IDENT | T![_]) || kind.is_keyword(EDITION)
     }
 
     pub fn input(&self, range: Range<usize>) -> Input {

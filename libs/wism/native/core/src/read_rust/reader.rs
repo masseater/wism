@@ -1,7 +1,12 @@
 use std::borrow::Cow;
 
-use ra_ap_parser::SyntaxKind::{self, *};
-use ra_ap_parser::{Output, Step};
+use ra_ap_parser::SyntaxKind::{
+    ATTR, CONST, ENUM, EXTERN_BLOCK, EXTERN_CRATE, FN, IDENT, IMPL, INNER_DOC_COMMENT, ITEM_LIST,
+    MACRO_DEF, MACRO_RULES, MODULE, NAME, NAME_REF, OUTER_DOC_COMMENT, PATH, PATH_SEGMENT,
+    PATH_TYPE, SOURCE_FILE, STATIC, STMT_LIST, STRING, STRUCT, TOKEN_TREE, TOMBSTONE, TRAIT,
+    TYPE_ALIAS, TYPE_ANCHOR, UNION, USE, VISIBILITY,
+};
+use ra_ap_parser::{Output, Step, SyntaxKind, T};
 
 use super::source::{ChildFile, Meaning, Mention, RustFile, Scope, ScopeKind, Written, plain};
 use super::text_literal::value_of;
@@ -32,6 +37,7 @@ struct Walk<S> {
     open: Vec<Open>,
     paths: Vec<OpenPath>,
     is_nested: bool,
+    is_whole: bool,
 }
 
 const fn holds_items(kind: SyntaxKind) -> bool {
@@ -79,9 +85,15 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<S> {
                     self.at += 1;
                     depth -= if ends_in_dot { 1 } else { 2 };
                 }
-                Some(Step::Error { .. }) => {}
+                Some(Step::Error { .. }) => self.is_whole = false,
                 None => return,
             }
+        }
+    }
+
+    fn root_path(&mut self) {
+        if let Some(path) = self.paths.last_mut() {
+            path.is_rooted = true;
         }
     }
 
@@ -143,13 +155,14 @@ impl<'r, 't> Reader<'r, 't> {
         self.trail.truncate(base);
     }
 
-    pub fn walk(&mut self, output: &Output, first: usize, is_nested: bool) {
+    pub fn walk(&mut self, output: &Output, first: usize, is_nested: bool) -> bool {
         let mut walk = Walk {
             steps: output.iter(),
             at: first,
             open: Vec::new(),
             paths: Vec::new(),
             is_nested,
+            is_whole: true,
         };
         while let Some(step) = walk.steps.next() {
             match step {
@@ -159,18 +172,13 @@ impl<'r, 't> Reader<'r, 't> {
                     kind,
                     n_input_tokens,
                 } => {
-                    match (kind, walk.above(1)) {
-                        (COLON2, PATH_SEGMENT) => {
-                            if let Some(path) = walk.paths.last_mut() {
-                                path.is_rooted = true;
-                            }
-                        }
-                        (AS_KW, TYPE_ANCHOR) => {
-                            if let Some(anchor) = walk.open.last_mut() {
-                                anchor.outer = 1;
-                            }
-                        }
-                        _ => {}
+                    if kind == T![::] && walk.above(1) == PATH_SEGMENT {
+                        walk.root_path();
+                    } else if kind == T![as]
+                        && let Some(anchor) = walk.open.last_mut()
+                        && anchor.kind == TYPE_ANCHOR
+                    {
+                        anchor.outer = 1;
                     }
                     walk.at += usize::from(n_input_tokens);
                 }
@@ -181,9 +189,10 @@ impl<'r, 't> Reader<'r, 't> {
                         self.close(&mut walk);
                     }
                 }
-                Step::Error { .. } => {}
+                Step::Error { .. } => walk.is_whole = false,
             }
         }
+        walk.is_whole
     }
 
     fn open<'o, S: Iterator<Item = Step<'o>>>(&mut self, walk: &mut Walk<S>, kind: SyntaxKind) {
@@ -274,11 +283,7 @@ impl<'r, 't> Reader<'r, 't> {
                     self.close_path(path.base, path.is_rooted, path.start);
                 }
             }
-            TYPE_ANCHOR if outer == 0 => {
-                if let Some(path) = walk.paths.last_mut() {
-                    path.is_rooted = true;
-                }
-            }
+            TYPE_ANCHOR if outer == 0 => walk.root_path(),
             STMT_LIST => self.scope = outer,
             ITEM_LIST if walk.above(1) == MODULE => self.scope = outer,
             _ => {}
@@ -289,8 +294,8 @@ impl<'r, 't> Reader<'r, 't> {
         let mut at = start;
         loop {
             at = match self.tokens.kind(at) {
-                POUND if self.tokens.kind(at + 1) == BANG => self.tokens.after(at + 2),
-                POUND => self.tokens.after(at + 1),
+                T![#] if self.tokens.kind(at + 1) == T![!] => self.tokens.after(at + 2),
+                T![#] => self.tokens.after(at + 1),
                 OUTER_DOC_COMMENT | INNER_DOC_COMMENT => at + 1,
                 _ => return at,
             }
@@ -298,19 +303,19 @@ impl<'r, 't> Reader<'r, 't> {
     }
 
     pub fn after_visibility(&self, start: usize) -> usize {
-        let is_restricted = self.tokens.kind(start + 1) == L_PAREN;
+        let is_restricted = self.tokens.kind(start + 1) == T!['('];
         match self.tokens.kind(start) {
-            PUB_KW if is_restricted => self.tokens.after(start + 1),
-            PUB_KW => start + 1,
+            T![pub] if is_restricted => self.tokens.after(start + 1),
+            T![pub] => start + 1,
             _ => start,
         }
     }
 
     fn placed_at(&self, at: usize) -> Option<Cow<'t, str>> {
         let is_place = self.tokens.is(at, IDENT, "path")
-            && self.tokens.kind(at + 1) == EQ
+            && self.tokens.kind(at + 1) == T![=]
             && self.tokens.kind(at + 2) == STRING;
-        let is_whole = self.tokens.is_close(at + 3) || self.tokens.kind(at + 3) == COMMA;
+        let is_whole = self.tokens.is_close(at + 3) || self.tokens.kind(at + 3) == T![,];
         (is_place && is_whole).then(|| value_of(self.tokens.text(at + 2)))
     }
 
@@ -329,7 +334,7 @@ impl<'r, 't> Reader<'r, 't> {
                 at += 1;
             }
             let open = at + len;
-            let is_attribute = self.tokens.kind(at) == POUND && self.tokens.kind(open) == L_BRACK;
+            let is_attribute = self.tokens.kind(at) == T![#] && self.tokens.kind(open) == T!['['];
             is_attribute.then(|| {
                 at = self.tokens.after(open);
                 open + 1
@@ -347,7 +352,7 @@ impl<'r, 't> Reader<'r, 't> {
         let mut at = open + 1;
         while at < close {
             found.extend(self.placed_at(at));
-            while at < close && self.tokens.kind(at) != COMMA {
+            while at < close && self.tokens.kind(at) != T![,] {
                 at = self.tokens.after(at);
             }
             at += 1;
@@ -358,8 +363,13 @@ impl<'r, 't> Reader<'r, 't> {
     fn module(&mut self, start: usize) -> bool {
         let visibility = self.after_attributes(start);
         let keyword = self.after_visibility(visibility);
-        let name = keyword + if self.tokens.kind(keyword) == UNSAFE_KW { 2 } else { 1 };
-        if self.tokens.kind(name + 1) == L_CURLY {
+        let name = keyword
+            + if self.tokens.kind(keyword) == T![unsafe] {
+                2
+            } else {
+                1
+            };
+        if self.tokens.kind(name + 1) == T!['{'] {
             return true;
         }
         let place = self.metas(start).find_map(|meta| self.placed_at(meta));
@@ -393,18 +403,17 @@ impl<'r, 't> Reader<'r, 't> {
 
     fn extern_crate(&mut self, start: usize) {
         let named = self.after_visibility(self.after_attributes(start)) + 2;
-        let meaning = if self.tokens.kind(named) == SELF_KW {
+        let meaning = if self.tokens.kind(named) == T![self] {
             Meaning::Root
         } else {
             Meaning::Outside
         };
-        let bound = if self.tokens.kind(named + 1) == AS_KW {
+        let bound = if self.tokens.kind(named + 1) == T![as] {
             named + 2
         } else {
             named
         };
-        self.file
-            .bind(self.scope, self.tokens.text(bound), meaning);
+        self.file.bind(self.scope, self.tokens.text(bound), meaning);
     }
 
     fn used(&mut self, start: usize) {

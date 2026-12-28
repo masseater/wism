@@ -1,10 +1,15 @@
-use std::path::{Path, PathBuf};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf, is_separator};
+use std::sync::Arc;
 
-use oxc_resolver::{Resolution, ResolveError, ResolveOptions, Resolver, TsconfigDiscovery};
+use oxc_allocator::Allocator;
+use oxc_resolver::{
+    Resolution, ResolveError, ResolveOptions, Resolver, TsConfig, TsconfigDiscovery,
+};
 
 use crate::import::{Collected, Edge, Problem, Target};
-use crate::read_script::{Form, Request, Unparsed, requests};
-use crate::text::{Lines, Position};
+use crate::read_script::{Form, Request, requests};
+use crate::text::{Lines, Position, parent};
 
 const EXTENSIONS: [&str; 5] = [".ts", ".tsx", ".d.ts", ".js", ".jsx"];
 const LOOSE_EXTENSIONS: [&str; 12] = [
@@ -34,10 +39,15 @@ const DECLARATIONS: [(&str, &[&str]); 3] = [
 const PACKAGES: &str = "node_modules";
 const VERBATIM: &str = r"\\?\";
 
+type Config = Option<Arc<TsConfig>>;
+type Reached = Result<Option<String>, Option<Problem>>;
+
 #[derive(Default)]
-pub struct Found {
-    pub imports: Vec<(Request, String)>,
-    pub problems: Vec<Problem>,
+pub struct Nearby {
+    allocator: Allocator,
+    folder: String,
+    config: Option<Config>,
+    reached: HashMap<String, [Option<Reached>; 2]>,
 }
 
 pub struct Scripts {
@@ -88,13 +98,11 @@ fn implementations(declaration: &str) -> Vec<String> {
     named.or_else(other).unwrap_or_default()
 }
 
-fn running(path: PathBuf) -> PathBuf {
-    let name = path.file_name().and_then(|name| name.to_str());
-    name.map_or_else(Vec::new, implementations)
+fn running(reached: &Path) -> Option<PathBuf> {
+    implementations(reached.file_name()?.to_str()?)
         .into_iter()
-        .map(|name| path.with_file_name(name))
+        .map(|name| reached.with_file_name(name))
         .find(|beside| beside.is_file())
-        .unwrap_or(path)
 }
 
 fn package_of(specifier: &str) -> Option<&str> {
@@ -124,8 +132,23 @@ fn declared(resolver: &Resolver, file: &Path, specifier: &str) -> Option<Resolut
     (!is_missing).then_some(found)
 }
 
-fn in_packages(path: &Path) -> bool {
-    path.components().any(|part| part.as_os_str() == PACKAGES)
+fn in_packages(path: &str) -> bool {
+    path.split(is_separator).any(|part| part == PACKAGES)
+}
+
+impl Nearby {
+    fn enter(&mut self, folder: &str, config: Option<Config>) {
+        let is_same = match (&self.config, &config) {
+            (Some(Some(old)), Some(Some(new))) => Arc::ptr_eq(old, new),
+            (Some(None), Some(None)) => true,
+            _ => false,
+        };
+        if !is_same || self.folder != folder {
+            folder.clone_into(&mut self.folder);
+            self.config = config;
+            self.reached.clear();
+        }
+    }
 }
 
 impl Scripts {
@@ -143,8 +166,16 @@ impl Scripts {
     }
 
     fn relative(&self, path: &Path) -> Option<String> {
-        let relative = path.strip_prefix(&self.root).ok()?;
-        (!in_packages(relative)).then(|| Some(relative.to_str()?.replace('\\', "/")))?
+        let relative = path.strip_prefix(&self.root).ok()?.to_str()?;
+        (!in_packages(relative)).then(|| relative.replace('\\', "/"))
+    }
+
+    fn target(&self, reached: &Path) -> Option<String> {
+        let named = self.relative(reached)?;
+        match running(reached) {
+            Some(beside) => self.relative(&beside),
+            None => Some(named),
+        }
     }
 
     fn broken(&self, error: &ResolveError) -> Option<Problem> {
@@ -172,21 +203,20 @@ impl Scripts {
         }
     }
 
-    fn settings(&self, file: &Path) -> Vec<Problem> {
-        match self.imports.find_tsconfig(file) {
-            Ok(None) => Vec::new(),
-            Ok(Some(config)) => config
-                .diagnostics()
-                .iter()
-                .filter_map(|found| self.broken(&found.error))
-                .collect(),
-            Err(error) => self.broken(&error).into_iter().collect(),
-        }
+    fn settings(&self, file: &Path) -> (Option<Config>, Vec<Problem>) {
+        let config = match self.imports.find_tsconfig(file) {
+            Ok(config) => config,
+            Err(error) => return (None, self.broken(&error).into_iter().collect()),
+        };
+        let problems = config.iter().flat_map(|config| config.diagnostics());
+        let problems = problems
+            .filter_map(|found| self.broken(&found.error))
+            .collect();
+        (Some(config), problems)
     }
 
-    fn resolve(&self, file: &Path, request: &Request) -> Result<PathBuf, ResolveError> {
-        let specifier = request.specifier.as_str();
-        let resolver = match request.form {
+    fn resolve(&self, file: &Path, specifier: &str, form: Form) -> Result<PathBuf, ResolveError> {
+        let resolver = match form {
             Form::Import => &self.imports,
             Form::Require => &self.requires,
         };
@@ -199,63 +229,72 @@ impl Scripts {
             }
             found => found,
         };
-        found.map(|found| running(found.into_path_buf()))
+        found.map(Resolution::into_path_buf)
     }
 
-    pub fn find(&self, path: &str, text: &str) -> Result<Found, Unparsed> {
-        let requests = requests(path, text)?;
-        if requests.is_empty() {
-            return Ok(Found::default());
+    fn reach(&self, file: &Path, specifier: &str, form: Form) -> Reached {
+        match self.resolve(file, specifier, form) {
+            Ok(reached) => Ok(self.target(&reached)),
+            Err(error) => Err(self.broken(&error)),
         }
-        let file = self.root.join(path);
-        let mut found = Found {
-            problems: self.settings(&file),
-            ..Found::default()
-        };
-        for request in requests {
-            match self.resolve(&file, &request) {
-                Ok(reached) => found
-                    .imports
-                    .extend(self.relative(&reached).map(|target| (request, target))),
-                Err(error) => found.problems.extend(self.broken(&error)),
-            }
-        }
-        Ok(found)
     }
 
     #[must_use]
-    pub fn read(&self, index: usize, path: &str, text: &str) -> Collected {
+    pub fn read(&self, nearby: &mut Nearby, index: usize, path: &str, text: &str) -> Collected {
         let mut lines = Lines::new(text);
-        match self.find(path, text) {
-            Ok(Found { imports, problems }) => Collected {
-                edges: imports
-                    .into_iter()
-                    .map(|(request, target)| Edge {
-                        from: index,
-                        at: lines.position(request.offset),
-                        wildcard: request.wildcard,
-                        specifier: request.specifier,
-                        target: Target::File(target),
-                    })
-                    .collect(),
-                problems,
-                ..Collected::default()
-            },
-            Err(unparsed) => Collected {
-                problems: vec![Problem::syntax(
-                    path,
-                    lines.position(unparsed.offset),
-                    unparsed.reason,
-                )],
-                ..Collected::default()
-            },
+        let requests = match requests(&mut nearby.allocator, path, text) {
+            Ok(found) => found,
+            Err(unparsed) => {
+                let at = lines.position(unparsed.offset);
+                return Collected {
+                    problems: vec![Problem::syntax(path, at, unparsed.reason)],
+                    ..Collected::default()
+                };
+            }
+        };
+        if requests.is_empty() {
+            return Collected::default();
         }
+        let file = self.root.join(path);
+        let (config, problems) = self.settings(&file);
+        nearby.enter(parent(path), config);
+        let mut read = Collected {
+            problems,
+            ..Collected::default()
+        };
+        for Request {
+            specifier,
+            offset,
+            wildcard,
+            form,
+        } in requests
+        {
+            let known = nearby.reached.get(&specifier);
+            let known = known.and_then(|forms| forms[form as usize].clone());
+            let reached = known.unwrap_or_else(|| {
+                let reached = self.reach(&file, &specifier, form);
+                let forms = nearby.reached.entry(specifier.clone()).or_default();
+                forms[form as usize] = Some(reached.clone());
+                reached
+            });
+            match reached {
+                Ok(target) => read.edges.extend(target.map(|target| Edge {
+                    from: index,
+                    at: lines.position(offset),
+                    wildcard,
+                    specifier,
+                    target: Target::File(target),
+                })),
+                Err(problem) => read.problems.extend(problem),
+            }
+        }
+        read
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Scripts;
+    use super::{Nearby, Scripts};
     use crate::fixture::{Tree, files, shown};
 
     fn edges(entries: &[(&str, &str)], from: &str) -> Vec<String> {
@@ -264,7 +303,8 @@ mod tests {
             .iter()
             .find(|(name, _)| *name == from)
             .expect("the file is in the tree");
-        shown(&files(&[from]), &Scripts::new(&tree.root).read(0, from, text).edges)
+        let read = Scripts::new(&tree.root).read(&mut Nearby::default(), 0, from, text);
+        shown(&files(&[from]), &read.edges)
     }
 
     #[test]
@@ -455,7 +495,12 @@ const f = await import(`./f${a}.ts`);
             .expect("the link is made");
         let text = "import \"kit\";\nimport \"kit/lib/a.js\";\nimport \"kit/lib/gone.js\";\n";
         assert_eq!(
-            shown(&files(&["a.ts"]), &Scripts::new(&tree.root).read(0, "a.ts", text).edges),
+            shown(
+                &files(&["a.ts"]),
+                &Scripts::new(&tree.root)
+                    .read(&mut Nearby::default(), 0, "a.ts", text)
+                    .edges
+            ),
             ["a.ts:1:8 kit/index.ts", "a.ts:2:8 kit/lib/a.ts"]
         );
     }
@@ -483,8 +528,65 @@ const f = await import(`./f${a}.ts`);
         let tree = Tree::new(&[("real/a.ts", ""), ("real/b.ts", "")]);
         let link = tree.root.join("link");
         std::os::unix::fs::symlink(tree.root.join("real"), &link).expect("the link is made");
-        let found = Scripts::new(&link).read(0, "a.ts", "import \"./b.ts\";\n");
+        let found =
+            Scripts::new(&link).read(&mut Nearby::default(), 0, "a.ts", "import \"./b.ts\";\n");
         assert_eq!(shown(&files(&["a.ts"]), &found.edges), ["a.ts:1:8 b.ts"]);
+    }
+
+    #[test]
+    fn resolves_again_for_another_folder_configuration_or_form() {
+        let settings = |place: &str, include: &str, exclude: &str| {
+            format!(
+                r#"{{ "compilerOptions": {{ "paths": {{ "@/*": ["./{place}/*"] }} }}, "include": ["src/{include}"], "exclude": ["src/{exclude}"] }}"#
+            )
+        };
+        let tree = Tree::new(&[
+            (
+                "package.json",
+                r##"{ "imports": { "#c": { "import": "./app/a.ts", "require": "./test/a.ts" } } }"##,
+            ),
+            (
+                "tsconfig.json",
+                r#"{ "files": [], "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.test.json" }] }"#,
+            ),
+            (
+                "tsconfig.app.json",
+                &settings("app", "**/*.ts", "*.test.ts"),
+            ),
+            (
+                "tsconfig.test.json",
+                &settings("test", "*.test.ts", "*.app.ts"),
+            ),
+            ("app/a.ts", ""),
+            ("test/a.ts", ""),
+            ("src/b.ts", ""),
+            ("src/more/b.ts", ""),
+        ]);
+        let text =
+            "import \"@/a\";\nimport \"./b\";\nimport \"#c\";\nimport c = require(\"#c\");\n";
+        let scripts = Scripts::new(&tree.root);
+        let mut nearby = Nearby::default();
+        let mut targets = |path: &str| -> Vec<String> {
+            shown(
+                &files(&[""]),
+                &scripts.read(&mut nearby, 0, path, text).edges,
+            )
+            .iter()
+            .filter_map(|edge| Some(edge.split_once(' ')?.1.to_owned()))
+            .collect()
+        };
+        let in_app = ["app/a.ts", "src/b.ts", "app/a.ts", "test/a.ts"];
+        assert_eq!(targets("src/x.ts"), in_app);
+        assert_eq!(
+            targets("src/x.test.ts"),
+            ["test/a.ts", "src/b.ts", "app/a.ts", "test/a.ts"]
+        );
+        assert_eq!(targets("src/y.ts"), in_app);
+        assert_eq!(targets("src/z.ts"), in_app);
+        assert_eq!(
+            targets("src/more/x.ts"),
+            ["app/a.ts", "src/more/b.ts", "app/a.ts", "test/a.ts"]
+        );
     }
 
     #[test]
@@ -498,7 +600,7 @@ const f = await import(`./f${a}.ts`);
         let scripts = Scripts::new(&tree.root);
         let places = |path: &str, text: &str| -> Vec<String> {
             scripts
-                .read(0, path, text)
+                .read(&mut Nearby::default(), 0, path, text)
                 .problems
                 .iter()
                 .map(|problem| format!("{}:{}", problem.path, problem.at.line))

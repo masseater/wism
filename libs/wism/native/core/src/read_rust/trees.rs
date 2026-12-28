@@ -1,7 +1,9 @@
 use std::borrow::Cow;
 
-use ra_ap_parser::SyntaxKind::*;
-use ra_ap_parser::{Output, Step, SyntaxKind, TopEntryPoint};
+use ra_ap_parser::SyntaxKind::{
+    ATTR, DOC_COMMENT, IDENT, INNER_DOC_COMMENT, OUTER_DOC_COMMENT, STRING, TOMBSTONE,
+};
+use ra_ap_parser::{Output, Step, SyntaxKind, T, TopEntryPoint};
 
 use super::reader::Reader;
 use super::source::{Import, Meaning};
@@ -43,24 +45,24 @@ pub fn is_whole(output: &Output) -> bool {
 const fn starts_item(kind: SyntaxKind) -> bool {
     matches!(
         kind,
-        POUND
+        T![#]
             | OUTER_DOC_COMMENT
             | INNER_DOC_COMMENT
-            | PUB_KW
-            | USE_KW
-            | MOD_KW
-            | FN_KW
-            | CONST_KW
-            | STATIC_KW
-            | STRUCT_KW
-            | ENUM_KW
-            | TRAIT_KW
-            | IMPL_KW
-            | TYPE_KW
-            | EXTERN_KW
-            | UNSAFE_KW
-            | ASYNC_KW
-            | MACRO_KW
+            | T![pub]
+            | T![use]
+            | T![mod]
+            | T![fn]
+            | T![const]
+            | T![static]
+            | T![struct]
+            | T![enum]
+            | T![trait]
+            | T![impl]
+            | T![type]
+            | T![extern]
+            | T![unsafe]
+            | T![async]
+            | T![macro]
     )
 }
 
@@ -83,7 +85,7 @@ fn has_items(output: &Output) -> bool {
 const fn is_segment(kind: SyntaxKind) -> bool {
     matches!(
         kind,
-        IDENT | SELF_KW | SUPER_KW | CRATE_KW | SELF_TYPE_KW | TRY_KW
+        IDENT | T![self] | T![super] | T![crate] | T![Self] | T![try]
     )
 }
 
@@ -97,18 +99,28 @@ impl Reader<'_, '_> {
     }
 
     pub fn is_valued(&self, pound: usize) -> bool {
-        let open = pound + if self.tokens.kind(pound + 1) == BANG { 2 } else { 1 };
+        let open = pound
+            + if self.tokens.kind(pound + 1) == T![!] {
+                2
+            } else {
+                1
+            };
         let first = open + 1;
         let end = if self.tokens.is_colons(first) {
             self.path_end(first)
         } else {
             self.path_end(first + 1)
         };
-        self.tokens.kind(end) == EQ
+        self.tokens.kind(end) == T![=]
     }
 
     pub fn attribute(&mut self, pound: usize) {
-        let open = pound + if self.tokens.kind(pound + 1) == BANG { 2 } else { 1 };
+        let open = pound
+            + if self.tokens.kind(pound + 1) == T![!] {
+                2
+            } else {
+                1
+            };
         let base = self.trail.len();
         let is_rooted = self.tokens.is_colons(open + 1);
         let first = open + if is_rooted { 3 } else { 1 };
@@ -127,15 +139,14 @@ impl Reader<'_, '_> {
         let Some(bang) = open.checked_sub(1) else {
             return;
         };
-        if self.tokens.kind(bang) != BANG {
+        if self.tokens.kind(bang) != T![!] {
             return self.group(open, How::Definition);
         }
         let called = self.tokens.text(bang.saturating_sub(1));
         if QUOTES.contains(&called) {
             return;
         }
-        let is_definition =
-            called == DEFINITION && !self.tokens.is_colons(bang.saturating_sub(3));
+        let is_definition = called == DEFINITION && !self.tokens.is_colons(bang.saturating_sub(3));
         self.group(
             open,
             if is_definition {
@@ -155,11 +166,11 @@ impl Reader<'_, '_> {
             return false;
         }
         let end = self.path_end(start + 1);
-        if self.tokens.kind(end) != BANG {
+        if self.tokens.kind(end) != T![!] {
             return self.tokens.is_name(first + 1);
         }
         let open = end + if self.tokens.is_open(end + 1) { 1 } else { 2 };
-        self.tokens.kind(open) == L_CURLY || self.tokens.kind(self.tokens.after(open)) == SEMICOLON
+        self.tokens.kind(open) == T!['{'] || self.tokens.kind(self.tokens.after(open)) == T![;]
     }
 
     fn group(&mut self, open: usize, how: How) {
@@ -180,14 +191,14 @@ impl Reader<'_, '_> {
         let mut at = open + 1;
         while at < end {
             let kind = self.tokens.kind(at);
-            if kind == USE_KW
+            if kind == T![use]
                 && let Some(after) = self.used_in(at, end, how)
             {
                 at = after;
             } else if self.tokens.is_name(at) {
                 at = self.path_in(at);
             } else if self.tokens.is_open(at) {
-                if kind == L_CURLY {
+                if kind == T!['{'] {
                     self.group(at, how);
                 } else {
                     self.scan(at, how);
@@ -204,16 +215,16 @@ impl Reader<'_, '_> {
 
     fn used_in(&mut self, keyword: usize, end: usize, how: How) -> Option<usize> {
         let mut semicolon = keyword;
-        while semicolon < end && self.tokens.kind(semicolon) != SEMICOLON {
+        while semicolon < end && self.tokens.kind(semicolon) != T![;] {
             semicolon = self.tokens.after(semicolon);
         }
         if semicolon >= end || self.use_tree_end(keyword)? != semicolon {
             return None;
         }
         let before = keyword - 1;
-        let is_public = self.tokens.kind(before) == PUB_KW
-            || (self.tokens.kind(before) == R_PAREN
-                && self.tokens.kind(self.tokens.pair(before) - 1) == PUB_KW);
+        let is_public = self.tokens.kind(before) == T![pub]
+            || (self.tokens.kind(before) == T![')']
+                && self.tokens.kind(self.tokens.pair(before) - 1) == T![pub]);
         self.import(keyword, is_public, how == How::Code);
         Some(semicolon + 1)
     }
@@ -229,29 +240,29 @@ impl Reader<'_, '_> {
 
     fn tree_end(&self, start: usize) -> Option<usize> {
         let kind = self.tokens.kind(start);
-        if kind == STAR {
+        if kind == T![*] {
             return Some(start + 1);
         }
-        if kind == L_CURLY {
+        if kind == T!['{'] {
             let close = self.tokens.pair(start);
             let mut at = start + 1;
             while at < close {
                 at = self.tree_end(at)?;
-                if at < close && self.tokens.kind(at) != COMMA {
+                if at < close && self.tokens.kind(at) != T![,] {
                     return None;
                 }
                 at += 1;
             }
             return Some(close + 1);
         }
-        if !is_segment(kind) || kind == SELF_TYPE_KW {
+        if !is_segment(kind) || kind == T![Self] {
             return None;
         }
         if self.tokens.is_colons(start + 1) {
             return self.tree_end(start + 3);
         }
-        if self.tokens.kind(start + 1) == AS_KW {
-            let is_named = matches!(self.tokens.kind(start + 2), IDENT | UNDERSCORE);
+        if self.tokens.kind(start + 1) == T![as] {
+            let is_named = matches!(self.tokens.kind(start + 2), IDENT | T![_]);
             return is_named.then_some(start + 3);
         }
         Some(start + 1)
@@ -272,17 +283,17 @@ impl Reader<'_, '_> {
 
     fn leaves(&mut self, used: Used, at: usize, start: Option<usize>) {
         let kind = self.tokens.kind(at);
-        if kind == STAR {
+        if kind == T![*] {
             let import = self.leaf(used, start.unwrap_or(at), true);
             if used.is_bound {
                 self.file.bind_glob(self.scope, import);
             }
-        } else if kind == L_CURLY {
+        } else if kind == T!['{'] {
             let close = self.tokens.pair(at);
             let mut next = at + 1;
             while next < close {
                 self.leaves(used, next, None);
-                while next < close && self.tokens.kind(next) != COMMA {
+                while next < close && self.tokens.kind(next) != T![,] {
                     next = self.tokens.after(next);
                 }
                 next += 1;
@@ -292,12 +303,12 @@ impl Reader<'_, '_> {
             self.leaves(used, at + 3, start.or(Some(at)));
             self.trail.pop();
         } else {
-            let is_the_module = kind == SELF_KW && self.trail.len() > used.base;
+            let is_the_module = kind == T![self] && self.trail.len() > used.base;
             if !is_the_module {
                 self.trail.push(self.tokens.text(at));
             }
             let import = self.leaf(used, start.unwrap_or(at), false);
-            let bound = if self.tokens.kind(at + 1) == AS_KW {
+            let bound = if self.tokens.kind(at + 1) == T![as] {
                 Some(self.tokens.text(at + 2))
             } else {
                 self.trail.last().copied()
@@ -327,9 +338,9 @@ impl Reader<'_, '_> {
             |count: usize| before(count).map_or(TOMBSTONE, |index| self.tokens.kind(index));
         let follows_colons = before(2).is_some_and(|index| self.tokens.is_colons(index));
         let is_after_path =
-            kind_before(3) == R_ANGLE || before(3).is_some_and(|index| self.tokens.is_name(index));
+            kind_before(3) == T![>] || before(3).is_some_and(|index| self.tokens.is_name(index));
         let is_led = follows_colons && !is_after_path;
-        let is_variable = kind_before(1) == DOLLAR && self.tokens.kind(start) != CRATE_KW;
+        let is_variable = kind_before(1) == T![$] && self.tokens.kind(start) != T![crate];
         let is_continued = (follows_colons && !is_led) || is_variable;
         let base = self.trail.len();
         let end = self.path_end(start + 1);
@@ -346,9 +357,9 @@ impl Reader<'_, '_> {
     }
 
     fn may_end_in_module(&self, end: usize) -> bool {
-        let is_called = |kind| matches!(kind, L_PAREN | L_CURLY | BANG | L_ANGLE);
-        !is_called(self.tokens.kind(end))
-            && !(self.tokens.is_colons(end) && self.tokens.kind(end + 2) == L_ANGLE)
+        let is_called = matches!(self.tokens.kind(end), T!['('] | T!['{'] | T![!] | T![<]);
+        let is_generic = self.tokens.is_colons(end) && self.tokens.kind(end + 2) == T![<];
+        !is_called && !is_generic
     }
 
     fn path_in_text(&mut self, at: usize) {
@@ -392,20 +403,20 @@ fn path_of(text: &str) -> Option<(bool, Vec<&str>)> {
 }
 
 fn arguments_end(tokens: &Tokens<'_>, start: usize) -> usize {
-    let first = if tokens.is_colons(start) && tokens.kind(start + 2) == L_ANGLE {
+    let first = if tokens.is_colons(start) && tokens.kind(start + 2) == T![<] {
         start + 2
     } else {
         start
     };
-    if tokens.kind(first) != L_ANGLE {
+    if tokens.kind(first) != T![<] {
         return start;
     }
     let mut depth = 0_usize;
     let mut at = first;
     while at < tokens.len() {
         match tokens.kind(at) {
-            L_ANGLE => depth += 1,
-            R_ANGLE if tokens.kind(at - 1) != MINUS => depth -= 1,
+            T![<] => depth += 1,
+            T![>] if tokens.kind(at - 1) != T![-] => depth -= 1,
             _ => {}
         }
         at = tokens.after(at);

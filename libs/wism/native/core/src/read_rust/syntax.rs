@@ -36,19 +36,30 @@ fn refusal(text: &str) -> Option<Unparsed> {
     parsed.err()
 }
 
-pub fn parse(tokens: &Tokens<'_>, range: Range<usize>) -> Result<Output, Unparsed> {
-    let output = TopEntryPoint::SourceFile.parse(&tokens.input(range.clone()));
-    if is_whole(&output) && !tokens.has_errors() {
-        return Ok(output);
-    }
-    let start = range.start.checked_sub(1).map_or(0, |last| tokens.end(last));
-    match refusal(&tokens.whole()[start..tokens.start(range.end)]) {
-        Some(Unparsed { offset, reason }) => Err(Unparsed {
+fn parsed(tokens: &Tokens<'_>, range: Range<usize>) -> Output {
+    TopEntryPoint::SourceFile.parse(&tokens.input(range))
+}
+
+fn accept(tokens: &Tokens<'_>, range: Range<usize>) -> Result<(), Unparsed> {
+    let start = range
+        .start
+        .checked_sub(1)
+        .map_or(0, |last| tokens.end(last));
+    let refused = refusal(&tokens.whole()[start..tokens.start(range.end)]);
+    refused.map_or(Ok(()), |Unparsed { offset, reason }| {
+        Err(Unparsed {
             offset: start + offset,
             reason,
-        }),
-        None => Ok(output),
+        })
+    })
+}
+
+pub fn parse(tokens: &Tokens<'_>, range: Range<usize>) -> Result<Output, Unparsed> {
+    let output = parsed(tokens, range.clone());
+    if !is_whole(&output) || tokens.has_errors() {
+        accept(tokens, range)?;
     }
+    Ok(output)
 }
 
 pub fn read(text: &str) -> Result<RustFile<'_>, Unparsed> {
@@ -56,9 +67,12 @@ pub fn read(text: &str) -> Result<RustFile<'_>, Unparsed> {
     let first = (0..tokens.len())
         .find(|index| !matches!(tokens.kind(*index), SHEBANG | FRONTMATTER))
         .unwrap_or_else(|| tokens.len());
-    let output = parse(&tokens, first..tokens.len())?;
+    let all = first..tokens.len();
     let mut reader = Reader::new(&tokens);
-    reader.walk(&output, first, false);
+    let is_whole = reader.walk(&parsed(&tokens, all.clone()), first, false);
+    if !is_whole || tokens.has_errors() {
+        accept(&tokens, all)?;
+    }
     Ok(reader.end())
 }
 
@@ -91,6 +105,65 @@ mod tests {
             read("#![allow(dead_code)]\nuse a;\n").map(|file| file.imports.len()),
             Ok(1)
         );
+    }
+
+    fn paths(text: &str) -> Vec<String> {
+        let file = read(text).expect("the text parses");
+        let imports = file.imports.iter().map(|import| &import.written);
+        let mentions = file.mentions.iter().map(|mention| &mention.written);
+        imports
+            .chain(mentions)
+            .map(|written| {
+                let lead = if written.is_rooted { "::" } else { "" };
+                format!("{lead}{}", file.segments(written).join("::"))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn reads_the_manifest_of_a_single_file_package_as_no_code() {
+        let text = "#!/usr/bin/env cargo\n---\n[dependencies]\na = \"1\"\n---\nuse a::b;\n";
+        assert_eq!(paths(text), ["a::b"]);
+        assert_eq!(
+            paths("#!///usr/bin/env cargo\n#![allow(dead_code)]\n"),
+            [""; 0]
+        );
+        assert_eq!(paths("#!/usr/bin/env cargo"), [""; 0]);
+    }
+
+    #[test]
+    fn reads_the_items_that_only_a_macro_may_hold() {
+        assert_eq!(
+            paths(
+                "cfg_if! { if #[cfg(unix)] { fn go(x: crate::a::B); static X: crate::a::C; } }\n"
+            ),
+            ["crate::a::B", "crate::a::C"]
+        );
+        assert_eq!(paths("wrap! { const _: crate::a::B; }\n"), ["crate::a::B"]);
+        assert_eq!(
+            paths("wrap! { &'static ::core::fmt::Debug }\n"),
+            ["::core::fmt::Debug"]
+        );
+    }
+
+    #[test]
+    fn accepts_what_only_a_later_step_of_the_compiler_refuses() {
+        assert_eq!(
+            paths("enum A { pub B(crate::a::C) }\nfn go() -> crate::a::D;\n"),
+            ["crate::a::C", "crate::a::D"]
+        );
+    }
+
+    #[test]
+    fn tells_the_attributes_of_a_module_from_those_of_its_first_item() {
+        let file = read("mod a { #[path = \"x.rs\"] mod b; }\nmod c { #![path = \"y\"] mod d; }\n")
+            .expect("the text parses");
+        let children: Vec<_> = file
+            .children
+            .iter()
+            .map(|child| (child.name, child.places.concat()))
+            .collect();
+        assert_eq!(children, [("b", "x.rs".to_owned()), ("d", String::new())]);
     }
 
     #[test]

@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod any_crate;
 mod names;
 
 use rayon::prelude::*;

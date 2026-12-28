@@ -155,7 +155,8 @@ impl<'t> RustFile<'t> {
             count += usize::from(*is_kept);
         }
         let mut kept = is_kept.iter();
-        self.scopes.retain(|_| kept.next().is_some_and(|is_kept| *is_kept));
+        self.scopes
+            .retain(|_| kept.next().is_some_and(|is_kept| *is_kept));
         let written = self
             .imports
             .iter_mut()

@@ -1,3 +1,4 @@
+use memchr::memmem;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
     Argument, CallExpression, Expression, ImportExpression, Program, StringLiteral,
@@ -9,6 +10,9 @@ use oxc_span::{SourceType, Span};
 use oxc_syntax::module_record::{ExportImportName, ModuleRecord};
 
 const COMMON_JS: [&str; 2] = [".cts", ".cjs"];
+const IMPORT: &str = "import";
+const REQUIRE: &str = "require";
+const ESCAPE: &str = r"\u";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Form {
@@ -89,7 +93,7 @@ impl<'a> Visit<'a> for Expressions {
     }
 
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
-        if call.callee.is_specific_id("require") {
+        if call.callee.is_specific_id(REQUIRE) {
             let named = match call.arguments.first() {
                 Some(Argument::StringLiteral(text)) => literal(text),
                 Some(Argument::TemplateLiteral(text)) => plain_template(text),
@@ -137,6 +141,18 @@ fn statements(record: &ModuleRecord<'_>, form: Form) -> Vec<Request> {
     found
 }
 
+fn may_name_inside(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let holds = |word: &str| memmem::find(bytes, word.as_bytes()).is_some();
+    let calls = |at: usize| {
+        let mut after = bytes[at + IMPORT.len()..].iter();
+        after
+            .find(|byte| !byte.is_ascii_whitespace())
+            .is_some_and(|byte| matches!(byte, b'(' | b'.' | b'/' | b'<' | b'\x0b' | b'\x80'..))
+    };
+    holds(REQUIRE) || holds(ESCAPE) || memmem::find_iter(bytes, IMPORT).any(calls)
+}
+
 fn expressions(program: &Program<'_>, types: Form) -> Vec<Request> {
     let mut reader = Expressions {
         found: Vec::new(),
@@ -146,14 +162,18 @@ fn expressions(program: &Program<'_>, types: Form) -> Vec<Request> {
     reader.found
 }
 
-pub fn requests(path: &str, text: &str) -> Result<Vec<Request>, Unparsed> {
-    let allocator = Allocator::default();
+pub fn requests(
+    allocator: &mut Allocator,
+    path: &str,
+    text: &str,
+) -> Result<Vec<Request>, Unparsed> {
+    allocator.reset();
     let options = ParseOptions {
         build_module_record: true,
         ..ParseOptions::default()
     };
     let parsed = Parser::new(
-        &allocator,
+        allocator,
         text,
         SourceType::from_path(path).unwrap_or_default(),
     )
@@ -173,17 +193,21 @@ pub fn requests(path: &str, text: &str) -> Result<Vec<Request>, Unparsed> {
         .module_record
         .as_ref()
         .map_or_else(Vec::new, |record| statements(record, form));
-    found.append(&mut expressions(&parsed.program, form));
+    if may_name_inside(text) {
+        found.append(&mut expressions(&parsed.program, form));
+    }
     found.sort_by_key(|request| request.offset);
     Ok(found)
 }
 
 #[cfg(test)]
 mod tests {
+    use oxc_allocator::Allocator;
+
     use super::{Form, Request, requests};
 
     fn read(path: &str, text: &str) -> Vec<String> {
-        requests(path, text)
+        requests(&mut Allocator::default(), path, text)
             .expect("the text parses")
             .into_iter()
             .map(|request| {
@@ -281,8 +305,12 @@ mod tests {
 
     #[test]
     fn names_the_place_where_a_file_stops_to_parse() {
-        let unparsed =
-            requests("x.ts", "import \"a\";\nconst = ;\n").expect_err("the text does not parse");
+        let unparsed = requests(
+            &mut Allocator::default(),
+            "x.ts",
+            "import \"a\";\nconst = ;\n",
+        )
+        .expect_err("the text does not parse");
         assert_eq!(unparsed.offset, 18);
         assert_ne!(unparsed.reason, "");
     }

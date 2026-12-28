@@ -315,13 +315,9 @@ impl<'t> Names<'t> {
                 seen.add(match meaning {
                     Meaning::Import(index) => self.imported(node, index, sought),
                     Meaning::Outside => Looked::Outside,
-                    Meaning::Root => {
-                        Looked::Found(vec![at_module(self.tree.node(node).root)])
-                    }
+                    Meaning::Root => Looked::Found(vec![at_module(self.tree.node(node).root)]),
                     Meaning::Value if sought.wanted == Wanted::Holder => Looked::Missing,
-                    Meaning::Type | Meaning::Value => {
-                        Looked::Found(vec![item(node, sought.name)])
-                    }
+                    Meaning::Type | Meaning::Value => Looked::Found(vec![item(node, sought.name)]),
                 });
             }
             seen.end()

@@ -5,7 +5,7 @@ use std::path::Path;
 use rayon::prelude::*;
 use tracing::{Span, info_span};
 
-use crate::collect_imports::Scripts;
+use crate::collect_imports::{Nearby, Scripts};
 use crate::import::{Collected, Edge, Problem};
 use crate::locate_modules::{Package, RustSource, Tree};
 use crate::read_rust::read;
@@ -61,11 +61,7 @@ fn read_package(path: &str, text: &str) -> Read {
     }
 }
 
-fn read_source<'t>(
-    index: usize,
-    path: &'t str,
-    text: &'t str,
-) -> Result<RustSource<'t>, Problem> {
+fn read_source<'t>(index: usize, path: &'t str, text: &'t str) -> Result<RustSource<'t>, Problem> {
     let text = without_mark(text);
     match read(text) {
         Ok(read) => Ok(RustSource {
@@ -87,7 +83,7 @@ struct Collector<'t> {
 }
 
 impl Collector<'_> {
-    fn read(&self, index: usize, path: &str) -> Option<Read> {
+    fn read(&self, nearby: &mut Nearby, index: usize, path: &str) -> Option<Read> {
         let kind = kind_of(path)?;
         let _file = info_span!("wism.file", "code.file.path" = path).entered();
         let text = match std::fs::read_to_string(self.root.join(path)) {
@@ -96,7 +92,10 @@ impl Collector<'_> {
             Err(error) => return Some(stopped(Problem::unreadable(path, &error))),
         };
         Some(match kind {
-            Kind::Script => Read::Whole(self.scripts.read(index, path, without_mark(&text))),
+            Kind::Script => {
+                let text = without_mark(&text);
+                Read::Whole(self.scripts.read(nearby, index, path, text))
+            }
             Kind::Rust => Read::Rust(text),
             Kind::Manifest => read_package(path, without_mark(&text)),
         })
@@ -120,8 +119,11 @@ fn load(root: &Path, files: &[String]) -> Loaded {
     let read: Vec<Option<Read>> = files
         .par_iter()
         .enumerate()
-        .map(|(index, path)| parent.in_scope(|| collector.read(index, path)))
+        .map_init(Nearby::default, |nearby, (index, path)| {
+            parent.in_scope(|| collector.read(nearby, index, path))
+        })
         .collect();
+    rayon::spawn(move || drop(collector.scripts));
     let mut loaded = Loaded::default();
     for (index, one) in read.into_iter().enumerate() {
         let mut edges = Vec::new();
@@ -180,8 +182,7 @@ fn collect(root: &Path, files: &[String]) -> Collected {
 #[must_use]
 pub fn graph(root: &Path, files: &[String]) -> Vec<u32> {
     let collected = info_span!("wism.collect_imports").in_scope(|| collect(root, files));
-    info_span!("wism.encode", "wism.edges" = collected.edges.len())
-        .in_scope(|| encode(&collected))
+    info_span!("wism.encode", "wism.edges" = collected.edges.len()).in_scope(|| encode(&collected))
 }
 
 #[cfg(test)]
@@ -258,12 +259,10 @@ mod tests {
         let tree = Tree::new(&[("ok.ts", ""), ("folder.ts/ok.ts", "")]);
         std::fs::write(tree.root.join("bad.ts"), [0xff, 0xfe])
             .expect("the fixture file is written");
-        let found = collect(&tree.root, &files(&[
-            "ok.ts",
-            "folder.ts",
-            "folder.ts/ok.ts",
-            "bad.ts",
-        ]));
+        let found = collect(
+            &tree.root,
+            &files(&["ok.ts", "folder.ts", "folder.ts/ok.ts", "bad.ts"]),
+        );
         assert_eq!(
             places(&found.problems),
             ["utf8 bad.ts:1", "unreadable folder.ts:1"]
