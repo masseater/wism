@@ -152,6 +152,26 @@ export const CASES: readonly Case[] = [
     expected: [],
   },
   {
+    name: "takes a Rust file of nothing but macros for production code",
+    tree: {
+      "crates/core/Cargo.toml": CRATE,
+      "crates/core/src/lib.rs":
+        "mod ask;\nmod parse;\nmod write;\npub use ask::ask;\npub use write::write;\n",
+      "crates/core/src/ask.rs": "pub fn ask() -> u8 { crate::parse::parse() }\n",
+      "crates/core/src/write.rs": "pub fn write() -> u8 { crate::parse::parse() }\n",
+      "crates/core/src/parse.rs": "#[macro_use]\nmod macros;\npub fn parse() -> u8 { twice!(1) }\n",
+      "crates/core/src/parse/macros.rs": "macro_rules! twice { ($x:expr) => { $x * 2 } }\n",
+    },
+    expected: [
+      {
+        rule: "structure/entry-reexport-only",
+        file: "crates/core/src/parse.rs",
+        line: 1,
+        message: `is the entry file of a module with other files, and declares parse itself. ${DECLARING}`,
+      },
+    ],
+  },
+  {
     name: "counts what package.json exports as used from outside",
     tree: {
       "libs/kit/package.json": `{ "name": "kit", "bin": "./src/start.ts", "exports": { "./parse": "./src/parse/index.ts", "./text": "./src/text.ts" }, "imports": { "#/*": "./src/*" } }\n`,

@@ -167,6 +167,11 @@ impl<'t> Modules<'t> {
         self.node(node).is_test
     }
 
+    pub fn is_test_file(&self, file: usize) -> bool {
+        let mut nodes = self.nodes_of(file, ScopeId::FILE);
+        nodes.all(|node| self.is_test(node))
+    }
+
     pub fn scopes_of(&self, file: ModuleNode) -> impl Iterator<Item = ModuleNode> + use<'t> {
         let inner = self.code(file).map(|(code, _)| code.inner_scopes());
         let inner = inner.into_iter().flatten();

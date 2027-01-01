@@ -54,15 +54,16 @@ A rule runs only when `rules` names it as `<plugin key>/<rule key>` with `"error
 
 `check` receives:
 
-| Field      | Value                                                                                                 |
-| ---------- | ----------------------------------------------------------------------------------------------------- |
-| `root`     | Absolute path of the repository                                                                       |
-| `files`    | Every linted file, relative to `root`, with `/` separators, also when `wism` was given a few of them  |
-| `edges`    | One edge per resolved import, Rust path, entry of a `package.json` or public module of a `Cargo.toml` |
-| `exports`  | The symbols that each file declares itself and exports: `{ "src/run.ts": { run: 0, stop: 1 } }`       |
-| `options`  | The options of the rule's entry, decoded with the schema that the rule declares                       |
-| `settings` | The `settings` of the key, where the rules of a plugin share values                                   |
-| `report`   | Records a finding: `{ file, message, line?, column?, fix? }`, where `file` is relative to `root`      |
+| Field      | Value                                                                                                                                                    |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `root`     | Absolute path of the repository                                                                                                                          |
+| `files`    | Every linted file, relative to `root`, with `/` separators, also when `wism` was given a few of them                                                     |
+| `edges`    | One edge per resolved import, Rust path, entry of a `package.json` or public module of a `Cargo.toml`                                                    |
+| `exports`  | The symbols that each file declares itself and exports: `{ "src/run.ts": { run: 0, stop: 1 } }`                                                          |
+| `tests`    | The Rust files of a crate that only its test build reads: what `#[cfg(test)] mod …;` declares, and the modules below it, but not the targets in `tests/` |
+| `options`  | The options of the rule's entry, decoded with the schema that the rule declares                                                                          |
+| `settings` | The `settings` of the key, where the rules of a plugin share values                                                                                      |
+| `report`   | Records a finding: `{ file, message, line?, column?, fix? }`, where `file` is relative to `root`                                                         |
 
 An edge has `from` (the file that imports, or the `package.json` or `Cargo.toml`), `specifier` (what the source names, in Rust the whole path also for a name in a group: `crate::a::b` for `use crate::a::{b}`), `target`, `line`, `column`, `names` and `isTest`. `line` and `column` start at 1, and `column` counts UTF-16 units.
 
@@ -181,7 +182,7 @@ The rule sits in a workspace of its own, here `libs/lint-rules`, because `struct
 
 ### Write the rule in Rust
 
-A Rust rule implements `Rule` of the `wism` crate, whose `Read` is `Graph` with `files`, `edges`, `exports` and `settings`, and `plugin!` turns the rules into an addon that `nativePlugin(import.meta.url)` loads from the folder of its `Cargo.toml`. It appears in `plugins` and `rules` like a TypeScript rule.
+A Rust rule implements `Rule` of the `wism` crate, whose `Read` is `Graph` with `files`, `edges`, `exports`, `tests` and `settings`, and `plugin!` turns the rules into an addon that `nativePlugin(import.meta.url)` loads from the folder of its `Cargo.toml`. It appears in `plugins` and `rules` like a TypeScript rule.
 
 `Options` is the type that the options of the rule are read into, and `context.options()` gives it. `context.root()` is the root of the repository. `context.files()` is always empty: take the paths from `files` of `Graph` and read a text yourself. Use `NoOptions` for a rule without options. Return `Err(Refused::new(message))` for a graph the rule cannot judge, and the check fails with that message and the name of the rule.
 

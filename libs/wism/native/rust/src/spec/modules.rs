@@ -1,3 +1,5 @@
+use wism_fixture::{names, sources};
+
 use super::{edges, modules};
 
 #[test]
@@ -261,4 +263,26 @@ fn keeps_the_names_of_a_module_from_the_files_that_may_not_see_them() {
             "src/user.rs:2:5 a @ src/a.rs",
         ]
     );
+}
+
+#[test]
+fn lists_the_files_that_only_a_test_build_reads() {
+    let entries = [
+        ("Cargo.toml", ""),
+        ("src/lib.rs", "#[macro_use]\nmod macros;\nmod run;\n"),
+        ("src/macros.rs", "macro_rules! twice { () => {} }\n"),
+        ("src/run.rs", "#[cfg(test)]\nmod tests;\n"),
+        ("src/run/tests.rs", "mod ends;\n"),
+        ("src/run/tests/ends.rs", "#[test]\nfn ends() {}\n"),
+        ("src/shared.rs", ""),
+        ("src/main.rs", "mod shared;\n"),
+        (
+            "src/bin/twin.rs",
+            "#[cfg(test)]\n#[path = \"../shared.rs\"]\nmod shared;\n",
+        ),
+    ];
+    let files = names(&entries);
+    let tests = crate::read(&sources(&entries)).tests.into_iter();
+    let tests: Vec<&str> = tests.map(|file| files[file.index()].as_str()).collect();
+    assert_eq!(tests, ["src/run/tests.rs", "src/run/tests/ends.rs"]);
 }

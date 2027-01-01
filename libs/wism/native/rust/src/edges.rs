@@ -5,7 +5,7 @@ use crate::modules::{CodeFile, ModuleNode, Modules};
 use crate::path::SEPARATOR;
 use crate::paths::{Destination, Names};
 use crate::symbols::Symbols;
-use crate::syntax::{Import, ImportKind, ItemKind, Lead, RustFile, ScopeId, UseKind, Written};
+use crate::syntax::{Import, ImportKind, ItemKind, Lead, RustFile, UseKind, Written};
 
 struct Found<'t> {
     written: &'t Written,
@@ -145,8 +145,7 @@ impl<'t> Reader<'t> {
     }
 
     fn exports(&self, file: usize, read: &'t CodeFile<'t>, found: &[Found<'t>]) -> Vec<Export> {
-        let mut nodes = self.modules.nodes_of(file, ScopeId::FILE);
-        if nodes.all(|node| self.modules.is_test(node)) {
+        if self.modules.is_test_file(file) {
             return Vec::new();
         }
         let mut symbols = Symbols::new(self.modules, file, &read.code);

@@ -1,6 +1,6 @@
 import { TEST_FILE_MARKER } from "@r_masseater/glossary";
 import { ancestors, baseName, below, parent, withoutExtension } from "@r_masseater/quinvaro";
-import { Array as Arr, Option, Record as Rec, String as Str, pipe } from "effect";
+import { Array as Arr, Option, String as Str, pipe } from "effect";
 
 import type { Edge, Graph } from "#/graph.ts";
 import { isBinary, isIndexFile, languageOf } from "#/kind/index.ts";
@@ -75,24 +75,11 @@ const isRust = (file: string): boolean => Option.contains(languageOf(file), "rus
 export const isInLanguageOfTarget = (edge: Edge): boolean =>
   (edge.target.type === "module") === isRust(targetFile(edge));
 
-const inProduction = ({
-  edges,
-  exports,
-}: Pick<Graph, "edges" | "exports">): ReadonlySet<string> => {
-  const reading = pipe(
-    edges,
-    Arr.filter(({ isTest }) => !isTest),
-    Arr.flatMap((edge) => [edge.from, targetFile(edge)]),
-  );
-  return new Set([...Rec.keys(exports), ...reading]);
-};
-
 export const sourcesOf =
-  (graph: Pick<Graph, "edges" | "exports">) =>
+  ({ tests }: Pick<Graph, "tests">) =>
   ({ files, treesIn }: Layout): ReadonlyMap<string, Source> => {
-    const producers = inProduction(graph);
-    const isInTests = (file: string): boolean =>
-      isNamedTest(file) || (isRust(file) && !producers.has(file));
+    const inTests = new Set(tests);
+    const isInTests = (file: string): boolean => isNamedTest(file) || inTests.has(file);
     const producing = pipe(
       files,
       Arr.filter((file) => Option.isSome(languageOf(file)) && !isInTests(file)),

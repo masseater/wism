@@ -95,7 +95,7 @@ fn hands_over_the_words_of_the_whole_graph() {
     let checkout = Checkout::new(&entries);
     let files = names(&entries);
     let words = crate::graph(checkout.root(), &files);
-    assert_eq!(words[..4], [2, 0, 1, 1]);
+    assert_eq!(words[..5], [2, 0, 1, 0, 1]);
     assert_eq!(
         words,
         crate::transfer::encode(&collect(checkout.root(), &files))

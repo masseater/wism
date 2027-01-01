@@ -139,10 +139,10 @@ const usedNames =
     );
 
 export const productionOf =
-  ({ edges, exports }: Pick<Graph, "edges" | "exports">) =>
+  ({ edges, exports, tests }: Pick<Graph, "edges" | "exports" | "tests">) =>
   (layout: Layout): Production => {
     const graph = { edges: pipe(edges, Arr.filter(isInLanguageOfTarget)), exports };
-    const sources = sourcesOf(graph)(layout);
+    const sources = sourcesOf({ tests })(layout);
     const written = pipe(
       [...sources.values()],
       Arr.filter(({ isTest }) => !isTest),

@@ -118,7 +118,14 @@ const lint =
       Rec.values(plugins),
       Arr.flatMap(rulesOf),
       Effect.forEach(
-        runRule({ root: "/repository", files, edges: [...edges], exports: {}, settings }),
+        runRule({
+          root: "/repository",
+          files,
+          edges: [...edges],
+          exports: {},
+          tests: [],
+          settings,
+        }),
         { concurrency: 1 },
       ),
       Effect.map((found) => inOrder(Arr.flatten(found))),
