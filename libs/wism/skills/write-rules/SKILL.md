@@ -86,6 +86,8 @@ An edge has `from` (the file that imports, or the `package.json` or `Cargo.toml`
 | a public module of a `Cargo.toml`                              | `[{ name: "a" }]`          |
 | `import "./m.ts"`, a Rust path that ends at a module           | `[]`                       |
 
+A file that exports a name again and also uses it itself lists both: `pub(crate) use crate::m::a` with a call of `a` below it has `[{ name: "a" }, { name: "a", as: "a" }]`, and so has `import { a } from` with `export { a }` and a call. With `pub use crate::m::*` each name that the file uses stands before the `*`.
+
 `isTest` is true for a Rust path that only a test build reads, below `#[cfg(test)]` or in a `#[test]` function. It is false for TypeScript, where the name of a file says that it is a test.
 
 The number of a symbol in `exports` names the group of its declaration. Two top-level declarations of a file are in one group when one refers to the other, also through declarations that the file does not export, so `{ run: 0, stop: 1 }` says that `run` and `stop` share nothing in the file. A symbol of another file that the file exports again is not in `exports`, and neither is a Rust item that only a test build has. In Rust every item that is not private counts as exported.

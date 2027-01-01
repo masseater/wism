@@ -5,7 +5,7 @@ use crate::modules::{CodeFile, ModuleNode, Modules};
 use crate::path::SEPARATOR;
 use crate::paths::{Destination, Names};
 use crate::symbols::Symbols;
-use crate::syntax::{Import, Lead, RustFile, ScopeId, Written};
+use crate::syntax::{Import, ItemKind, Lead, RustFile, ScopeId, UseKind, Written};
 
 struct Found<'t> {
     written: &'t Written,
@@ -34,6 +34,29 @@ fn name_of(import: Option<&Import<'_>>, item: &[&str]) -> Option<Name> {
     })
 }
 
+fn names_of<'t>(
+    import: Option<&Import<'t>>,
+    one: &Destination<'t>,
+    item: &[&str],
+    used: &[(ModuleNode, &'t str)],
+) -> Vec<Name> {
+    let named = name_of(import, item);
+    let mut names = Vec::new();
+    if named.as_ref().is_some_and(|name| name.exported.is_some()) {
+        let here = used.iter().filter(|(node, name)| {
+            *node == one.node && one.rest.first().is_none_or(|first| first == name)
+        });
+        for (_, name) in here {
+            let taken = Name::used(*item.first().unwrap_or(name));
+            if !names.contains(&taken) {
+                names.push(taken);
+            }
+        }
+    }
+    names.extend(named);
+    names
+}
+
 impl<'t> Reader<'t> {
     fn imports(&self, file: usize, code: &'t RustFile<'t>) -> impl Iterator<Item = Found<'t>> {
         code.imports().map(move |(id, import)| Found {
@@ -59,8 +82,48 @@ impl<'t> Reader<'t> {
         })
     }
 
-    fn targets(&self, found: &Found<'t>) -> Vec<(Target, Option<Name>, bool)> {
-        let mut targets: Vec<(Target, Option<Name>, bool)> = Vec::new();
+    fn is_constant(&self, one: &Destination<'t>) -> bool {
+        let name = one.rest.first();
+        let file = self.modules.file(self.modules.module_of_file(one.node));
+        name.zip(file).is_some_and(|(name, file)| {
+            let mut items = file.code.items_named(name);
+            items.any(|(_, item)| item.kind == ItemKind::Constant)
+        })
+    }
+
+    fn used(
+        &self,
+        file: usize,
+        code: &'t RustFile<'t>,
+        found: &[Found<'t>],
+    ) -> Vec<(ModuleNode, &'t str)> {
+        if !code.hands_on() {
+            return Vec::new();
+        }
+        let mentions = found
+            .iter()
+            .filter(|one| {
+                one.import.is_none() && one.written.lead == Lead::Name && !one.written.is_test
+            })
+            .flat_map(|one| one.reached.iter().flat_map(|(_, reached)| reached.clone()));
+        let names = code.uses().iter().flat_map(|one| {
+            let nodes = self.modules.nodes_of(file, one.scope);
+            let reached =
+                nodes.flat_map(|node| self.names.used(node, one.name).unwrap_or_default());
+            reached.filter(|reached| one.kind != UseKind::Pattern || self.is_constant(reached))
+        });
+        mentions
+            .chain(names)
+            .filter_map(|one| Some((one.node, *one.rest.first()?)))
+            .collect()
+    }
+
+    fn targets(
+        &self,
+        found: &Found<'t>,
+        used: &[(ModuleNode, &'t str)],
+    ) -> Vec<(Target, Vec<Name>, bool)> {
+        let mut targets: Vec<(Target, Vec<Name>, bool)> = Vec::new();
         for (from, reached) in &found.reached {
             let is_test = found.written.is_test || self.modules.is_test(*from);
             let own = self.modules.module_of_file(*from);
@@ -76,9 +139,11 @@ impl<'t> Reader<'t> {
                     item: item.join(SEPARATOR),
                     file: self.modules.file(module).map(|file| file.source.file()),
                 };
-                match targets.iter_mut().find(|known| known.0 == target) {
-                    Some(known) => known.2 &= is_test,
-                    None => targets.push((target, name_of(found.import, &item), is_test)),
+                if let Some(known) = targets.iter_mut().find(|known| known.0 == target) {
+                    known.2 &= is_test;
+                } else {
+                    let names = names_of(found.import, one, &item, used);
+                    targets.push((target, names, is_test));
                 }
             }
         }
@@ -114,16 +179,17 @@ impl<'t> Reader<'t> {
         let imports = self.imports(file, code);
         let mut found: Vec<Found<'t>> = imports.chain(self.mentions(file, code)).collect();
         found.sort_by_key(|found| found.written.offset);
+        let used = self.used(file, code, &found);
         let positions = source.positions();
         let mut edges = Vec::new();
         for one in &found {
-            let targets = self.targets(one).into_iter();
-            edges.extend(targets.map(|(target, name, is_test)| Edge {
+            let targets = self.targets(one, &used).into_iter();
+            edges.extend(targets.map(|(target, names, is_test)| Edge {
                 from: source.file(),
                 specifier: code.specifier(one.written),
                 target,
                 at: positions.at(one.written.offset),
-                names: name.into_iter().collect(),
+                names,
                 is_test,
             }));
         }

@@ -69,6 +69,22 @@ export const CASES: readonly Case[] = [
     ],
   },
   {
+    name: "counts a Rust file that exports a name again and uses it itself",
+    tree: {
+      "crates/core/Cargo.toml": CRATE,
+      "crates/core/src/lib.rs":
+        "mod error;\nmod syntax;\nmod read;\nmod run;\npub(crate) use error::Failure;\npub use read::read;\npub use run::go;\npub fn open() { let _ = Failure; }\n",
+      "crates/core/src/error.rs": "pub(crate) struct Failure;\n",
+      "crates/core/src/syntax.rs": "pub struct Node;\n",
+      "crates/core/src/read.rs":
+        "pub(crate) use crate::syntax::Node;\npub fn read() { let _ = Node; }\n",
+      "crates/core/src/run/mod.rs": "mod go;\npub use go::go;\n",
+      "crates/core/src/run/go.rs":
+        "use crate::Failure;\nuse crate::read::Node;\npub fn go(_: Failure, _: Node) {}\n",
+    },
+    expected: [],
+  },
+  {
     name: "counts what package.json exports as used from outside",
     tree: {
       "libs/kit/package.json": `{ "name": "kit", "bin": "./src/start.ts", "exports": { "./parse": "./src/parse/index.ts", "./text": "./src/text.ts" }, "imports": { "#/*": "./src/*" } }\n`,
