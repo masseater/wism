@@ -171,11 +171,12 @@ fn marks_the_files_of_a_module_that_only_a_test_build_has() {
         ("Cargo.toml", ""),
         (
             "src/lib.rs",
-            "pub struct T;\n#[cfg(test)]\nmod a;\nmod b;\n#[cfg(test)]\n#[path = \"b.rs\"]\nmod c;\n",
+            "pub struct T;\n#[cfg(test)]\nmod a;\nmod b;\n#[cfg(test)]\n#[path = \"b.rs\"]\nmod c;\n#[cfg(test)]\n#[path = \"d.rs\"]\nmod e;\n#[cfg(not(test))]\n#[path = \"d.rs\"]\nmod e;\n",
         ),
         ("src/a.rs", "mod deep;\nuse crate::T;\n"),
         ("src/a/deep.rs", "use crate::T;\n"),
         ("src/b.rs", "use crate::T;\n"),
+        ("src/d.rs", "use crate::T;\n"),
     ];
     let files = names(&entries);
     let edges = crate::read(&sources(&entries)).edges.into_iter();
@@ -187,6 +188,7 @@ fn marks_the_files_of_a_module_that_only_a_test_build_has() {
         ("src/a/deep.rs", true),
         ("src/b.rs", false),
         ("src/b.rs", true),
+        ("src/d.rs", false),
     ];
     assert_eq!(
         found,

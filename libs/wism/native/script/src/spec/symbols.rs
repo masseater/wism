@@ -232,6 +232,18 @@ fn joins_the_declarations_that_refer_to_each_other() {
             "default=0 a=0 b=1",
         ),
         (
+            "export default function f() {} export const a = f; export const b = 1;",
+            "default=0 a=0 b=1",
+        ),
+        (
+            "export default class A {} export const a = new A(); export const b = 1;",
+            "default=0 a=0 b=1",
+        ),
+        (
+            "export default interface A {} export type B = A; export const b = 1;",
+            "default=0 B=0 b=1",
+        ),
+        (
             "export namespace N { export const i = a; } export const a = 1; export const i = 1;",
             "N=0 a=0 i=1",
         ),
@@ -249,6 +261,7 @@ fn keeps_apart_what_only_looks_joined() {
             "export const a = 1; export function f(a: number) { return a; }",
             "a=0 f=1",
         ),
+        ("export function f() {}a; export const a = 1;", "f=0 a=1"),
         (
             "export const a = 1; export const b = { a: 1 }.a;",
             "a=0 b=1",

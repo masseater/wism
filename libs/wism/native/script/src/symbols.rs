@@ -173,10 +173,10 @@ impl<'a> Symbols<'a, 'a> {
             }
         }
         let indexes = found.iter().map(|(_, index)| *index);
-        let numbers = match &self.scopes {
-            Some(scopes) if found.len() > 1 => scopes.components(declared).numbered(indexes),
-            _ => vec![0; found.len()],
-        };
+        let numbers = self.scopes.as_ref().map_or_else(
+            || vec![0; found.len()],
+            |scopes| scopes.components(declared).numbered(indexes),
+        );
         let found = found.into_iter().zip(numbers);
         found
             .map(|((name, _), component)| Export {

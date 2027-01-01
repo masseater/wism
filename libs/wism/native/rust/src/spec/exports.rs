@@ -93,6 +93,26 @@ fn lists_a_private_item_that_the_file_exports_by_another_name() {
 }
 
 #[test]
+fn leaves_out_a_public_use_that_gives_the_file_no_name() {
+    assert_exports(&[
+        ("pub struct A;\nmod i { pub use super::A as B; }\n", "A=0"),
+        ("pub struct A;\nfn f() { pub use self::A as B; }\n", "A=0"),
+        (
+            "pub struct A;\n#[cfg(test)]\npub use self::A as B;\n",
+            "A=0",
+        ),
+        (
+            "mod i { pub trait A {} pub struct B; }\npub use i::A as _;\n",
+            "",
+        ),
+        (
+            "macro_rules! a { () => {} }\npub use a::B;\npub struct C;\n",
+            "C=0",
+        ),
+    ]);
+}
+
+#[test]
 fn leaves_out_what_only_a_test_build_has() {
     assert_exports(&[
         ("#[cfg(test)]\npub fn a() {}\npub fn b() {}\n", "b=0"),
@@ -130,6 +150,10 @@ fn joins_the_items_that_refer_to_each_other() {
         (
             "pub struct A;\npub fn b() {}\nimpl A { fn c() { b(); } }\n",
             "A=0 b=0",
+        ),
+        (
+            "unsafe extern \"C\" { fn a(); }\npub fn b() { a(); }\npub fn c() { a(); }\n",
+            "b=0 c=0",
         ),
         ("pub enum A { B }\npub fn c() { A::B; }\n", "A=0 c=0"),
         ("pub fn a<T: B>() {}\npub trait B {}\n", "a=0 B=0"),
@@ -227,6 +251,10 @@ fn keeps_apart_what_only_shares_a_name() {
             "a=0 b=0",
         ),
         (
+            "pub fn a() { if let Some(b) = c { b; } else { b(); } }\npub fn b() {}\n",
+            "a=0 b=0",
+        ),
+        (
             "pub fn a() { match 1 { b => b } }\npub fn b() {}\n",
             "a=0 b=1",
         ),
@@ -242,6 +270,10 @@ fn keeps_apart_what_only_shares_a_name() {
         ),
         (
             "use crate::a::K;\npub fn a() { K; }\npub fn b() { K; }\n",
+            "a=0 b=1",
+        ),
+        (
+            "#[macro_export]\nmacro_rules! a { () => {} }\npub fn b() { a; }\n",
             "a=0 b=1",
         ),
         ("pub fn a() { quote! { b() }; }\npub fn b() {}\n", "a=0 b=1"),
