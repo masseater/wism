@@ -46,6 +46,10 @@ fn reads_the_paths_of_an_attribute() {
             "#[crate::doc(\"crate::a::go\")] struct S;\n",
             &["1:3 doc @ src/lib.rs", "1:14 a::go @ src/a.rs"],
         ),
+        (
+            "#[::b::attr(crate::a::go)] struct S;\nmod b {}\n",
+            &["1:13 a::go @ src/a.rs"],
+        ),
     ]);
 }
 
@@ -170,6 +174,10 @@ fn reads_no_path_in_a_text_that_says_more() {
         ),
         (
             "#[x(a = \"crate::a::G<u8\", b = \"crate::a::go.\", c = \"crate::a::go `\")] struct S;\n",
+            &[],
+        ),
+        (
+            "#[x(a = \"crate::a::G<0x>\", b = \"b<u8, std::x>\", c = \"<crate::a::T>::x::y\")] struct S;\nmod b {}\n",
             &[],
         ),
     ]);

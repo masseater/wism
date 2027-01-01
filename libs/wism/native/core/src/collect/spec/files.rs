@@ -118,3 +118,36 @@ fn names_a_target_as_the_source_writes_it() {
         ]
     );
 }
+
+#[test]
+fn leads_the_name_that_a_crate_gives_itself_to_its_root() {
+    assert_eq!(
+        graph(&[
+            ("Cargo.toml", ""),
+            (
+                "src/lib.rs",
+                "extern crate self as kit;\nmod a;\n#[::kit::a::attr] struct S;\nwrap! { <T>::kit::a::go(), ::kit::a::go() }\n",
+            ),
+            ("src/a.rs", ""),
+        ])
+        .edges,
+        [
+            "src/lib.rs:3:5 a::attr @ src/a.rs",
+            "src/lib.rs:4:30 a::go @ src/a.rs",
+        ]
+    );
+}
+
+#[test]
+fn says_where_a_rust_file_with_a_manifest_of_its_own_stops_to_parse() {
+    let head = "#!/usr/bin/env cargo\n---\n[dependencies]\n---\n";
+    for (text, place) in [("fn f() {\n", "5:8"), ("fn f() {}\nlet x = 1;\n", "6:1")] {
+        let found = graph(&[("x.rs", &format!("{head}{text}"))]);
+        assert_eq!(found.problems.len(), 1);
+        assert!(
+            found.problems[0].starts_with(&format!("syntax x.rs:{place} ")),
+            "{}",
+            found.problems[0]
+        );
+    }
+}

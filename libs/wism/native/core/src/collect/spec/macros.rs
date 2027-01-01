@@ -244,7 +244,7 @@ fn gives_no_edge_to_the_code_that_a_macro_quotes() {
 }
 
 #[test]
-fn reads_an_import_inside_every_kind_of_item_of_a_macro() {
+fn keeps_an_import_inside_every_kind_of_item_of_a_macro() {
     for (start, end) in [
         ("fn f() {", "}"),
         ("unsafe fn f() {", "}"),
@@ -261,8 +261,17 @@ fn reads_an_import_inside_every_kind_of_item_of_a_macro() {
         ("enum X { A = {", "} }"),
         ("struct X([u8; {", "}]);"),
         ("type X = [u8; {", "}];"),
+        ("union X { x: [u8; {", "}] }"),
+        ("m! {} fn f() {", "}"),
+        ("m!(); fn f() {", "}"),
+        ("macro_rules! x {} fn f() {", "}"),
+        ("x::m! {} fn f() {", "}"),
+        ("::x::m![]; fn f() {", "}"),
+        ("x => { fn f() {", "} }"),
     ] {
-        let text = format!("wrap! {{ {start} use crate::a::*; fn g() {{ run::go(); }} {end} }}\n");
+        let text = format!(
+            "wrap! {{ {start} use crate::a as n; fn g() {{ n::run::go(); }} {end} }}\nfn h() {{ n::run::go(); }}\n"
+        );
         let targets: Vec<String> = from_user(&text)
             .iter()
             .filter_map(|edge| Some(edge.split_once(' ')?.1.to_owned()))

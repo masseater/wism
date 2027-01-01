@@ -39,7 +39,7 @@ fn takes_only_a_path_attribute_of_the_module_itself() {
             ("Cargo.toml", ""),
             (
                 "src/lib.rs",
-                "#[allow(unused, path = \"x.rs\")] mod a;\n#[doc(hidden)] #[doc = \"path\"] mod b;\n#[cfg_attr(any(), x(path = \"x.rs\"))] mod c;\n#[path = \"y.rs\"] use std::mem; mod d;\n"
+                "#[allow(unused, path = \"x.rs\")] mod a;\n#[doc(hidden)] #[doc = \"x.rs\"] mod b;\n#[cfg_attr(any(), x(path = \"x.rs\"))] mod c;\n#[path = \"y.rs\"] use std::mem; mod d;\n"
             ),
             ("src/a.rs", ""),
             ("src/b.rs", ""),
@@ -67,7 +67,7 @@ fn looks_for_the_files_of_an_inline_module_below_its_folder() {
             ("Cargo.toml", ""),
             (
                 "src/lib.rs",
-                "#[path = \"odd\"] mod a { mod b; #[path = \"c2.rs\"] mod c; mod d { mod e; } }\nmod f { #![allow(unused)] /*! Doc. */ #![path = \"inner\"] mod g; }\nmod h { #[path = \"up.rs\"] mod i; #[path = \"deep\"] mod j { mod k; #[path = \"l2.rs\"] mod l; } }\nmod m;\n"
+                "#[path = \"odd\"] mod a { mod b; #[path = \"c2.rs\"] mod c; mod d { mod e; } }\nmod f { #![allow(unused)] /*! Doc. */ #![path = \"inner\"] mod g; }\nmod h { #[path = \"up.rs\"] mod i; #[path = \"deep\"] mod j { mod k; #[path = \"l2.rs\"] mod l; } }\nmod m;\nmod s { #[macro_use] #[path = \"t2.rs\"] mod t; mod v; }\n"
             ),
             ("src/odd/b.rs", "mod b2;\n"),
             ("src/odd/b/b2.rs", ""),
@@ -78,6 +78,8 @@ fn looks_for_the_files_of_an_inline_module_below_its_folder() {
             ("src/h/up.rs", ""),
             ("src/h/deep/k.rs", ""),
             ("src/h/deep/l2.rs", ""),
+            ("src/s/t2.rs", ""),
+            ("src/s/v.rs", ""),
             (
                 "src/m.rs",
                 "mod n { mod o; #[path = \"p2.rs\"] mod p; } #[path = \"q2\"] mod q { mod r; }\n"
@@ -97,6 +99,8 @@ fn looks_for_the_files_of_an_inline_module_below_its_folder() {
             "src/h/up.rs h::i",
             "src/h/deep/k.rs h::j::k",
             "src/h/deep/l2.rs h::j::l",
+            "src/s/t2.rs s::t",
+            "src/s/v.rs s::v",
             "src/m.rs m",
             "src/m/n/o.rs m::n::o",
             "src/m/n/p2.rs m::n::p",

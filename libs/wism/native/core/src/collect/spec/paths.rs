@@ -47,6 +47,14 @@ fn reads_a_path_wherever_the_code_names_an_item() {
             "#!/usr/bin/env cargo\nuse crate::a::go;\n",
             &["2:5 a::go @ src/a.rs"],
         ),
+        (
+            "unsafe extern \"C\" { safe fn g(x: crate::a::T); pub safe static X: crate::b::T; }\n",
+            &["1:34 a::T @ src/a.rs", "1:67 b::T @ src/b.rs"],
+        ),
+        (
+            "fn f() { let _ = try { crate::a::go()? }; }\n",
+            &["1:24 a::go @ src/a.rs"],
+        ),
     ]);
 }
 
@@ -106,6 +114,22 @@ fn counts_the_tokens_of_a_nested_tuple_field() {
         (
             "mod x { #![note = t.0. b] use crate::a::go; }\n",
             &["1:31 a::go @ src/a.rs"],
+        ),
+        (
+            "use crate::b as a;\nfn f() { use crate::a; t.0.1; }\nfn g() { a::run::go(); }\n",
+            &[
+                "1:5 b @ src/b.rs",
+                "2:14 a @ src/a.rs",
+                "3:10 b::run::go @ src/b/run.rs",
+            ],
+        ),
+        (
+            "use crate::b as a;\nfn f() { use crate::a; t.0. 1; }\nfn g() { a::run::go(); }\n",
+            &[
+                "1:5 b @ src/b.rs",
+                "2:14 a @ src/a.rs",
+                "3:10 b::run::go @ src/b/run.rs",
+            ],
         ),
     ]);
 }
@@ -330,6 +354,14 @@ fn passes_a_glob_only_the_names_that_it_may_see() {
                 "2:27 b::run::go @ src/b/run.rs",
             ],
         ),
+        (
+            "use x::*;\nuse crate::a::*;\nmod x { mod run {} fn f() { super::run::go(); } }\n",
+            &[
+                "1:5 user::x @ src/user.rs",
+                "2:5 a @ src/a.rs",
+                "3:29 a::run::go @ src/a/run.rs",
+            ],
+        ),
     ]);
 }
 
@@ -364,6 +396,14 @@ fn follows_an_import_of_an_import() {
             "use std::collections::HashMap;\nfn f() { HashMap::<u8, u8>::new(); self::HashMap::<u8, u8>::new(); }\n",
             &["2:36 user::HashMap::new @ src/user.rs"],
         ),
+        (
+            "mod x { pub use crate::a::K; }\nfn f() { x::K::A; x::K; }\n",
+            &[
+                "1:17 a::K @ src/a.rs",
+                "2:10 a::K::A @ src/a.rs",
+                "2:19 a::K @ src/a.rs",
+            ],
+        ),
     ]);
 }
 
@@ -397,6 +437,19 @@ fn reads_every_form_of_a_use() {
         (
             "use crate::a::go; use crate::a::go;\n",
             &["1:5 a::go @ src/a.rs", "1:23 a::go @ src/a.rs"],
+        ),
+        (
+            "use crate::a::{self};\nfn f() { a::run::go(); }\n",
+            &["1:16 a @ src/a.rs", "2:10 a::run::go @ src/a/run.rs"],
+        ),
+        (
+            "use self as me;\nuse {super as up};\nmod x {}\nfn f() { me::x::go(); up::a::go(); }\n",
+            &[
+                "1:5 user @ src/user.rs",
+                "2:6  @ src/lib.rs",
+                "4:10 user::x::go @ src/user.rs",
+                "4:23 a::go @ src/a.rs",
+            ],
         ),
     ]);
 }
