@@ -27,11 +27,13 @@ fn replaces_a_written_extension_in_the_order_of_typescript() {
         ("./a.ts", &["a.ts", "a.tsx", "a.js", "a.jsx"]),
         ("./a.tsx", &["a.tsx", "a.ts", "a.jsx", "a.js"]),
         ("./a.mjs", &["a.mts", "a.mjs"]),
+        ("./a.mjs", &["a.d.mts"]),
         ("./a.mts", &["a.mts", "a.mjs"]),
         ("./a.cjs", &["a.cts", "a.cjs"]),
         ("./a.cts", &["a.cts", "a.cjs"]),
         ("./a.json", &["a.json", "a.d.json.ts"]),
         ("./a", &["a.ts", "a.tsx", "a.js", "a.jsx", "a/index.ts"]),
+        ("./a", &["a.d.ts"]),
     ] {
         let text = format!("import \"{written}\";\n");
         for first in 0..files.len() {

@@ -68,6 +68,23 @@ fn counts_a_place_after_the_mark_and_in_utf16_units() {
 }
 
 #[test]
+fn keeps_the_names_of_files_and_modules_that_are_not_ascii() {
+    assert_eq!(
+        graph(&[
+            ("a.ts", "import \"./読み.ts\";\n"),
+            ("src/lib.rs", "mod 読み;\nuse crate::読み::書き;\n"),
+            ("src/読み.rs", "pub struct 書き;\n"),
+            ("読み.ts", ""),
+        ])
+        .edges,
+        [
+            "a.ts:1:8 読み.ts",
+            "src/lib.rs:2:5 読み::書き @ src/読み.rs"
+        ]
+    );
+}
+
+#[test]
 fn hands_over_the_words_of_the_whole_graph() {
     let entries = [
         ("a.ts", "import \"./b.ts\";\nimport \"./c.ts\";\n"),
