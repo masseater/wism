@@ -525,29 +525,30 @@ const unread = (): never => {
   throw new Error("a structure rule takes no options");
 };
 
-const reportsOf =
-  (name: string) =>
-  (files: readonly string[], repository: Repository): Effect.Effect<readonly Found[]> =>
-    Effect.gen(function* report() {
-      const rule = yield* Effect.fromOption(ruleNamed(name));
-      const found: Found[] = [];
-      const checked = rule.check({
-        ...repository,
-        root: "/repository",
-        files,
-        settings: structure({ kinds: [moduleTree()] }).settings ?? {},
-        get options() {
-          return unread();
-        },
-        report: ({ file, message }) => {
-          found.push({ file, message });
-        },
-      });
-      if (Effect.isEffect(checked)) {
-        yield* checked;
-      }
-      return inOrder(found);
-    }).pipe(Effect.orDie);
+const reportsOf = Effect.fn(function* reportsOf(
+  name: string,
+  files: readonly string[],
+  repository: Repository,
+) {
+  const rule = yield* Effect.fromOption(ruleNamed(name));
+  const found: Found[] = [];
+  const checked = rule.check({
+    ...repository,
+    root: "/repository",
+    files,
+    settings: structure({ kinds: [moduleTree()] }).settings ?? {},
+    get options() {
+      return unread();
+    },
+    report: ({ file, message }) => {
+      found.push({ file, message });
+    },
+  });
+  if (Effect.isEffect(checked)) {
+    yield* checked;
+  }
+  return inOrder(found);
+}, Effect.orDie);
 
 /** @hime5 wism-rules.test.gravity.observe */
 type Observe = (checkpoint: string, value: unknown) => void;
@@ -671,7 +672,7 @@ oracleProperty({
   resolve: repositoryOf,
   model: (repository) => inOrder(pulledIn(repository)),
   reached,
-  driver: (repository, observe) => observing(reportsOf("symbol-lca")(FILES, repository), observe),
+  driver: (repository, observe) => observing(reportsOf("symbol-lca", FILES, repository), observe),
   check: (_repository, observations, expected) =>
     differs(FINDINGS, "the declarations to move", observed(observations), expected) ?? pass,
 });
@@ -698,7 +699,7 @@ oracleProperty({
   resolve: repositoryOf,
   model: (repository) => inOrder(modulesIn(repository)),
   reached,
-  driver: (repository, observe) => observing(reportsOf("module-lca")(FILES, repository), observe),
+  driver: (repository, observe) => observing(reportsOf("module-lca", FILES, repository), observe),
   check: (_repository, observations, expected) =>
     differs(FINDINGS, "the modules to move", observed(observations), expected) ?? pass,
 });
@@ -736,7 +737,7 @@ oracleProperty({
   model: (repository) => inOrder(scatteredIn(repository)),
   reached,
   driver: (repository, observe) =>
-    observing(reportsOf("cohesive-exports")(FILES, repository), observe),
+    observing(reportsOf("cohesive-exports", FILES, repository), observe),
   check: (_repository, observations, expected) =>
     differs(FINDINGS, "the files to split", observed(observations), expected) ?? pass,
 });
@@ -800,7 +801,7 @@ oracleProperty({
     },
   ],
   driver: (chain: Chain, observe) =>
-    observing(reportsOf("symbol-lca")([...FILES, ...LINKS], chained(chain)), observe),
+    observing(reportsOf("symbol-lca", [...FILES, ...LINKS], chained(chain)), observe),
   check: (_chain, observations, expected) =>
     differs(FINDINGS, "the declaration", observed(observations), expected) ?? pass,
 });

@@ -410,24 +410,23 @@ const BROKEN_CHECKS: readonly {
   },
 ];
 
-const namesBrokenRule = ({
+const namesBrokenRule = Effect.fn(function* namesBrokenRule({
   check,
   reason,
-}: (typeof BROKEN_CHECKS)[number]): Effect.Effect<void, Findings, ToolServices> =>
-  Effect.gen(function* broken() {
-    const failure = yield* lintTree(
-      { "src/a.ts": MODULE },
-      {
-        plugins: {
-          local: definePlugin({
-            rules: { broken: defineRule({ meta: { description: "Breaks" }, check }) },
-          }),
-        },
-        rules: { "local/broken": "error" },
+}: (typeof BROKEN_CHECKS)[number]) {
+  const failure = yield* lintTree(
+    { "src/a.ts": MODULE },
+    {
+      plugins: {
+        local: definePlugin({
+          rules: { broken: defineRule({ meta: { description: "Breaks" }, check }) },
+        }),
       },
-    ).pipe(Effect.flip);
-    deepStrictEqual(failure.message, `local/broken が失敗した: ${reason}`);
-  });
+      rules: { "local/broken": "error" },
+    },
+  ).pipe(Effect.flip);
+  deepStrictEqual(failure.message, `local/broken が失敗した: ${reason}`);
+});
 
 const decodeGiven = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown));
 
