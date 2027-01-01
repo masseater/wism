@@ -1,4 +1,4 @@
-import { Array as Arr, Option, Record as Rec, pipe } from "effect";
+import { Array as Arr, Option, Predicate, Record as Rec, pipe } from "effect";
 
 import type { Edge, Graph } from "#/graph.ts";
 import type { Layout } from "#/layout/index.ts";
@@ -66,13 +66,23 @@ const isTestSource = (sources: ReadonlyMap<string, Source>, file: string): boole
     Option.exists(({ isTest }) => isTest),
   );
 
+const isInLanguageOf = ({ target }: Edge, { tree }: Source): boolean =>
+  (target.type === "module") === (tree.language === "rust");
+
 const importsIn = (edges: Graph["edges"], sources: ReadonlyMap<string, Source>): readonly Edge[] =>
   pipe(
     edges,
     Arr.filter((edge) => {
       const { from, isTest } = edge;
       const file = targetFile(edge);
-      return !isTest && from !== file && sources.has(file) && !isTestSource(sources, from);
+      const target = sources.get(file);
+      return (
+        !isTest &&
+        from !== file &&
+        Predicate.isNotUndefined(target) &&
+        isInLanguageOf(edge, target) &&
+        !isTestSource(sources, from)
+      );
     }),
   );
 

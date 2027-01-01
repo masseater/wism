@@ -2,10 +2,12 @@ import { ancestors, isWithin } from "@r_masseater/quinvaro";
 import { Array as Arr, Record as Rec, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
-import { atEdge, listed } from "#/finding.ts";
+import { atEdge } from "#/finding.ts";
 import type { Graph } from "#/graph.ts";
 import { linksIn } from "#/production/index.ts";
 import type { Production, Source } from "#/production/index.ts";
+
+import { listed } from "./listed.ts";
 
 const keyIn = ({ tree: { language, root } }: Source, directory: string): string =>
   Arr.join([language, root, directory], "\n");

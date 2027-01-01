@@ -146,6 +146,7 @@ export const CASES: readonly Case[] = [
   {
     name: "reports code that only a deeper directory uses",
     tree: {
+      "package.json": `{ "exports": { "./crates/*": "./crates/*" } }\n`,
       "libs/kit/package.json": PACKAGE,
       "libs/kit/bin/kit.ts": COMMAND,
       "libs/kit/src/polyfill.ts": "globalThis.ready = true;\n",
