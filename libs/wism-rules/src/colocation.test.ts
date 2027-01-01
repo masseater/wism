@@ -46,7 +46,7 @@ interface Component {
 }
 
 /** @hime5 wism-rules.test.gravity.authority */
-const AUTHORITY = "libs/wism-rules/skills/lint-structure/SKILL.md, Choose the rules";
+const AUTHORITY = "libs/wism-rules/skills/lint-structure/references/colocation.md";
 
 /** @hime5 wism-rules.test.gravity.limits */
 const LIMITS =
