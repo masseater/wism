@@ -2,7 +2,7 @@
 
 ![Logo](https://raw.githubusercontent.com/masseater/wism/main/.github/logo.svg)
 
-The official rules of [`@r_masseater/wism`](https://www.npmjs.com/package/@r_masseater/wism), the linter for the layout of tracked files and the dependencies between them in a [Vite+](https://viteplus.dev) repository. `structure()` returns settings for the `extends` of the `wism` key, with the `structure` plugin and an error for each of its rules:
+The official rules of [`@r_masseater/wism`](https://www.npmjs.com/package/@r_masseater/wism), the linter for the layout of the files git does not ignore and the dependencies between them in a [Vite+](https://viteplus.dev) repository. `structure()` returns settings for the `extends` of the `wism` key, with the `structure` plugin and an error for each of its rules:
 
 - `placement`: a file sits where the kind of its directory allows.
 - `layered-tree`: a module tree has no directory named after a layer of [Feature-Sliced Design](https://feature-sliced.design).
@@ -16,8 +16,7 @@ No rule is enabled until the settings are in `extends`.
 ## Core Concepts
 
 - **Kind**: a type of directory, found by its marker file, such as a module tree or a skill.
-- **Module**: a directory under `src/` that other code uses only through its entry file.
-- **Preset**: a group of rules, chosen from `entries`, `cycles` and `placement`.
+- **Module**: a directory under `src/` that other code uses only through its entry file. For `module-cycle`, a file that sits directly next to such directories counts as a module too.
 
 ## Usage
 
@@ -42,7 +41,6 @@ export default defineConfig({
           moduleTree({ paths: ["crates/*"], language: "rust" }),
           skill(),
         ],
-        presets: ["entries", "cycles", "placement"],
       }),
     ],
     rules: { "structure/wildcard-export": "off" },
@@ -56,7 +54,9 @@ vp install
 vp run wism
 ```
 
-A kind applies to every directory that holds its marker file and matches its `paths`: `moduleTree()` for TypeScript workspaces (`package.json`), `moduleTree({ language: "rust" })` for crates (`Cargo.toml`) and `skill()` for Agent Skills (`SKILL.md`). The run fails when one of the `paths` matches no such directory. `kinds` also takes a kind that you write yourself, for directories of another shape. A module tree keeps each directory under `src/` as a module used only through its `index.*`, or through its `mod.rs` in Rust. `presets` picks which of the rules run: `entries` is `public-api` and `wildcard-export`, `cycles` is `module-cycle`, and `placement` is `placement`, `layered-tree` and `outside-kinds`.
+A kind applies to every directory that holds its marker file and matches its `paths`. `kinds` also takes a kind that you write yourself, for directories of another shape. Every rule starts as an error, and the `rules` next to `extends` turn one off. [lint-structure](skills/lint-structure/SKILL.md) lists the kinds with the layout each enforces, and how to fix the findings of each rule.
+
+`isPublicEntry(path)` tells whether a file, given as a path from the directory of its workspace, is one that code outside may use: a file directly in `bin/` or `src/`, or the `index.*` of a module directly under `src/`. A tool that checks the `exports` of packages can ask it.
 
 ## Skills
 

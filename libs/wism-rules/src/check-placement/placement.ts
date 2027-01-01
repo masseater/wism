@@ -1,152 +1,121 @@
-import { below, join, segments } from "@r_masseater/quinvaro";
+import { below, hasExtension, join, segments } from "@r_masseater/quinvaro";
 import { matcher } from "@r_masseater/quinvaro/glob";
 import { Array as Arr, Option, Record as Rec, pipe } from "effect";
 
-import { atFile } from "#/finding.ts";
 import type { Finding } from "#/finding.ts";
-import { CONFIG_FILES, SOURCES } from "#/kind/index.ts";
-import type { Kind } from "#/kind/index.ts";
-import { withinTree } from "#/layout/index.ts";
+import { CONFIG_FILES, SOURCE_EXTENSIONS } from "#/kind/index.ts";
 import type { Layout } from "#/layout/index.ts";
 
-type Matcher = ReturnType<typeof matcher>;
+/** @hime5 wism-rules.placement.feature-sliced-layers */
+const FEATURE_SLICED_LAYERS: readonly string[] = [
+  "app",
+  "processes",
+  "pages",
+  "widgets",
+  "features",
+  "entities",
+  "shared",
+];
 
-/** @hime5 wism.placement.placement */
-export const PLACEMENT = "placement";
+/** @hime5 wism-rules.placement.outside-kinds */
+const OUTSIDE_KINDS =
+  "is covered by no placement of a kind and by no module tree of its language, so nothing checks where it sits or what it imports. Move it into a directory that a kind covers, or add a kind for its directory.";
 
-/** @hime5 wism.placement.layered-tree */
-export const LAYERED_TREE = "layered-tree";
-
-/** @hime5 wism.placement.outside-kinds */
-export const OUTSIDE_KINDS = "outside-kinds";
-
-/** @hime5 wism.placement.one-part */
-const ONE_PART = 1;
-
-/** @hime5 wism.placement.layered-tree-message */
-const LAYERED_TREE_MESSAGE =
-  "is a layer, and a module tree has no layers. Move each module in it up to its own directory, named after what it does.";
-
-/** @hime5 wism.placement.outside-kinds-message */
-const OUTSIDE_KINDS_MESSAGE =
-  "belongs to no kind, so nothing checks where it sits or what it imports. Move it into a directory that a kind covers, or add a kind for its directory.";
-
-/** @hime5 wism.placement.compiled */
-interface Compiled {
-  readonly files: Matcher;
-  readonly allow: Matcher;
+/** @hime5 wism-rules.placement.verdict */
+interface Verdict {
+  readonly isAllowed: boolean;
   readonly message: string;
 }
 
-const compile = (kind: Kind): readonly Compiled[] =>
-  pipe(
-    kind.placements ?? [],
-    Arr.map((placement) => ({
-      files: matcher(placement.files),
-      allow: matcher(placement.allow),
-      message: placement.message ?? `is not a place a ${kind.name} allows for this file.`,
-    })),
-  );
-
-/** @hime5 wism.placement.compiled-kinds */
-const COMPILED = new WeakMap<Kind, readonly Compiled[]>();
-
-/** @hime5 wism.placement.placed */
-interface Placed {
-  readonly placement: Compiled;
-  readonly within: string;
-}
-
-const placedAt =
+const verdictsOn =
   (layout: Layout) =>
-  (path: string): readonly Placed[] =>
+  (file: string): readonly Verdict[] =>
     pipe(
-      layout.owners(path),
-      Arr.flatMap(({ kind, dir }) =>
+      layout.kindDirectoriesOf(file),
+      Arr.flatMap(({ dir, placements }) =>
         pipe(
-          Option.toArray(below(dir)(path)),
-          Arr.flatMap((within) =>
+          Option.toArray(below(dir)(file)),
+          Arr.flatMap((inner) =>
             pipe(
-              COMPILED.getOrInsertComputed(kind, compile),
-              Arr.filter(({ files }) => files(within)),
-              Arr.map((placement) => ({ placement, within })),
+              placements,
+              Arr.filter(({ covers }) => covers(inner)),
+              Arr.map(({ allows, message }) => ({ isAllowed: allows(inner), message })),
             ),
           ),
         ),
       ),
     );
 
-const misplaced =
-  (path: string) =>
-  (placed: readonly Placed[]): readonly Finding[] =>
-    pipe(
-      placed,
-      Arr.filter(({ placement, within }) => !placement.allow(within)),
-      Arr.map(({ placement: { message } }) => atFile({ file: path, rule: PLACEMENT, message })),
-    );
-
-const layersAt =
+const layersAround =
   (layout: Layout) =>
-  (path: string): readonly Finding[] =>
+  (file: string): readonly string[] =>
     pipe(
-      layout.trees(path),
-      Arr.flatMap((owned) =>
+      layout.treesOf(file),
+      Arr.flatMap(({ root }) =>
         pipe(
-          withinTree(owned)(path),
-          Option.map(segments),
-          Option.filter((parts) => parts.length > ONE_PART),
-          Option.flatMap(Arr.head),
-          Option.filter((first) => Arr.contains(owned.tree.layerNames, first)),
-          Option.map((first) => join(join(owned.dir)(owned.tree.dir))(first)),
-          Option.toArray,
+          Option.toArray(below(root)(file)),
+          Arr.map(segments),
+          Arr.filter(
+            ([first, ...inside]) =>
+              Arr.contains(FEATURE_SLICED_LAYERS, first) && Arr.isReadonlyArrayNonEmpty(inside),
+          ),
+          Arr.map(([layer]) => join(root)(layer)),
         ),
       ),
-      Arr.map((dir) => atFile({ file: dir, rule: LAYERED_TREE, message: LAYERED_TREE_MESSAGE })),
     );
 
-/** @hime5 wism.placement.languages */
-const LANGUAGES = pipe(SOURCES, Rec.map(matcher), Rec.toEntries);
+/** @hime5 wism-rules.placement.source-languages */
+const SOURCE_LANGUAGES = pipe(SOURCE_EXTENSIONS, Rec.map(hasExtension), Rec.toEntries);
 
 const isRootConfig = matcher([CONFIG_FILES]);
 
 const isOutside =
   (layout: Layout) =>
-  (path: string): boolean =>
-    !isRootConfig(path) &&
+  (file: string): boolean =>
+    !isRootConfig(file) &&
     pipe(
-      LANGUAGES,
+      SOURCE_LANGUAGES,
       Arr.some(
         ([language, isSource]) =>
-          isSource(path) && Arr.isReadonlyArrayEmpty(layout.treesIn[language](path)),
+          isSource(file) && Arr.isReadonlyArrayEmpty(layout.treesIn[language](file)),
       ),
     );
 
-const outside =
-  (layout: Layout) =>
-  (path: string): readonly Finding[] =>
-    pipe(
-      Option.liftPredicate(path, isOutside(layout)),
-      Option.map(() => atFile({ file: path, rule: OUTSIDE_KINDS, message: OUTSIDE_KINDS_MESSAGE })),
-      Option.toArray,
-    );
-
-const findingsAt =
-  (layout: Layout) =>
-  (path: string): readonly Finding[] => [
-    ...Arr.match(placedAt(layout)(path), {
-      onEmpty: () => outside(layout)(path),
-      onNonEmpty: misplaced(path),
-    }),
-    ...layersAt(layout)(path),
-  ];
-
-const keyOf = ({ file, rule, message }: Finding): string => `${file}\0${rule}\0${message}`;
-
-export const checkPlacement = (layout: Layout): readonly Finding[] => {
-  const keyed = pipe(
+export const checkPlacement = (
+  layout: Layout,
+): Readonly<Record<"placement" | "layered-tree" | "outside-kinds", readonly Finding[]>> => {
+  const judged = pipe(
     layout.files,
-    Arr.flatMap(findingsAt(layout)),
-    Arr.map((item) => [keyOf(item), item] as const),
+    Arr.map((file) => ({ file, verdicts: verdictsOn(layout)(file) })),
   );
-  return [...new Map(keyed).values()];
+  return {
+    placement: pipe(
+      judged,
+      Arr.flatMap(({ file, verdicts }) =>
+        pipe(
+          verdicts,
+          Arr.filter(({ isAllowed }) => !isAllowed),
+          Arr.map(({ message }) => ({ file, message })),
+        ),
+      ),
+    ),
+    "layered-tree": pipe(
+      layout.files,
+      Arr.flatMap((file) =>
+        pipe(
+          layersAround(layout)(file),
+          Arr.map((layer) => ({
+            file,
+            message: `sits in the layer ${layer}, and a module tree has no layers. Move each module of the layer up to its own directory, named after what it does.`,
+          })),
+        ),
+      ),
+    ),
+    "outside-kinds": pipe(
+      judged,
+      Arr.filter(({ verdicts }) => Arr.isReadonlyArrayEmpty(verdicts)),
+      Arr.map(({ file }) => ({ file, message: OUTSIDE_KINDS })),
+      Arr.filter(({ file }) => isOutside(layout)(file)),
+    ),
+  };
 };

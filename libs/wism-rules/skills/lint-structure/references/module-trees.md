@@ -8,15 +8,15 @@ Only imports inside one module tree are checked: a TypeScript import whose targe
 
 ## public-api in TypeScript
 
-Take the folders of the importing file and of the imported file below `src/`, and drop the folders they share. What remains of the imported file's folders decides:
+Take the directories of the importing file and of the imported file below `src/`, and drop the directories they share. What remains of the imported file's directories decides:
 
-| Folders left on the imported side | Passes when                                            |
-| --------------------------------- | ------------------------------------------------------ |
-| none                              | always: a file of the same folder or of a folder above |
-| one                               | the imported file is that folder's `index.*`           |
-| two or more                       | never, even when the imported file is an `index.*`     |
+| Directories left on the imported side | Passes when                                                  |
+| ------------------------------------- | ------------------------------------------------------------ |
+| none                                  | always: a file of the same directory or of a directory above |
+| one                                   | the imported file is that directory's `index.*`              |
+| two or more                           | never, even when the imported file is an `index.*`           |
 
-So `src/index.ts` may import `./parse/index.ts` but not `./parse/read.ts` or `./parse/lex/index.ts`. Export `lex` from `src/parse/index.ts` and import it from there. A file in `bin/` counts as sitting at `src/` itself, so `bin/kit.ts` may import `../src/index.ts`, `../src/cli.ts` or `../src/run-kit/index.ts`, but not `../src/run-kit/run.ts`. A test next to its code imports any file of its own folder. In a workspace whose tree is the workspace itself, such as a plugin, `skills/greet/scripts/run.ts` reaches `hooks/lib/secret.ts` two folders down, so the code that hooks and skills share belongs in a module such as `config/index.ts` of the workspace.
+So `src/index.ts` may import `./parse/index.ts` but not `./parse/read.ts` or `./parse/lex/index.ts`. Export `lex` from `src/parse/index.ts` and import it from there. A file in `bin/` counts as sitting at `src/` itself, so `bin/kit.ts` may import `../src/index.ts`, `../src/cli.ts` or `../src/run-kit/index.ts`, but not `../src/run-kit/run.ts`. A test next to its code imports any file of its own directory. In a workspace whose tree is the workspace itself, such as a plugin, `skills/greet/scripts/run.ts` reaches `hooks/lib/secret.ts` two directories down, so the code that hooks and skills share belongs in a module such as `config/index.ts` of the workspace.
 
 ## public-api in Rust
 
@@ -28,8 +28,8 @@ In TypeScript the rule reports `export * from` and `export * as name from` in an
 
 ## module-cycle
 
-For each import the rule looks at the folder that both files share and takes, on each side, the first folder below it, or the file itself when it sits directly in the shared folder. Those are the modules of that shared folder. When the modules of one folder reach each other through imports, every import on the cycle is reported, with the members and the folder in the message. Two plain files of the same folder that import each other are a cycle too. An `index.*` file stands for its folder and is no module of it, so an import between it and a file next to it closes no cycle; in Rust the same holds for a module and the modules below it. Tests are files of the graph like any other: a `*.test.ts` in `src/a/` that imports `src/b/index.ts` adds the step `a` to `b`, and closes a cycle when `b` already reaches `a`, so a test that needs several modules belongs in the module that already imports them. Move what the members share into a new sibling module that each of them imports, and keep imports in one direction.
+For each import the rule looks at the directory that both files share and takes, on each side, the first directory below it, or the file itself when it sits directly in the shared directory. Those are the modules of that shared directory. When the modules of one directory reach each other through imports, every import on the cycle is reported, with the members and the directory in the message. Two plain files of the same directory that import each other are a cycle too. An `index.*` file stands for its directory and is no module of it, so an import between it and a file next to it closes no cycle; in Rust the same holds for a module and the modules below it. Tests are files of the graph like any other: a `*.test.ts` in `src/a/` that imports `src/b/index.ts` adds the step `a` to `b`, and closes a cycle when `b` already reaches `a`, so a test that needs several modules belongs in the module that already imports them. Move what the members share into a new sibling module that each of them imports, and keep imports in one direction.
 
 ## layered-tree and placement inside the tree
 
-A first folder below `src/` named `app`, `processes`, `pages`, `widgets`, `features`, `entities` or `shared` is reported once, on the folder. A module tree has no layers: move every module in such a folder up to `src/<what-it-does>/`, and fix the imports through the new entry files.
+A first directory below `src/` named `app`, `processes`, `pages`, `widgets`, `features`, `entities` or `shared` is a layer, and every file in it is a finding. A module tree has no layers: move every module in such a directory up to `src/<what-it-does>/`, and fix the imports through the new entry files.

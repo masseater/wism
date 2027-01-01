@@ -1,87 +1,70 @@
-import type { defineRule } from "@r_masseater/wism";
-import { Array as Arr, Option, Order, Record as Rec, pipe } from "effect";
+import { Array as Arr, Graph, Option, Order, Record as Rec, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
-import { memoize } from "#/memo.ts";
+import { atEdge } from "#/finding.ts";
+import type { Edge } from "#/graph.ts";
 
-type GraphEdge = Parameters<Parameters<typeof defineRule>[0]["check"]>[0]["edges"][number];
+import type { Crossing } from "./crossings.ts";
 
-/** @hime5 wism.cycles.module-cycle */
-export const MODULE_CYCLE = "module-cycle";
-
-/** @hime5 wism.cycles.step */
-export interface Step {
-  readonly group: string;
+/** @hime5 wism-rules.cycles.step */
+interface Step extends Pick<Crossing, "edge" | "scope" | "directory"> {
   readonly source: string;
   readonly target: string;
-  readonly edge: GraphEdge;
 }
 
-/** @hime5 wism.cycles.graph */
-type Graph = Readonly<Record<string, readonly string[]>>;
-
-const graphOf = (steps: readonly Step[]): Graph =>
+const stepOf = ({ edge, scope, directory, source, entered }: Crossing): Option.Option<Step> =>
   pipe(
-    Arr.groupBy(steps, ({ source }) => source),
-    Rec.map((from) =>
-      pipe(
-        from,
-        Arr.map(({ target }) => target),
-        Arr.dedupe,
+    Option.all({ source, target: Arr.head(entered) }),
+    Option.map((ends) => ({ edge, scope, directory, source: ends.source, target: ends.target })),
+  );
+
+const cyclesOf = (steps: readonly Step[]): ReadonlyMap<string, readonly string[]> => {
+  const nodes = new Map<string, number>();
+  const graph = Graph.directed<string, Edge>((mutable) => {
+    const nodeOf = (name: string): number =>
+      nodes.getOrInsertComputed(name, () => Graph.addNode(mutable, name));
+    for (const { source, target, edge } of steps) {
+      Graph.addEdge(mutable, nodeOf(source), nodeOf(target), edge);
+    }
+  });
+  return pipe(
+    Graph.stronglyConnectedComponents(graph),
+    Arr.flatMap((component) => {
+      const members = pipe(
+        component,
+        Arr.map((node) => Graph.getNode(graph, node)),
+        Arr.getSomes,
+        Arr.sortBy(Order.String),
+      );
+      return pipe(
+        members,
+        Arr.map((name) => [name, members] as const),
+      );
+    }),
+    (entries) => new Map(entries),
+  );
+};
+
+const importsOnCycles = (steps: readonly Step[]): readonly Finding[] => {
+  const cycles = cyclesOf(steps);
+  return pipe(
+    steps,
+    Arr.filter(({ source, target }) => cycles.get(source) === cycles.get(target)),
+    Arr.map(({ edge, directory, source }) =>
+      atEdge(
+        edge,
+        `is part of an import cycle between the modules ${Arr.join(cycles.get(source) ?? [], ", ")} of ${directory}. Move what they share into a module that both of them import.`,
       ),
     ),
   );
-
-const nextOf =
-  (graph: Graph) =>
-  (node: string): readonly string[] =>
-    Option.getOrElse(Rec.get(graph, node), (): readonly string[] => []);
-
-const walk =
-  (next: (node: string) => readonly string[]) =>
-  (seen: ReadonlySet<string>, frontier: readonly string[]): ReadonlySet<string> =>
-    Arr.match(frontier, {
-      onEmpty: () => seen,
-      onNonEmpty: (nodes) => {
-        const fresh = pipe(
-          nodes,
-          Arr.flatMap(next),
-          Arr.dedupe,
-          Arr.filter((node) => !seen.has(node)),
-        );
-        return walk(next)(new Set([...seen, ...fresh]), fresh);
-      },
-    });
-
-const reachOf = (graph: Graph): ((node: string) => ReadonlySet<string>) => {
-  const next = nextOf(graph);
-  return memoize((node) => walk(next)(new Set(), [node]));
 };
 
-const groupFindings = (group: string, steps: readonly Step[]): readonly Finding[] => {
-  const reach = reachOf(graphOf(steps));
-  const membersOf = (node: string): readonly string[] =>
-    pipe(
-      Arr.fromIterable(reach(node)),
-      Arr.filter((other) => reach(other).has(node)),
-      Arr.sortBy(Order.String),
-    );
-  return pipe(
-    steps,
-    Arr.filter(({ source, target }) => reach(target).has(source)),
-    Arr.map(({ source, edge }) => ({
-      file: edge.from,
-      line: edge.line,
-      column: edge.column,
-      rule: MODULE_CYCLE,
-      message: `is part of an import cycle between the modules ${Arr.join(membersOf(source), ", ")} of ${group}. Move what they share into a module that both of them import.`,
-    })),
-  );
-};
-
-export const cycleFindings = (steps: readonly Step[]): readonly Finding[] =>
+export const moduleCycles = (crossings: readonly Crossing[]): readonly Finding[] =>
   pipe(
-    Arr.groupBy(steps, ({ group }) => group),
-    Rec.toEntries,
-    Arr.flatMap(([group, members]) => groupFindings(group, members)),
+    crossings,
+    Arr.map(stepOf),
+    Arr.getSomes,
+    Arr.groupBy(({ scope }) => scope),
+    Rec.values,
+    Arr.flatMap(importsOnCycles),
   );
