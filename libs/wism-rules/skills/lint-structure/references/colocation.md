@@ -13,6 +13,10 @@ A file uses a declaration when it imports it, by name, through a namespace or as
 
 Every file sits in its directory, and a `parse.rs` next to a `parse/` sits in `parse/`, unless `parse/` holds only tests.
 
+## entry-reexport-only
+
+The entry file of a module that holds other production files, also in directories below it, declares nothing that it exports. `src/lib.rs` and `src/main.rs` may declare: a crate has to start there. No rule here judges what these two files declare.
+
 ## symbol-lca
 
 Take the deepest directory that holds every file that uses a declaration. When it lies below the directory of the declaration, the code belongs there. Declarations that share code move together, so a type that only `src/run/` names stays when a function of the same file takes it and `src/ask/` calls that function. An entry file of a module with other files is not reported, because `entry-reexport-only` already asks for its declarations to move. The only file of a module, such as `src/limits/index.ts`, is judged as `src/limits.ts` would be, unless `module-lca` already moves the whole module.
@@ -23,7 +27,7 @@ The same for a whole directory with an entry file: when every user outside it si
 
 ## cohesive-exports
 
-Declarations belong to one group when one refers to the other, also through code that the file does not export, or when one file uses both. Two groups left over mean that the file has two subjects. Declarations that `symbol-lca` moves away are not counted, so fix those first.
+Declarations belong to one group when one refers to the other, also through code that the file does not export, or when one file uses both. Two groups left over mean that the file has two subjects. Declarations that `symbol-lca` moves away are not counted, so fix those first. The entry files that `symbol-lca` does not judge are not judged here either.
 
 ## colocated-test
 
