@@ -347,4 +347,18 @@ export const CASES: readonly Case[] = [
       },
     ],
   },
+  {
+    name: "counts what a test or a fixture shares with files outside src",
+    tree: {
+      "libs/kit/package.json": PACKAGE,
+      "libs/kit/bin/kit.ts": COMMAND,
+      "libs/kit/bin/kit.test.ts": `import { VALUE } from "../src/values.test.fixture.ts";\nVALUE;\n`,
+      "libs/kit/src/start.test.ts": `import { start } from "../bin/kit.ts";\nimport { run } from "./run/index.ts";\nstart(run);\n`,
+      "libs/kit/src/values.test.fixture.ts": "export const VALUE = 1;\n",
+      "libs/kit/src/run/index.ts": RUN_ENTRY,
+      "libs/kit/src/run/run.ts": "export const run = () => 1;\n",
+      "libs/kit/src/run/run.test.ts": `import { VALUE } from "../values.test.fixture.ts";\nimport { run } from "./run.ts";\nrun(VALUE);\n`,
+    },
+    expected: [],
+  },
 ];

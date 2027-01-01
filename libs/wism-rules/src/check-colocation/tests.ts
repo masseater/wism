@@ -1,11 +1,11 @@
-import { baseName, endsWithAny, isInside, join } from "@r_masseater/quinvaro";
+import { baseName, endsWithAny, isInside, isWithin, join } from "@r_masseater/quinvaro";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
-import type { Graph } from "#/graph.ts";
+import type { Edge, Graph } from "#/graph.ts";
 
-import { commonDirectory, linksIn } from "./production/index.ts";
-import type { Link, Production, Source } from "./production/index.ts";
+import { commonDirectory, languageOf, placedIn, targetFile } from "./production/index.ts";
+import type { Production, Source } from "./production/index.ts";
 
 const isTest = endsWithAny([".test.ts", ".test.tsx"]);
 
@@ -53,26 +53,36 @@ const sourcesWith = (
     Arr.filter(({ file }) => isNamed(file)),
   );
 
-const strayTests = (production: Production, links: readonly Link[]): readonly Finding[] => {
+const importedPlaces =
+  (production: Production, test: Source) =>
+  (edge: Edge): Option.Option<string> => {
+    const file = targetFile(edge);
+    const isImported = (target: Source): boolean => target.tree === test.tree && !target.isTest;
+    const isBeside = isWithin(test.tree.dir)(file) && Option.isSome(languageOf(file));
+    return pipe(
+      Option.fromUndefinedOr(production.sources.get(file)),
+      Option.match({ onNone: () => isBeside, onSome: isImported }),
+      (isCounted) => Option.liftPredicate(file, () => isCounted),
+      Option.map(placedIn(production, test)),
+      Option.map(({ place }) => place),
+    );
+  };
+
+const strayTests = (edges: Graph["edges"], production: Production): readonly Finding[] => {
   const held = new Set(
     pipe(
       production.written,
       Arr.map(({ place }) => place),
     ),
   );
-  const imported = Map.groupBy(
-    pipe(
-      links,
-      Arr.filter(({ target }) => !target.isTest),
-    ),
-    ({ from }) => from.file,
-  );
+  const imports = Map.groupBy(edges, ({ from }) => from);
   return pipe(
     unpaired(sourcesWith(production, isTest), production.written),
     Arr.map((test) => {
       const places = pipe(
-        imported.get(test.file) ?? [],
-        Arr.map(({ target }) => target.place),
+        imports.get(test.file) ?? [],
+        Arr.map(importedPlaces(production, test)),
+        Arr.getSomes,
       );
       return pipe(
         strayFrom(test, deepest(places)),
@@ -88,8 +98,13 @@ const strayTests = (production: Production, links: readonly Link[]): readonly Fi
   );
 };
 
-const strayFixtures = (production: Production, links: readonly Link[]): readonly Finding[] => {
-  const users = Map.groupBy(links, ({ target }) => target.file);
+const strayFixtures = (edges: Graph["edges"], production: Production): readonly Finding[] => {
+  const isUser = ({ from }: Edge): boolean =>
+    pipe(
+      Option.fromUndefinedOr(production.sources.get(from)),
+      Option.match({ onNone: () => true, onSome: (user) => user.isTest }),
+    );
+  const users = Map.groupBy(pipe(edges, Arr.filter(isUser)), targetFile);
   return pipe(
     unpaired(sourcesWith(production, isFixture), sourcesWith(production, isTest)),
     Arr.map((fixture) =>
@@ -97,7 +112,7 @@ const strayFixtures = (production: Production, links: readonly Link[]): readonly
         fixture,
         pipe(
           users.get(fixture.file) ?? [],
-          Arr.map(({ from }) => from.place),
+          Arr.map(({ from }) => placedIn(production, fixture)(from).place),
         ),
       ),
     ),
@@ -112,10 +127,4 @@ const strayFixtures = (production: Production, links: readonly Link[]): readonly
 export const strayFromSubjects = (
   edges: Graph["edges"],
   production: Production,
-): readonly Finding[] => {
-  const links = pipe(
-    linksIn(edges, production),
-    Arr.filter(({ from }) => from.isTest),
-  );
-  return [...strayTests(production, links), ...strayFixtures(production, links)];
-};
+): readonly Finding[] => [...strayTests(edges, production), ...strayFixtures(edges, production)];

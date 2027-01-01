@@ -80,7 +80,7 @@ export const targetFile = ({ target }: Edge): string => {
 /** @hime5 wism-rules.sources.languages */
 const LANGUAGES = pipe(SOURCE_EXTENSIONS, Rec.map(hasExtension), Rec.toEntries);
 
-const languageOf = (file: string): Option.Option<Language> =>
+export const languageOf = (file: string): Option.Option<Language> =>
   pipe(
     LANGUAGES,
     Arr.findFirst(([, isWrittenIn]) => isWrittenIn(file)),
