@@ -4,8 +4,9 @@ import { Array as Arr, Option, String as Str, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
 import type { Edge, Graph } from "#/graph.ts";
+import { languageOf } from "#/kind/index.ts";
 
-import { commonDirectory, languageOf, placedIn, targetFile } from "./production/index.ts";
+import { commonDirectory, placedIn, targetFile } from "./production/index.ts";
 import type { Production, Source } from "./production/index.ts";
 
 const isFixture = endsWithAny(

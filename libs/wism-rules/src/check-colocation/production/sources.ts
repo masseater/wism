@@ -1,16 +1,9 @@
 import { TEST_FILE_MARKER } from "@r_masseater/glossary";
-import {
-  ancestors,
-  baseName,
-  below,
-  hasExtension,
-  parent,
-  withoutExtension,
-} from "@r_masseater/quinvaro";
+import { ancestors, baseName, below, parent, withoutExtension } from "@r_masseater/quinvaro";
 import { Array as Arr, Option, Record as Rec, String as Str, pipe } from "effect";
 
 import type { Edge, Graph } from "#/graph.ts";
-import { SOURCE_EXTENSIONS, isIndexFile } from "#/kind/index.ts";
+import { isBinary, isIndexFile, languageOf } from "#/kind/index.ts";
 import type { Language } from "#/kind/index.ts";
 import type { Layout, ModuleTree } from "#/layout/index.ts";
 
@@ -31,8 +24,6 @@ export const LIBRARY = "lib.rs";
 
 /** @hime5 wism-rules.sources.crate-roots */
 const CRATE_ROOTS: readonly string[] = [LIBRARY, "main.rs"];
-
-const isBinary = Str.startsWith("bin/");
 
 const scriptStanding = (file: string): Standing => ({
   place: parent(file),
@@ -77,16 +68,6 @@ export const targetFile = ({ target }: Edge): string => {
   }
   return target.file ?? "";
 };
-
-/** @hime5 wism-rules.sources.languages */
-const LANGUAGES = pipe(SOURCE_EXTENSIONS, Rec.map(hasExtension), Rec.toEntries);
-
-export const languageOf = (file: string): Option.Option<Language> =>
-  pipe(
-    LANGUAGES,
-    Arr.findFirst(([, isWrittenIn]) => isWrittenIn(file)),
-    Option.map(([language]) => language),
-  );
 
 export const isInLanguageOfTarget = (edge: Edge): boolean => {
   const isRust = pipe(

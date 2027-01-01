@@ -1,9 +1,9 @@
-import { below, hasExtension, join, segments } from "@r_masseater/quinvaro";
+import { below, join, segments } from "@r_masseater/quinvaro";
 import { matcher } from "@r_masseater/quinvaro/glob";
-import { Array as Arr, Option, Record as Rec, pipe } from "effect";
+import { Array as Arr, Option, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
-import { CONFIG_FILES, SOURCE_EXTENSIONS } from "#/kind/index.ts";
+import { CONFIG_FILES, languageOf } from "#/kind/index.ts";
 import type { Layout } from "#/layout/index.ts";
 
 /** @hime5 wism-rules.placement.layers */
@@ -69,9 +69,6 @@ const layersAround =
       ),
     );
 
-/** @hime5 wism-rules.placement.source-languages */
-const SOURCE_LANGUAGES = pipe(SOURCE_EXTENSIONS, Rec.map(hasExtension), Rec.toEntries);
-
 const isRootConfig = matcher([CONFIG_FILES]);
 
 const isOutside =
@@ -79,11 +76,8 @@ const isOutside =
   (file: string): boolean =>
     !isRootConfig(file) &&
     pipe(
-      SOURCE_LANGUAGES,
-      Arr.some(
-        ([language, isSource]) =>
-          isSource(file) && Arr.isReadonlyArrayEmpty(layout.treesIn[language](file)),
-      ),
+      languageOf(file),
+      Option.exists((language) => Arr.isReadonlyArrayEmpty(layout.treesIn[language](file))),
     );
 
 export const checkPlacement = (
