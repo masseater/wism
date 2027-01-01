@@ -8,22 +8,14 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-memchr = "=2.8.4"
-oxc_allocator = "=0.165.1"
-oxc_ast = "=0.165.1"
-oxc_ast_visit = "=0.165.1"
-oxc_parser = "=0.165.1"
-oxc_resolver = "=11.25.1"
-oxc_span = "=0.165.1"
-oxc_syntax = "=0.165.1"
-proc-macro2 = { version = "=1.0.113", features = ["span-locations"] }
-ra_ap_parser = "=0.0.374"
-rayon = "=1.12.0"
-serde.workspace = true
-syn = { version = "=3.0.15", features = ["full", "visit"] }
-toml = { version = "=1.2.3", default-features = false, features = ["parse", "serde", "std"] }
+rayon.workspace = true
 tracing.workspace = true
-vpa-lintframe.workspace = true
+wism-graph.workspace = true
+wism-rust.workspace = true
+wism-script.workspace = true
+
+[dev-dependencies]
+wism-fixture.workspace = true
 
 [lints]
 workspace = true

@@ -1,0 +1,25 @@
+[package]
+name = "wism-script"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+memchr = "=2.8.4"
+oxc_allocator = "=0.165.1"
+oxc_ast = "=0.165.1"
+oxc_ast_visit = "=0.165.1"
+oxc_parser = "=0.165.1"
+oxc_resolver = "=11.25.1"
+oxc_span = "=0.165.1"
+oxc_syntax = "=0.165.1"
+wism-graph.workspace = true
+
+[dev-dependencies]
+wism-fixture.workspace = true
+
+[lints]
+workspace = true

@@ -14,8 +14,8 @@ description: Use when a repository that lints with @r_masseater/wism needs a str
 - [run-rules.ts](../../src/run-rules.ts)
 - [lint.ts](../../src/lint.ts)
 - [lint.boundary.test.ts](../../src/lint.boundary.test.ts)
-- [script imports](../../native/core/src/collect_imports/script.rs)
-- [Rust paths](../../native/core/src/read_rust/mod.rs) and [where they lead](../../native/core/src/resolve_paths/mod.rs)
+- [script imports](../../native/script/src/reader.rs)
+- [Rust paths](../../native/rust/src/syntax/mod.rs) and [where they lead](../../native/rust/src/paths.rs)
 
 A wism rule is an object with `meta.description` and a `check`. wism calls `check` once per run with the whole graph, runs the Effect that it returns, if any, and turns each `report` into a finding named `plugin/rule`.
 
@@ -256,7 +256,7 @@ test("reports an import of a test support file", async () => {
 
 ### HIGH: Matching on the written specifier
 
-`edge.specifier.includes("/testing/")` misses `import { seed } from "@test/seed.ts"` resolved through a `tsconfig.json` path, and matches unrelated text. Compare `edge.target.value`, which is the path of the file reached ([script imports](../../native/core/src/collect_imports/script.rs)).
+`edge.specifier.includes("/testing/")` misses `import { seed } from "@test/seed.ts"` resolved through a `tsconfig.json` path, and matches unrelated text. Compare `edge.target.value`, which is the path of the file reached ([script imports](../../native/script/src/reader.rs)).
 
 ### HIGH: `"warn"` in `rules`
 

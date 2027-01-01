@@ -1654,21 +1654,25 @@ dependencies = [
 name = "wism-core"
 version = "0.1.0"
 dependencies = [
- "memchr",
- "oxc_allocator",
- "oxc_ast",
- "oxc_ast_visit",
- "oxc_parser",
- "oxc_resolver",
- "oxc_span",
- "oxc_syntax",
- "proc-macro2",
- "ra_ap_parser",
  "rayon",
- "serde",
- "syn 3.0.15",
- "toml",
  "tracing",
+ "wism-fixture",
+ "wism-graph",
+ "wism-rust",
+ "wism-script",
+]
+
+[[package]]
+name = "wism-fixture"
+version = "0.1.0"
+dependencies = [
+ "wism-graph",
+]
+
+[[package]]
+name = "wism-graph"
+version = "0.1.0"
+dependencies = [
  "vpa-lintframe",
 ]
 
@@ -1683,6 +1687,37 @@ dependencies = [
  "tracing",
  "vpa-lintframe",
  "wism-core",
+]
+
+[[package]]
+name = "wism-rust"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "ra_ap_parser",
+ "rayon",
+ "serde",
+ "syn 3.0.15",
+ "toml",
+ "tracing",
+ "wism-fixture",
+ "wism-graph",
+]
+
+[[package]]
+name = "wism-script"
+version = "0.1.0"
+dependencies = [
+ "memchr",
+ "oxc_allocator",
+ "oxc_ast",
+ "oxc_ast_visit",
+ "oxc_parser",
+ "oxc_resolver",
+ "oxc_span",
+ "oxc_syntax",
+ "wism-fixture",
+ "wism-graph",
 ]
 
 [[package]]

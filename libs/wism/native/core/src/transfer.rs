@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
-use crate::import::{Collected, Edge, FileModule, Problem, Target};
+use wism_graph::{Edge, FileId, FileModule, Problem, Target};
+
+use crate::collect::Collected;
 
 pub const HEADER_WORDS: usize = 4;
 pub const EDGE_WORDS: usize = 8;
@@ -22,6 +24,10 @@ fn word(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }
 
+fn id(file: FileId) -> u32 {
+    word(file.index())
+}
+
 impl<'t> Strings<'t> {
     fn add(&mut self, value: &'t str) -> u32 {
         if let Some(found) = self.index.get(value) {
@@ -38,10 +44,10 @@ impl<'t> Strings<'t> {
     fn edge(&mut self, edge: &'t Edge) -> [u32; EDGE_WORDS] {
         let (kind, target, file) = match &edge.target {
             Target::File(path) => (FILE, path, NOWHERE),
-            Target::Module { path, file } => (MODULE, path, file.map_or(NOWHERE, word)),
+            Target::Module { path, file } => (MODULE, path, file.map_or(NOWHERE, id)),
         };
         [
-            word(edge.from),
+            id(edge.from),
             kind,
             self.add(target),
             file,
@@ -53,7 +59,7 @@ impl<'t> Strings<'t> {
     }
 
     fn module(&mut self, module: &'t FileModule) -> [u32; MODULE_WORDS] {
-        [word(module.file), self.add(&module.path)]
+        [id(module.file), self.add(&module.path)]
     }
 
     fn problem(&mut self, problem: &'t Problem) -> [u32; PROBLEM_WORDS] {
@@ -114,8 +120,8 @@ pub fn encode(collected: &Collected) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::{EDGE_WORDS, HEADER_WORDS, MODULE_WORDS, NOWHERE, PROBLEM_WORDS, encode};
-    use crate::import::{Collected, Edge, FileModule, Problem, Target};
-    use crate::text::Position;
+    use crate::collect::Collected;
+    use wism_graph::{Edge, FileId, FileModule, Position, Problem, Target};
 
     fn text(buffer: &[u32], index: u32) -> String {
         let [edges, modules, problems, count] = *buffer
@@ -138,18 +144,18 @@ mod tests {
     fn writes_edges_modules_problems_and_a_shared_string_table() {
         let edges = vec![
             Edge {
-                from: 1,
+                from: FileId::new(1),
                 specifier: "./ä.ts".to_owned(),
                 target: Target::File("ä.ts".to_owned()),
                 at: Position { line: 2, column: 9 },
                 wildcard: true,
             },
             Edge {
-                from: 3,
+                from: FileId::new(3),
                 specifier: "crate::app".to_owned(),
                 target: Target::Module {
                     path: "app".to_owned(),
-                    file: Some(2),
+                    file: Some(FileId::new(2)),
                 },
                 at: Position { line: 1, column: 5 },
                 wildcard: false,
@@ -158,7 +164,7 @@ mod tests {
         let buffer = encode(&Collected {
             edges,
             modules: vec![FileModule {
-                file: 3,
+                file: FileId::new(3),
                 path: "x::y".to_owned(),
             }],
             problems: vec![Problem::syntax(
