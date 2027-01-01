@@ -417,7 +417,8 @@ const EXCLUDING_GLOB =
   'Expected globs that name what belongs to the kind, without one that starts with "!"';
 
 /** @hime5 wism-rules.test.plugin.allowing-all */
-const ALLOWING_ALL = "Expected an allow list that leaves out some of the files it is about";
+const ALLOWING_ALL =
+  'Expected an allow list without "**" and "**/*" that does not repeat every glob of files';
 
 const placing = (files: readonly string[], allow: readonly string[]): Kind => ({
   ...ACTION,
@@ -447,26 +448,22 @@ const UNREADABLE_KINDS: readonly Unreadable[] = [
     reason: ALLOWING_ALL,
   },
   {
-    kind: placing(["**/*.ts"], ["**/*.{js,{mts,ts}}"]),
+    kind: placing(["**/*.[jt]s"], ["**/*.[jt]s"]),
     field: `["placements"][0]`,
     reason: ALLOWING_ALL,
   },
-  {
-    kind: placing(["scripts/**/*.{ts,js}"], ["*/**/*.?s"]),
-    field: `["placements"][0]`,
-    reason: ALLOWING_ALL,
-  },
-  { kind: placing(["**/*.ts"], ["*", "*/**"]), field: `["placements"][0]`, reason: ALLOWING_ALL },
   { kind: placing(["[a-z].ts"], ["**"]), field: `["placements"][0]`, reason: ALLOWING_ALL },
 ];
 
 /** @hime5 wism-rules.test.plugin.leaving-out */
 const LEAVING_OUT: readonly Kind[] = [
   placing(["**/*.{ts,js}"], ["**/*.ts"]),
+  placing(["**/*.ts", "**/*.js"], ["**/*.ts"]),
   placing(["**/*.ts"], ["*.ts", "*/*.ts", "*/*/*.ts"]),
   placing(["**/*.ts"], ["**/[a-z]*.ts"]),
   placing(["**/*.ts"], ["**/index.ts"]),
-  placing(["**/*.ts"], ["**/*file.ts"]),
+  placing(["**/*.ts"], ["**/!(*.spec).ts"]),
+  placing(["**/*.ts"], ["**/[!.]*.ts"]),
   placing(["[a-z].ts"], ["a.ts"]),
 ];
 

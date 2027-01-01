@@ -1,8 +1,6 @@
 import { PACKAGE_JSON_FILE, SCRIPT_EXTENSIONS } from "@r_masseater/glossary";
 import { Array as Arr, Schema, String as Str, Struct, pipe } from "effect";
 
-import { allowsEverything } from "./everything.ts";
-
 /** @hime5 wism-rules.kind-types.markers */
 export const MARKERS = { typescript: PACKAGE_JSON_FILE, rust: "Cargo.toml" } as const;
 
@@ -24,6 +22,17 @@ const Globs = Schema.Array(Schema.String).check(
   }),
 );
 
+/** @hime5 wism-rules.kind-types.every-file */
+const EVERY_FILE: readonly string[] = ["**", "**/*"];
+
+const allowsEverything = ({
+  files,
+  allow,
+}: Readonly<Record<"files" | "allow", readonly string[]>>): boolean => {
+  const isAllowed = (glob: string): boolean => Arr.contains(allow, glob);
+  return pipe(EVERY_FILE, Arr.some(isAllowed)) || pipe(files, Arr.every(isAllowed));
+};
+
 /** @hime5 wism-rules.kind-types.placement-schema */
 const PlacementSchema = Schema.Struct({
   files: Globs,
@@ -31,7 +40,7 @@ const PlacementSchema = Schema.Struct({
   message: Schema.optionalKey(Schema.String),
 }).check(
   Schema.makeFilter((placement) => !allowsEverything(placement), {
-    expected: "an allow list that leaves out some of the files it is about",
+    expected: 'an allow list without "**" and "**/*" that does not repeat every glob of files',
   }),
 );
 
