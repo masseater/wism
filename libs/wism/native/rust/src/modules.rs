@@ -231,6 +231,10 @@ impl<'t> Modules<'t> {
             .map(move |import| ImportSite { node, import })
     }
 
+    pub fn is_glob(&self, site: ImportSite) -> bool {
+        self.import(site).is_some_and(|import| import.is_glob)
+    }
+
     pub fn access(&self, site: ImportSite, from: ModuleNode) -> Access {
         if self.file_of(site.node) == self.file_of(from) {
             Access::Followed

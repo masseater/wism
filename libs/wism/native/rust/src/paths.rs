@@ -1,4 +1,4 @@
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::modules::{Access, CodeFile, ImportSite, ModuleNode, Modules};
 use crate::syntax::{End, Lead, Meaning, Mention, RustFile, Written};
@@ -25,6 +25,11 @@ impl<'t> Destination<'t> {
             rest: vec![name],
             entered: node,
         }
+    }
+
+    fn below(mut self, name: &'t str) -> Self {
+        self.rest.push(name);
+        self
     }
 
     pub fn leaves(&self) -> bool {
@@ -93,9 +98,16 @@ struct Sought<'t> {
     own: Option<ImportSite>,
 }
 
+#[derive(Clone)]
+struct Opened<'t> {
+    module: ModuleNode,
+    entrance: Option<Destination<'t>>,
+}
+
 pub struct Names<'t> {
     modules: &'t Modules<'t>,
     settled: Vec<Looked<'t>>,
+    opened: Vec<Option<Vec<Opened<'t>>>>,
 }
 
 impl<'t> Names<'t> {
@@ -103,6 +115,7 @@ impl<'t> Names<'t> {
         let mut names = Self {
             modules,
             settled: vec![Looked::Waiting; modules.slots()],
+            opened: vec![None; modules.slots()],
         };
         let mut waiting: Vec<(ImportSite, &RustFile<'t>, &Written)> = files
             .iter()
@@ -114,8 +127,13 @@ impl<'t> Names<'t> {
                 })
             })
             .collect();
+        let mut globs: Vec<ImportSite> = waiting
+            .iter()
+            .filter(|(site, _, _)| modules.is_glob(*site))
+            .map(|(site, _, _)| *site)
+            .collect();
         loop {
-            let before = waiting.len();
+            let before = waiting.len() + globs.len();
             waiting.retain(|(site, code, written)| {
                 let looked = names.follow(site.node, code, written, Wanted::Anything, Some(*site));
                 let is_waiting = looked == Looked::Waiting;
@@ -124,14 +142,73 @@ impl<'t> Names<'t> {
                 }
                 is_waiting
             });
-            if waiting.len() == before {
+            globs.retain(|site| !names.open(*site));
+            if waiting.len() + globs.len() == before {
                 break;
             }
         }
         for (site, _, _) in waiting {
             names.settle(site, Looked::Outside);
         }
+        for site in globs {
+            names.show(site, Vec::new());
+        }
         names
+    }
+
+    fn open(&mut self, site: ImportSite) -> bool {
+        let found = match self.settled(site) {
+            Looked::Waiting => return false,
+            Looked::Found(found) => found.as_slice(),
+            Looked::Outside | Looked::Missing => &[],
+        };
+        let opened: Option<Vec<Vec<Opened<'t>>>> =
+            found.iter().map(|reached| self.behind(reached)).collect();
+        let is_open = opened.is_some();
+        if let Some(opened) = opened {
+            self.show(site, opened.into_iter().flatten().collect());
+        }
+        is_open
+    }
+
+    fn show(&mut self, site: ImportSite, opened: Vec<Opened<'t>>) {
+        if let Some(slot) = self.modules.slot(site) {
+            self.opened[slot] = Some(opened);
+        }
+    }
+
+    fn behind(&self, reached: &Destination<'t>) -> Option<Vec<Opened<'t>>> {
+        let entrance = (!reached.rest.is_empty()).then(|| reached.clone());
+        let mut opened = Vec::new();
+        let mut shortest: HashMap<(ModuleNode, &str), usize> = HashMap::new();
+        let mut queue = VecDeque::from([(reached.node, reached.rest.clone())]);
+        while let Some((node, rest)) = queue.pop_front() {
+            let Some((name, left)) = rest.split_first() else {
+                opened.push(Opened {
+                    module: node,
+                    entrance: entrance.clone(),
+                });
+                continue;
+            };
+            let known = shortest.get(&(node, *name));
+            if known.is_some_and(|known| *known <= left.len()) {
+                continue;
+            }
+            shortest.insert((node, name), left.len());
+            let sought = Sought {
+                name,
+                wanted: Wanted::Holder,
+                from: node,
+                own: None,
+            };
+            let looked = self.member(node, sought);
+            if looked == Looked::Waiting {
+                return None;
+            }
+            let found = looked.into_found().into_iter();
+            queue.extend(found.map(|one| (one.node, [one.rest.as_slice(), left].concat())));
+        }
+        Some(opened)
     }
 
     fn settle(&mut self, site: ImportSite, looked: Looked<'t>) {
@@ -378,26 +455,23 @@ impl<'t> Names<'t> {
                 if access == Access::Hidden {
                     continue;
                 }
-                let found = match self.settled(site) {
-                    Looked::Found(found) => found,
-                    Looked::Waiting => {
-                        all = all.and(Looked::Waiting);
-                        continue;
-                    }
-                    Looked::Outside | Looked::Missing => continue,
+                let slot = self.modules.slot(site);
+                let Some(opened) = slot.and_then(|slot| self.opened[slot].as_ref()) else {
+                    all = all.and(Looked::Waiting);
+                    continue;
                 };
-                let entry = entry.or_else(|| (access == Access::Kept).then_some(at));
-                let modules = found.iter().filter(|reached| reached.rest.is_empty());
-                for module in modules.map(|reached| reached.node) {
-                    if !visited.insert(module) {
+                let kept = (access == Access::Kept).then(|| Destination::module(at));
+                let entry: Option<Destination<'t>> = entry.clone().or(kept);
+                for Opened { module, entrance } in opened {
+                    if !visited.insert(*module) {
                         continue;
                     }
                     let inner = Sought { from: at, ..sought };
-                    match (self.direct(module, inner), entry) {
-                        (Looked::Missing, _) => queue.push_back((module, entry)),
+                    let entry = entry.clone().or_else(|| entrance.clone());
+                    match (self.direct(*module, inner), entry) {
+                        (Looked::Missing, entry) => queue.push_back((*module, entry)),
                         (Looked::Found(_), Some(entry)) => {
-                            let item = Destination::item(entry, sought.name);
-                            all = all.and(Looked::one(item));
+                            all = all.and(Looked::one(entry.below(sought.name)));
                         }
                         (looked, _) => all = all.and(looked),
                     }
