@@ -1,7 +1,7 @@
 import { callAddon, exposes, loadAddon } from "@r_masseater/vpa-lintframe/addon";
 import { Effect, pipe } from "effect";
 
-import type { ToolError } from "#/rule/index.ts";
+import type { ToolError } from "#/rule.ts";
 
 import { decodeGraph } from "./graph.ts";
 

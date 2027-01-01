@@ -27,11 +27,13 @@ fn replaces_a_written_extension_in_the_order_of_typescript() {
         ("./a.ts", &["a.ts", "a.tsx", "a.js", "a.jsx"]),
         ("./a.tsx", &["a.tsx", "a.ts", "a.jsx", "a.js"]),
         ("./a.mjs", &["a.mts", "a.mjs"]),
+        ("./a.mjs", &["a.d.mts"]),
         ("./a.mts", &["a.mts", "a.mjs"]),
         ("./a.cjs", &["a.cts", "a.cjs"]),
         ("./a.cts", &["a.cts", "a.cjs"]),
         ("./a.json", &["a.json", "a.d.json.ts"]),
         ("./a", &["a.ts", "a.tsx", "a.js", "a.jsx", "a/index.ts"]),
+        ("./a", &["a.d.ts"]),
     ] {
         let text = format!("import \"{written}\";\n");
         for first in 0..files.len() {
@@ -166,6 +168,23 @@ fn reads_a_plain_template_as_a_text() {
         ]),
         ["b.cjs:1:9 a.ts", "b.cjs:3:8 a.ts", "b.cjs:4:9 a.ts"]
     );
+}
+
+#[test]
+fn reads_an_extension_in_capitals_like_one_in_small_letters() {
+    let package = r##"{ "imports": { "#x": { "import": "./x.mts", "require": "./x.cts" } } }"##;
+    let text = "const a: number = 1;\nimport \"#x\";\n";
+    for (path, target) in [("A.TS", "x.mts"), ("A.CTS", "x.cts")] {
+        assert_eq!(
+            edges(&[
+                ("package.json", package),
+                ("x.mts", ""),
+                ("x.cts", ""),
+                (path, text)
+            ]),
+            [format!("{path}:2:8 {target}")]
+        );
+    }
 }
 
 #[test]

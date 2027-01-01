@@ -1,19 +1,12 @@
 use std::collections::HashMap;
 
 use oxc_allocator::Allocator;
-use wism_graph::{Edge, Export, Name, Problem, Source, Target};
+use wism_graph::{Edge, Name, Problem, Reading, Source, Target};
 
 use crate::listed::Listed;
 use crate::package::{self, Entry};
 use crate::requests::{self, Form, Read, Request};
 use crate::resolve::{Configuration, Destination, Scripts};
-
-#[derive(Debug, Default)]
-pub struct Reading {
-    pub edges: Vec<Edge>,
-    pub exports: Vec<Export>,
-    pub problems: Vec<Problem>,
-}
 
 pub struct ScriptReader<'s> {
     scripts: &'s Scripts,
@@ -33,7 +26,7 @@ impl Scripts {
             listed,
             allocator: Allocator::default(),
             folder: String::new(),
-            configuration: Configuration::Unread,
+            configuration: Configuration::Without,
             imports: HashMap::new(),
             requires: HashMap::new(),
         }
@@ -85,13 +78,8 @@ impl ScriptReader<'_> {
 
     fn script(&mut self, source: &Source) -> Result<Reading, Problem> {
         let Read { requests, exports } = requests::read(&mut self.allocator, source)?;
-        let exports = exports.into_iter().map(|export| Export {
-            file: source.file(),
-            name: export.name,
-            component: export.component,
-        });
         let mut read = Reading {
-            exports: exports.collect(),
+            exports,
             ..Reading::default()
         };
         if requests.is_empty() {

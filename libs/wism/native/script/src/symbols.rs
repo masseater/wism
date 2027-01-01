@@ -4,14 +4,9 @@ use oxc_ast::AstKind;
 use oxc_ast::ast::{BindingIdentifier, Program};
 use oxc_semantic::{NodeId, Semantic, SemanticBuilder};
 use oxc_span::GetSpan;
-use wism_graph::{Components, Name};
+use wism_graph::{Components, Export, FileId, Name};
 
 use crate::statements::{Declared, Exported, Import, Statements, Taken};
-
-pub struct Export {
-    pub name: String,
-    pub component: usize,
-}
 
 struct Scopes<'a> {
     semantic: Semantic<'a>,
@@ -156,7 +151,7 @@ impl<'a> Symbols<'a, 'a> {
         names
     }
 
-    pub fn exports(&self) -> Vec<Export> {
+    pub fn exports(&self, file: FileId) -> Vec<Export> {
         let declared = &self.statements.declared;
         let mut found: Vec<(&str, usize)> = Vec::new();
         for export in &self.statements.exported {
@@ -180,6 +175,7 @@ impl<'a> Symbols<'a, 'a> {
         let found = found.into_iter().zip(numbers);
         found
             .map(|((name, _), component)| Export {
+                file,
                 name: name.to_owned(),
                 component,
             })

@@ -1,7 +1,7 @@
 import { defineLinter } from "@r_masseater/vpa-lintframe";
 
 import { OwnSettings, lint } from "./lint.ts";
-import type { Fields, Rule, WrittenRule } from "./rule/index.ts";
+import type { Fields, Rule, WrittenRule } from "./rule.ts";
 
 /**
  * @hime5 wism.linter.linter

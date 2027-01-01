@@ -99,7 +99,7 @@ pub struct Written {
 
 #[derive(Debug, Clone, Copy)]
 pub enum ImportKind<'t> {
-    Named(&'t str),
+    Named(Option<&'t str>),
     Glob,
 }
 
@@ -115,8 +115,7 @@ pub struct Import<'t> {
     pub written: Written,
     pub is_public: bool,
     pub is_open: bool,
-    pub is_glob: bool,
-    pub bound: Option<&'t str>,
+    pub kind: ImportKind<'t>,
 }
 
 #[derive(Debug)]
@@ -510,11 +509,7 @@ impl<'t> Draft<'t> {
             written,
             is_public: usage.is_public,
             is_open: usage.is_open,
-            is_glob: matches!(kind, ImportKind::Glob),
-            bound: match kind {
-                ImportKind::Named(name) if name != "_" => Some(plain(name)),
-                ImportKind::Named(_) | ImportKind::Glob => None,
-            },
+            kind,
         });
         ImportId(self.file.imports.len() - 1)
     }

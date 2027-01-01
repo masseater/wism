@@ -14,10 +14,9 @@ import {
   pipe,
 } from "effect";
 
-import { EDGES, UNREAD } from "./edges.test.fixture.ts";
 import { definePlugin, defineRule, nativePlugin, wism } from "./index.ts";
 import { WRITE_RULES_EXPECTED, WRITE_RULES_TREE } from "./lint.test.fixture.ts";
-import type { Graph, GraphEdge, Rule } from "./rule/index.ts";
+import type { Graph, GraphEdge, Rule } from "./rule.ts";
 
 /** @hime5 wism.test.repository.tree */
 type Tree = Readonly<Record<string, string | Uint8Array>>;
@@ -41,63 +40,11 @@ const lintTree = (
   selected: readonly string[] = EVERY_FILE,
 ): ReturnType<typeof lintFiles> => lintFiles(wism(), { files, settings, selected });
 
-/** @hime5 wism.test.repository.read */
-interface Read {
-  readonly edges: readonly GraphEdge[];
-  readonly findings: Findings;
-}
-
-const readTree = (tree: Tree): Effect.Effect<Read, ToolError, ToolServices> =>
-  Effect.gen(function* read() {
-    const seen: GraphEdge[] = [];
-    const see = defineRule({
-      meta: { description: "Keeps the edges" },
-      check: ({ edges }) => {
-        seen.push(...edges);
-      },
-    });
-    const findings = yield* lintTree(tree, {
-      plugins: { local: definePlugin({ rules: { see } }) },
-      rules: { "local/see": "error" },
-    });
-    return { edges: seen, findings };
-  });
-
-const shownTarget = ({ target }: GraphEdge): string =>
-  Match.value(target).pipe(
-    Match.when({ type: "file" }, ({ value }) => value),
-    Match.orElse(({ module, item }) => Arr.join([...module, ...item], "::")),
-  );
-
-const shownNames = ({ names }: GraphEdge): string =>
-  pipe(
-    names,
-    Arr.map(({ name, as }) =>
-      Option.match(Option.fromUndefinedOr(as), {
-        onNone: () => ` [${name}]`,
-        onSome: (exported) => ` [${name} as ${exported}]`,
-      }),
-    ),
-    Arr.join(""),
-  );
-
-const shownEdges = (edges: readonly GraphEdge[]): readonly string[] =>
-  pipe(
-    edges,
-    Arr.map(
-      (edge) =>
-        `${edge.from}:${String(edge.line)}:${String(edge.column)} ${shownTarget(edge)}${shownNames(edge)}`,
-    ),
-  );
-
 /** @hime5 wism.test.lint.module-source */
 const MODULE = "export const value = 1;\n";
 
 /** @hime5 wism.test.lint.native-plugin */
 const NATIVE = new URL("../test-plugin/Cargo.toml", import.meta.url).href;
-
-/** @hime5 wism.test.lint.native-timeout */
-const NATIVE_TIMEOUT = 600_000;
 
 const idsOf = (findings: Findings): readonly string[] =>
   pipe(
@@ -112,7 +59,7 @@ const GRAPH_TREE: Readonly<Record<string, string>> = {
   "libs/kit/src/entities/job/index.ts": MODULE,
   "libs/core/Cargo.toml": `[package]\nname = "core"\n`,
   "libs/core/src/features/sync.rs":
-    "pub use crate::entities::note::{Note as Memo, *};\n#[cfg(test)]\nuse crate::features::text;\npub fn run() { stop() }\npub fn stop() {}\npub fn other() {}\n",
+    "pub use crate::entities::note::{Note as メモ, *};\n#[cfg(test)]\nuse crate::features::text;\npub fn run() { stop() }\npub fn stop() {}\npub fn other() {}\n",
   "libs/core/src/entities/note.rs": "pub struct Note;\n",
 };
 
@@ -133,7 +80,7 @@ const GRAPH_EDGES: readonly GraphEdge[] = [
     target: { ...NOTE, item: ["Note"] },
     line: 1,
     column: 33,
-    names: [{ name: "Note", as: "Memo" }],
+    names: [{ name: "Note", as: "メモ" }],
     isTest: false,
   },
   {
@@ -141,7 +88,7 @@ const GRAPH_EDGES: readonly GraphEdge[] = [
     specifier: "crate::entities::note",
     target: { ...NOTE, item: [] },
     line: 1,
-    column: 47,
+    column: 45,
     names: [{ name: "*", as: "*" }],
     isTest: false,
   },
@@ -350,8 +297,8 @@ const countsNoRules = Effect.gen(function* empty() {
 /** @hime5 wism.test.lint.not-utf8-bytes */
 const NOT_UTF8 = Buffer.from("fffe", "hex");
 
-/** @hime5 wism.test.lint.reports-not-utf8 */
-const reportsNotUtf8 = Effect.gen(function* notUtf8() {
+/** @hime5 wism.test.lint.reports-unread */
+const reportsUnread = Effect.gen(function* unread() {
   const quiet = defineRule({
     meta: { description: "Reports nothing" },
     check: ({ files }) => {
@@ -359,13 +306,21 @@ const reportsNotUtf8 = Effect.gen(function* notUtf8() {
     },
   });
   const findings = yield* lintTree(
-    { "ok.ts": MODULE, "bad.ts": NOT_UTF8 },
+    { "ok.ts": MODULE, "bad.ts": NOT_UTF8, "open.ts": "\nconst = ;\n" },
     {
       plugins: { local: definePlugin({ rules: { quiet } }) },
       rules: { "local/quiet": "error" },
     },
   );
-  deepStrictEqual(idsOf(findings), ["utf8 bad.ts"]);
+  deepStrictEqual(
+    pipe(
+      findings,
+      Arr.map(
+        ({ rule, file, line, column }) => `${rule} ${file}:${String(line)}:${String(column)}`,
+      ),
+    ),
+    ["utf8 bad.ts:1:1", "syntax open.ts:2:7"],
+  );
 });
 
 /** @hime5 wism.test.lint.checks-given-files */
@@ -510,7 +465,7 @@ layer(fixtureLayer)("wism", (it) => {
 
   it.effect("enables no rule without a rules entry", () => countsNoRules);
 
-  it.effect("reports a file that is not UTF-8 instead of skipping it", () => reportsNotUtf8);
+  it.effect("reports the place where it stops reading a file", () => reportsUnread);
 
   it.effect("checks the given files against every file of the repository", () => checksGivenFiles);
 
@@ -523,9 +478,6 @@ layer(fixtureLayer)("wism", (it) => {
   it.effect(
     "hands a rule written in Rust what it hands a rule written in TypeScript",
     () => runsRust,
-    {
-      timeout: NATIVE_TIMEOUT,
-    },
   );
 });
 
@@ -633,31 +585,6 @@ layer(fixtureLayer)("skill task: write-rules", (it) => {
       const found = yield* graded(registeredOnly());
 
       deepStrictEqual(found, []);
-    }),
-  );
-});
-
-layer(fixtureLayer)("edges", (it) => {
-  it.effect.each(EDGES)("$name", ({ tree, expected }) =>
-    Effect.gen(function* edges() {
-      const read = yield* readTree(tree);
-
-      deepStrictEqual(shownEdges(read.edges), expected);
-      deepStrictEqual(read.findings, []);
-    }),
-  );
-
-  it.effect.each(UNREAD)("$name", ({ tree, expected }) =>
-    Effect.gen(function* unread() {
-      const { findings } = yield* readTree(tree);
-
-      deepStrictEqual(
-        pipe(
-          findings,
-          Arr.map(({ rule, file, line }) => `${rule} ${file}:${String(line)}`),
-        ),
-        expected,
-      );
     }),
   );
 });

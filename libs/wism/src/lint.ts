@@ -4,7 +4,7 @@ import { checkNative } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Effect, Schema, pipe } from "effect";
 
 import { collectGraph } from "#/native/index.ts";
-import type { Finding, Rule, ToolError } from "#/rule/index.ts";
+import type { Finding, Rule, ToolError } from "#/rule.ts";
 
 import { runRules } from "./run-rules.ts";
 

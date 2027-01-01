@@ -11,20 +11,13 @@ mod syntax;
 
 use rayon::prelude::*;
 use tracing::info_span;
-use wism_graph::{Edge, Export, Problem, Source};
+use wism_graph::{Problem, Reading, Source};
 
 use manifest::Package;
 use modules::{CodeFile, Modules};
 use paths::Names;
 
 const MANIFEST: &str = "Cargo.toml";
-
-#[derive(Debug, Default)]
-pub struct Reading {
-    pub edges: Vec<Edge>,
-    pub exports: Vec<Export>,
-    pub problems: Vec<Problem>,
-}
 
 enum Parsed<'t> {
     Code(CodeFile<'t>),

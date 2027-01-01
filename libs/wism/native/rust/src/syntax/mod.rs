@@ -9,7 +9,7 @@ mod tokens;
 mod use_tree;
 
 pub use file::{
-    Candidate, ChildFile, End, Import, ImportId, ItemId, ItemKind, Lead, Meaning, Mention,
-    RustFile, ScopeId, ScopeKind, Use, UseKind, Written,
+    Candidate, ChildFile, End, Import, ImportId, ImportKind, ItemId, ItemKind, Lead, Meaning,
+    Mention, RustFile, ScopeId, ScopeKind, Use, UseKind, Written,
 };
 pub use read::read;

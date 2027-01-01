@@ -1,7 +1,7 @@
 use ra_ap_parser::SyntaxKind::IDENT;
 use ra_ap_parser::T;
 
-use super::file::{Draft, ImportId, ImportKind, Meaning, Path, Usage};
+use super::file::{Draft, ImportId, ImportKind, Meaning, Path, Usage, plain};
 use super::tokens::{Tokens, is_segment};
 
 struct UseTree<'r, 't> {
@@ -92,7 +92,7 @@ impl<'t> UseTree<'_, 't> {
             } else {
                 self.trail.last().copied().unwrap_or_default()
             };
-            let kind = ImportKind::Named(bound);
+            let kind = ImportKind::Named((bound != "_").then(|| plain(bound)));
             let import = self.leaf(is_global, start.unwrap_or(at), kind);
             if self.usage.is_bound {
                 self.draft.bind(bound, Meaning::Import(import), false);

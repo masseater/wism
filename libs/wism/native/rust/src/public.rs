@@ -6,7 +6,7 @@ use crate::manifest::Package;
 use crate::modules::{CodeFile, ModuleNode, Modules};
 use crate::path::SEPARATOR;
 use crate::paths::Names;
-use crate::syntax::ScopeId;
+use crate::syntax::{ImportKind, ScopeId};
 
 const CRATE: &str = "crate";
 
@@ -42,11 +42,17 @@ impl<'t> Public<'t> {
             .flat_map(|scope| self.modules.open_imports(scope))
             .map(|(_, import)| import)
             .collect();
-        let every = imports.iter().any(|import| import.is_glob);
+        let every = imports
+            .iter()
+            .any(|import| matches!(import.kind, ImportKind::Glob));
+        let bound = imports.iter().filter_map(|import| match import.kind {
+            ImportKind::Named(name) => name,
+            ImportKind::Glob => None,
+        });
         let mut known = HashSet::new();
         items
             .filter_map(|item| item.name)
-            .chain(imports.iter().filter_map(|import| import.bound))
+            .chain(bound)
             .filter(|name| known.insert(*name))
             .map(Name::used)
             .chain(every.then(Name::every))

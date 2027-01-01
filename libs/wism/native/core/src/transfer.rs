@@ -1,8 +1,6 @@
 use std::collections::HashMap;
 
-use wism_graph::{Edge, Export, FileId, Name, Problem, Target};
-
-use crate::collect::Collected;
+use wism_graph::{Edge, Export, FileId, Name, Problem, Reading, Target};
 
 pub const HEADER_WORDS: usize = 5;
 pub const EDGE_WORDS: usize = 13;
@@ -105,8 +103,8 @@ impl<'t> Strings<'t> {
 }
 
 #[must_use]
-pub fn encode(collected: &Collected) -> Vec<u32> {
-    let Collected {
+pub fn encode(collected: &Reading) -> Vec<u32> {
+    let Reading {
         edges,
         exports,
         problems,
@@ -159,8 +157,7 @@ pub fn encode(collected: &Collected) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::{EDGE_WORDS, EXPORT_WORDS, HEADER_WORDS, NAME_WORDS, NONE, PROBLEM_WORDS, encode};
-    use crate::collect::Collected;
-    use wism_graph::{Edge, Export, FileId, Name, Position, Problem, Target};
+    use wism_graph::{Edge, Export, FileId, Name, Position, Problem, Reading, Target};
 
     fn text(buffer: &[u32], index: u32) -> String {
         let [edges, names, exports, problems, count] = *buffer
@@ -206,7 +203,7 @@ mod tests {
                 is_test: true,
             },
         ];
-        let buffer = encode(&Collected {
+        let buffer = encode(&Reading {
             edges,
             exports: vec![Export {
                 file: FileId::new(3),
@@ -274,6 +271,6 @@ mod tests {
 
     #[test]
     fn writes_only_the_header_without_edges() {
-        assert_eq!(encode(&Collected::default()), [0; HEADER_WORDS]);
+        assert_eq!(encode(&Reading::default()), [0; HEADER_WORDS]);
     }
 }

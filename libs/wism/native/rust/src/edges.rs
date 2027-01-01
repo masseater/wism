@@ -5,7 +5,7 @@ use crate::modules::{CodeFile, ModuleNode, Modules};
 use crate::path::SEPARATOR;
 use crate::paths::{Destination, Names};
 use crate::symbols::Symbols;
-use crate::syntax::{Import, Lead, RustFile, ScopeId, Written};
+use crate::syntax::{Import, ImportKind, Lead, RustFile, ScopeId, Written};
 
 struct Found<'t> {
     written: &'t Written,
@@ -19,19 +19,13 @@ struct Reader<'t> {
 }
 
 fn name_of(import: Option<&Import<'_>>, item: &[&str]) -> Option<Name> {
-    let handed_on = import.filter(|import| import.is_public);
-    if import.is_some_and(|import| import.is_glob) {
-        return Some(if handed_on.is_some() {
-            Name::every_exported()
-        } else {
-            Name::every()
-        });
+    let name = item.first().copied();
+    match import.map(|import| (import.kind, import.is_public)) {
+        Some((ImportKind::Glob, true)) => Some(Name::every_exported()),
+        Some((ImportKind::Glob, false)) => Some(Name::every()),
+        Some((ImportKind::Named(Some(bound)), true)) => Some(Name::exported(name?, bound)),
+        _ => name.map(Name::used),
     }
-    let name = *item.first()?;
-    Some(match handed_on.and_then(|import| import.bound) {
-        Some(bound) => Name::exported(name, bound),
-        None => Name::used(name),
-    })
 }
 
 impl<'t> Reader<'t> {

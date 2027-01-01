@@ -1,13 +1,13 @@
 import { stringWords, wordBytes, spanText, wordAt } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Option, Record as Rec, String as Str, pipe } from "effect";
 
-import type { Finding, Graph, GraphEdge, ImportTarget, ImportedName } from "#/rule/index.ts";
+import type { Finding, Graph, GraphEdge, ImportTarget, ImportedName } from "#/rule.ts";
 
 /** @hime5 wism.graph.header */
 const HEADER = { edges: 0, names: 1, exports: 2, problems: 3, strings: 4 } as const;
 
 /** @hime5 wism.graph.header-words */
-const HEADER_WORDS = 5;
+const HEADER_WORDS = Rec.size(HEADER);
 
 /** @hime5 wism.graph.edge */
 const EDGE = {
@@ -27,19 +27,19 @@ const EDGE = {
 } as const;
 
 /** @hime5 wism.graph.edge-words */
-const EDGE_WORDS = 13;
+const EDGE_WORDS = Rec.size(EDGE);
 
 /** @hime5 wism.graph.name */
 const NAME = { name: 0, as: 1 } as const;
 
 /** @hime5 wism.graph.name-words */
-const NAME_WORDS = 2;
+const NAME_WORDS = Rec.size(NAME);
 
 /** @hime5 wism.graph.export */
 const EXPORT = { file: 0, name: 1, component: 2 } as const;
 
 /** @hime5 wism.graph.export-words */
-const EXPORT_WORDS = 3;
+const EXPORT_WORDS = Rec.size(EXPORT);
 
 /** @hime5 wism.graph.none */
 const NONE = 4_294_967_295;
@@ -48,7 +48,7 @@ const NONE = 4_294_967_295;
 const PROBLEM = { file: 0, rule: 1, line: 2, column: 3, message: 4 } as const;
 
 /** @hime5 wism.graph.problem-words */
-const PROBLEM_WORDS = 5;
+const PROBLEM_WORDS = Rec.size(PROBLEM);
 
 /** @hime5 wism.graph.utf8 */
 const UTF8 = "utf8";

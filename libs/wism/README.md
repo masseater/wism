@@ -8,7 +8,7 @@ The package holds no rule, so a run fails until you enable one. The official rul
 
 ## Core Concepts
 
-- **Graph**: every tracked file with its imports and the paths of its Rust code into its own crate. An import leads to the file that TypeScript resolves it to. A `package.json` leads to the files that its `exports` and `bin` name, and a `Cargo.toml` to the modules of its library that other crates can name, so the graph also says what leaves a workspace.
+- **Graph**: every tracked file with its imports and the paths of its Rust code into its own crate. An import leads to the file that TypeScript resolves it to, or to the file that runs when that is a declaration with the file beside it, such as `a.js` beside `a.d.ts`. A `package.json` leads to the files that its `exports` and `bin` name, and a `Cargo.toml` to the modules of its library that other crates can name, so the graph also says what leaves a workspace.
 - **Rule**: a check over that graph. The package has none, so they come from `extends` or your own plugins.
 - **Whole-repository run**: all files are checked at once, so there are no `overrides`. `wism <path>...` reads the same graph and prints only the findings in the given files.
 
@@ -55,7 +55,7 @@ vp run wism
 
 A rule is `"error"`, `"off"` or `["error", options]`. The key takes `extends`, `plugins`, `rules`, `settings` and `ignores`. It takes no `overrides`, because the whole repository is checked at once.
 
-A file that does not parse, is not UTF-8 or cannot be read is a finding (`syntax`, `utf8`, `unreadable`), because its imports would be missing from the graph. `ignores` leaves such a file out.
+A file that does not parse, is not UTF-8 or cannot be read is a finding (`syntax`, `utf8`, `unreadable`), because its imports would be missing from the graph. `ignores` leaves such a file out, except a `tsconfig.json` or `package.json` that an import needs to be resolved.
 
 A report may carry `fix: { start, end, text }`, in offsets of the file without its byte order mark, and `vp run wism --fix` writes it. The official rules carry none, because where a file or an import belongs is a decision.
 

@@ -7,9 +7,9 @@ use oxc_ast::ast::{
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::Parser;
 use oxc_span::{SourceType, Span};
-use wism_graph::{Name, Problem, Source};
+use wism_graph::{Export, Name, Problem, Source};
 
-use crate::symbols::{Export, Symbols};
+use crate::symbols::Symbols;
 
 const COMMON_JS: [&str; 2] = [".cts", ".cjs"];
 const IMPORT: &str = "import";
@@ -150,8 +150,8 @@ pub struct Read {
 
 pub fn read(allocator: &mut Allocator, source: &Source) -> Result<Read, Problem> {
     allocator.reset();
-    let (path, text) = (source.path(), source.text());
-    let kind = SourceType::from_path(path).unwrap_or_default();
+    let (path, text) = (source.path().to_ascii_lowercase(), source.text());
+    let kind = SourceType::from_path(&path).unwrap_or_default();
     let parsed = Parser::new(allocator, text, kind).parse();
     if parsed.fatal_error {
         let first = parsed.diagnostics.first();
@@ -162,7 +162,7 @@ pub fn read(allocator: &mut Allocator, source: &Source) -> Result<Read, Problem>
     }
     let program = allocator.alloc(parsed.program);
     let symbols = Symbols::of(program);
-    let form = form_of(path);
+    let form = form_of(&path);
     let imports = symbols.imports().filter_map(|(import, names)| {
         let Named { specifier, span } = literal(import.source)?;
         Some(Request {
@@ -179,7 +179,7 @@ pub fn read(allocator: &mut Allocator, source: &Source) -> Result<Read, Problem>
     requests.sort_by_key(|request| request.offset);
     Ok(Read {
         requests,
-        exports: symbols.exports(),
+        exports: symbols.exports(source.file()),
     })
 }
 

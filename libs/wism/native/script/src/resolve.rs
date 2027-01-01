@@ -37,7 +37,6 @@ const PACKAGES: &str = "node_modules";
 const VERBATIM: &str = r"\\?\";
 
 pub enum Configuration {
-    Unread,
     Broken,
     Without,
     With(Arc<TsConfig>),
