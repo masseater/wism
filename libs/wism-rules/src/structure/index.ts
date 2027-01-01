@@ -1,1 +1,1 @@
-export { structure } from "./preset.ts";
+export { structure } from "./plugin.ts";

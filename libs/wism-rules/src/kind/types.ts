@@ -1,47 +1,72 @@
-import { Schema } from "effect";
+import { PACKAGE_JSON_FILE, SCRIPT_EXTENSIONS } from "@r_masseater/glossary";
+import { segments } from "@r_masseater/quinvaro";
+import { Array as Arr, Schema, String as Str, Struct, pipe } from "effect";
 
-/** @hime5 wism.kind-types.texts */
-const Texts = Schema.Array(Schema.String);
+/** @hime5 wism-rules.kind-types.markers */
+export const MARKERS = { typescript: PACKAGE_JSON_FILE, rust: "Cargo.toml" } as const;
 
-/** @hime5 wism.kind-types.placement-schema */
+export type Language = keyof typeof MARKERS;
+
+/** @hime5 wism-rules.kind-types.source-extensions */
+export const SOURCE_EXTENSIONS: Readonly<Record<Language, readonly string[]>> = {
+  typescript: SCRIPT_EXTENSIONS,
+  rust: [".rs"],
+};
+
+/** @hime5 wism-rules.kind-types.config-files */
+export const CONFIG_FILES = "*.config.{ts,mts,js,mjs}";
+
+const isNegated = Str.startsWith("!");
+
+const selectsNothing = (globs: readonly string[]): boolean =>
+  Arr.isReadonlyArrayNonEmpty(globs) &&
+  pipe(
+    globs,
+    Arr.every((glob) => isNegated(glob)),
+  );
+
+/** @hime5 wism-rules.kind-types.globs */
+const Globs = Schema.Array(Schema.String).check(
+  Schema.makeFilter((globs) => !selectsNothing(globs), {
+    expected: "a glob that does not start with !, beside those that do",
+  }),
+);
+
+/** @hime5 wism-rules.kind-types.placement-schema */
 const PlacementSchema = Schema.Struct({
-  files: Texts,
-  allow: Texts,
+  files: Globs,
+  allow: Globs,
   message: Schema.optionalKey(Schema.String),
 });
 
 export type Placement = typeof PlacementSchema.Type;
 
-/** @hime5 wism.kind-types.markers */
-export const MARKERS = { typescript: "package.json", rust: "Cargo.toml" } as const;
+/** @hime5 wism-rules.kind-types.unnamed */
+const UNNAMED: readonly string[] = ["", ".", ".."];
 
-export type Language = keyof typeof MARKERS;
+const namesDirectories = (dir: string): boolean =>
+  Str.isEmpty(dir) ||
+  pipe(
+    segments(dir),
+    Arr.every((name) => !Arr.contains(UNNAMED, name)),
+  );
 
-/** @hime5 wism.kind-types.sources */
-export const SOURCES: Readonly<Record<Language, readonly string[]>> = {
-  typescript: ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
-  rust: ["**/*.rs"],
-};
-
-/** @hime5 wism.kind-types.config-files */
-export const CONFIG_FILES = "*.config.{ts,mts,js,mjs}";
-
-/** @hime5 wism.kind-types.tree-schema */
+/** @hime5 wism-rules.kind-types.tree-schema */
 const TreeSchema = Schema.Struct({
-  dir: Schema.String,
-  files: Texts,
-  entries: Texts,
-  language: Schema.Literals(["typescript", "rust"]),
-  layerNames: Texts,
+  language: Schema.Literals(Struct.keys(MARKERS)),
+  dir: Schema.String.check(
+    Schema.makeFilter(namesDirectories, {
+      expected:
+        'a path such as "src" below the directory of the kind, without "." or a slash at its ends',
+    }),
+  ),
 });
 
-export type Tree = typeof TreeSchema.Type;
-
-/** @hime5 wism.kind-types.kind-schema */
+/** @hime5 wism-rules.kind-types.kind-schema */
 export const KindSchema = Schema.Struct({
   name: Schema.String,
   marker: Schema.String,
-  paths: Schema.optionalKey(Texts),
+  paths: Schema.optionalKey(Globs),
   placements: PlacementSchema.pipe(Schema.Array, Schema.optionalKey),
   tree: Schema.optionalKey(TreeSchema),
 });

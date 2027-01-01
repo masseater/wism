@@ -1,2 +1,2 @@
-export { idlePaths, makeLayout, withinTree } from "./layout.ts";
-export type { Layout, OwnedTree } from "./layout.ts";
+export { makeLayout } from "./layout.ts";
+export type { Layout, ModuleTree } from "./layout.ts";
