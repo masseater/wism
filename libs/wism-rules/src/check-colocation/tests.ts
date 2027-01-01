@@ -93,7 +93,7 @@ const strayTests = (edges: Graph["edges"], production: Production): readonly Fin
     Arr.filter(({ test: { place }, home }) => !held.has(place) || isInside(place)(home)),
     Arr.map(({ test: { file }, home }) => ({
       file,
-      message: `tests only what ${home} holds. Move it there.`,
+      message: `tests code in ${home} or around it, and none beside itself. Move it there.`,
     })),
   );
 };

@@ -331,13 +331,15 @@ export const CASES: readonly Case[] = [
         rule: "structure/colocated-test",
         file: "libs/kit/src/specs/step.test.tsx",
         line: 1,
-        message: "tests only what libs/kit/src/run holds. Move it there.",
+        message:
+          "tests code in libs/kit/src/run or around it, and none beside itself. Move it there.",
       },
       {
         rule: "structure/colocated-test",
         file: "libs/kit/src/step.test.ts",
         line: 1,
-        message: "tests only what libs/kit/src/run holds. Move it there.",
+        message:
+          "tests code in libs/kit/src/run or around it, and none beside itself. Move it there.",
       },
       {
         rule: "structure/colocated-test",
