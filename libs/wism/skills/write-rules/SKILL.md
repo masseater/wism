@@ -70,7 +70,7 @@ A rule runs only when `rules` names it as `<plugin key>/<rule key>` with `"error
 | `settings` | The `settings` of the key, where the rules of a plugin share values                                  |
 | `report`   | Records a finding: `{ file, message, line?, column?, fix? }`, where `file` is relative to `root`     |
 
-An edge has `from` (the file that imports, or the `package.json`), `specifier` (the text written in the source), `target`, `line`, `column`, `names` and `isTest`. `line` and `column` start at 1, and `column` counts UTF-16 units.
+An edge has `from` (the file that imports, or the `package.json`), `specifier` (what the source names, in Rust the whole path also for a name in a group: `crate::a::b` for `use crate::a::{b}`), `target`, `line`, `column`, `names` and `isTest`. `line` and `column` start at 1, and `column` counts UTF-16 units.
 
 `names` lists what the edge takes from its target. `name` is the exported name, `default`, or `*` for all of them, and `as` is the name under which the file exports it again:
 
@@ -81,6 +81,7 @@ An edge has `from` (the file that imports, or the `package.json`), `specifier` (
 | `export * from`, `pub use crate::m::*`                         | `[{ name: "*", as: "*" }]` |
 | `export * as m from`, `import * as m from` with `export { m }` | `[{ name: "*", as: "m" }]` |
 | `import * as m from` of which the file reads only `m.a`        | `[{ name: "a" }]`          |
+| `import("…").A` as a type                                      | `[{ name: "A" }]`          |
 | any other `import * as m`, `import()`, `require()`, `use …::*` | `[{ name: "*" }]`          |
 | `exports` and `bin` of a `package.json`                        | `[{ name: "*" }]`          |
 | `import "./m.ts"`, a Rust path that ends at a module           | `[]`                       |
