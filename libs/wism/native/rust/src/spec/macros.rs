@@ -225,6 +225,14 @@ fn reads_the_paths_of_a_macro_definition_without_binding_its_imports() {
             "wrap! { macro_rules! n { () => { use crate::a; } } fn f() { a::run::go(); } }\n",
             &["1:38 a @ src/a.rs"],
         ),
+        (
+            "pub macro n($x:path) { crate::a::go(); $x::b::go(); $x::go(); use crate::b; }\nfn f() { b::run::go(); }\n",
+            &["1:24 a::go @ src/a.rs", "1:67 b @ src/b.rs"],
+        ),
+        (
+            "macro n { () => { crate::a::go() }, ($x:path) => { crate::b::go() } }\n",
+            &["1:19 a::go @ src/a.rs", "1:52 b::go @ src/b.rs"],
+        ),
     ]);
 }
 

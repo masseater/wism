@@ -1,7 +1,7 @@
 use ra_ap_parser::SyntaxKind::{
-    ATTR, CONST, ENUM, EXTERN_CRATE, FN, ITEM_LIST, MACRO_DEF, MODULE, NAME, NAME_REF, PATH,
-    PATH_SEGMENT, PATH_TYPE, SOURCE_FILE, STATIC, STMT_LIST, STRUCT, TOKEN_TREE, TOMBSTONE, TRAIT,
-    TYPE_ALIAS, TYPE_ANCHOR, UNION, USE, USE_TREE, VISIBILITY,
+    ATTR, CONST, ENUM, EXTERN_CRATE, FN, ITEM_LIST, MODULE, NAME, NAME_REF, PATH, PATH_SEGMENT,
+    PATH_TYPE, SOURCE_FILE, STATIC, STMT_LIST, STRUCT, TOKEN_TREE, TOMBSTONE, TRAIT, TYPE_ALIAS,
+    TYPE_ANCHOR, UNION, USE, USE_TREE, VISIBILITY,
 };
 use ra_ap_parser::{Output, Step, SyntaxKind, T};
 
@@ -169,7 +169,7 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
                 self.module();
                 Frame::Module { start: self.at }
             }
-            MACRO_DEF | VISIBILITY | USE_TREE => return self.skip(),
+            VISIBILITY | USE_TREE => return self.skip(),
             ATTR if !attributes::is_valued(self.tokens, self.at) => {
                 attributes::read(self.tokens, self.at, self.draft);
                 return self.skip();
