@@ -4,7 +4,6 @@ import { defineConfig } from "vite-plus";
 
 export default defineConfig({
   msch: {
-    oracles: true,
     publish: { installSize: "0 B" },
   },
   run: {

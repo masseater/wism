@@ -206,6 +206,8 @@ impl Rule for NoWildcard {
 plugin!(NoWildcard);
 ```
 
+A repository that checks itself with `@r_masseater/msch` also gives the crate `mimalloc` with `local_dynamic_tls` as its `#[global_allocator]`.
+
 Next to the `Cargo.toml`, an `index.ts` exports the plugin. A repository that uses `structure` covers the crate with `moduleTree({ language: "rust", paths: [...] })`.
 
 ```ts

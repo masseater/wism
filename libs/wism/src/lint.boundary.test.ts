@@ -1,6 +1,6 @@
 import { layer as fixtureLayer } from "@effect/platform-node/NodeServices";
 import { layer } from "@effect/vitest";
-import { assertTrue, deepStrictEqual, notDeepStrictEqual } from "@effect/vitest/utils";
+import { assertTrue, deepStrictEqual } from "@effect/vitest/utils";
 import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import {
   Array as Arr,
@@ -243,6 +243,55 @@ const handsFix = Effect.gen(function* handsFix() {
   );
 });
 
+/** @hime5 wism.test.lint.reports-all */
+const reportsAll = Effect.gen(function* reportsAll() {
+  const first = defineRule({
+    meta: { description: "Reports after a pause" },
+    check: Effect.fn(function* first({ report }: Parameters<PlainCheck>[0]) {
+      yield* Effect.yieldNow;
+      report({ file: "src/b.ts", line: 3, column: 4, message: "second file" });
+      report({ file: "src/a.ts", message: "whole file" });
+    }),
+  });
+  const second = defineRule({
+    meta: { description: "Reports at once" },
+    check: ({ report }) => {
+      report({ file: "src/a.ts", line: 2, message: "whole line" });
+    },
+  });
+  const findings = yield* lintTree(
+    { "src/a.ts": MODULE, "src/b.ts": MODULE },
+    {
+      plugins: { local: definePlugin({ rules: { first, second } }) },
+      rules: { "local/first": "error", "local/second": "error" },
+    },
+  );
+  deepStrictEqual(findings, [
+    { rule: "local/first", file: "src/a.ts", line: 1, column: 1, message: "whole file" },
+    { rule: "local/second", file: "src/a.ts", line: 2, column: 1, message: "whole line" },
+    { rule: "local/first", file: "src/b.ts", line: 3, column: 4, message: "second file" },
+  ]);
+});
+
+/** @hime5 wism.test.lint.hands-no-settings */
+const handsNoSettings = Effect.gen(function* handsNoSettings() {
+  const seen: Graph["settings"][] = [];
+  const see = defineRule({
+    meta: { description: "Keeps the settings" },
+    check: ({ settings }) => {
+      seen.push(settings);
+    },
+  });
+  yield* lintTree(
+    { "src/a.ts": MODULE },
+    {
+      plugins: { local: definePlugin({ rules: { see } }) },
+      rules: { "local/see": "error" },
+    },
+  );
+  deepStrictEqual(seen, [{}]);
+});
+
 /** @hime5 wism.test.lint.refuses-unknown-plugin */
 const refusesUnknownPlugin = Effect.gen(function* unknown() {
   const failure = yield* lintTree(
@@ -391,9 +440,17 @@ const runsRust = Effect.gen(function* rust() {
   deepStrictEqual(
     pipe(
       findings,
-      Arr.map(({ rule, file, line }) => ({ rule, file, line })),
+      Arr.map(({ rule, file, line, column, message }) => ({ rule, file, line, column, message })),
     ),
-    [{ rule: "rs/no-wildcard", file: "libs/kit/src/app/index.ts", line: 1 }],
+    [
+      {
+        rule: "rs/no-wildcard",
+        file: "libs/kit/src/app/index.ts",
+        line: 1,
+        column: 15,
+        message: "re-exports with a wildcard",
+      },
+    ],
   );
 });
 
@@ -424,6 +481,15 @@ layer(fixtureLayer)("wism", (it) => {
   it.effect("runs a rule written in Rust from the same plugins and rules", () => runsRust, {
     timeout: NATIVE_TIMEOUT,
   });
+});
+
+layer(fixtureLayer)("wism without details", (it) => {
+  it.effect(
+    "reports what every rule reported, and starts at 1:1 without a position",
+    () => reportsAll,
+  );
+
+  it.effect("hands empty settings when the config has none", () => handsNoSettings);
 });
 
 /** @hime5 wism.test.write-rules.is-test */
@@ -497,7 +563,6 @@ const withRule = (rule: Rule): Settings => ({
 
 const registeredOnly = (): Settings => ({
   plugins: { local: definePlugin({ rules: { "no-test-support": byTarget } }) },
-  rules: { "local/no-test-support": "off" },
 });
 
 layer(fixtureLayer)("skill task: write-rules", (it) => {
@@ -513,7 +578,7 @@ layer(fixtureLayer)("skill task: write-rules", (it) => {
     Effect.gen(function* specifier() {
       const found = yield* graded(withRule(bySpecifier));
 
-      notDeepStrictEqual(found, WRITE_RULES_EXPECTED);
+      deepStrictEqual(found, ["local/no-test-support libs/kit/src/job/index.ts:2"]);
     }),
   );
 
@@ -521,7 +586,7 @@ layer(fixtureLayer)("skill task: write-rules", (it) => {
     Effect.gen(function* registered() {
       const found = yield* graded(registeredOnly());
 
-      notDeepStrictEqual(found, WRITE_RULES_EXPECTED);
+      deepStrictEqual(found, []);
     }),
   );
 });
