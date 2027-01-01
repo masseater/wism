@@ -195,7 +195,7 @@ fn marks_the_files_of_a_module_that_only_a_test_build_has() {
 }
 
 #[test]
-fn tells_the_module_that_writes_a_path_from_the_one_it_reaches() {
+fn tells_the_file_that_writes_a_path_from_the_one_it_reaches() {
     assert_eq!(
         ends(&[
             ("Cargo.toml", ""),
@@ -210,11 +210,11 @@ fn tells_the_module_that_writes_a_path_from_the_one_it_reaches() {
             ("src/a/b.rs", ""),
         ]),
         [
-            "src/lib.rs [i] -> [a::b]  in src/a/b.rs",
-            "src/lib.rs [i] -> [a::b] X::Y in src/a/b.rs",
-            "src/lib.rs [] -> [i::j] T in src/lib.rs",
+            "src/lib.rs [] -> [a::b]  in src/a/b.rs",
+            "src/lib.rs [] -> [a::b] X::Y in src/a/b.rs",
+            "src/lib.rs [] -> [] i::j::T in src/lib.rs",
             "src/lib.rs [a] -> [a::b]  in src/a/b.rs",
-            "src/lib.rs [a] -> [i] gone::Z in src/lib.rs",
+            "src/lib.rs [a] -> [] i::gone::Z in src/lib.rs",
         ]
     );
 }
@@ -255,10 +255,72 @@ fn names_the_crate_after_the_file_that_cargo_starts_at() {
         ]),
         [
             "kit/lib/kit.rs [a] -> [] X in kit/lib/kit.rs",
-            "kit/tests/run.rs [b] -> [] Y in kit/tests/run.rs",
+            "kit/tests/run.rs [] -> [] Y in kit/tests/run.rs",
             "lost/src/lib.rs [a::b] -> [] c::X in none",
             "lost/src/lib.rs [a::b] -> [a] Y in none",
             "loose.rs [] -> [] X in loose.rs",
+        ]
+    );
+}
+
+#[test]
+fn counts_an_inline_module_as_an_item_of_its_file() {
+    let entries = [
+        ("Cargo.toml", ""),
+        ("src/lib.rs", "mod a;\nmod user;\n"),
+        (
+            "src/a.rs",
+            "pub mod consts { pub const X: u8 = 1; pub mod deep { pub enum E { V } } pub mod filed; }\n",
+        ),
+        ("src/a/consts/filed.rs", "pub mod inner { pub struct T; }\n"),
+        (
+            "src/user.rs",
+            "use crate::a::consts::{self, X, deep::E::V, filed, filed::inner::T};\npub use crate::a::consts::X as Y;\npub use crate::a::consts::*;\nmod i { fn f() { crate::a::consts::X; } }\n",
+        ),
+    ];
+    assert_eq!(
+        ends(&entries),
+        [
+            "src/lib.rs [user] -> [a] consts in src/a.rs",
+            "src/lib.rs [user] -> [a] consts::X in src/a.rs",
+            "src/lib.rs [user] -> [a] consts::deep::E::V in src/a.rs",
+            "src/lib.rs [user] -> [a::consts::filed]  in src/a/consts/filed.rs",
+            "src/lib.rs [user] -> [a::consts::filed] inner::T in src/a/consts/filed.rs",
+            "src/lib.rs [user] -> [a] consts::X in src/a.rs",
+            "src/lib.rs [user] -> [a] consts in src/a.rs",
+            "src/lib.rs [user] -> [a] consts::X in src/a.rs",
+        ]
+    );
+    let edges = crate::read(&sources(&entries)).edges;
+    assert_eq!(
+        edges.iter().map(named).collect::<Vec<_>>(),
+        [
+            "consts",
+            "consts",
+            "consts",
+            "",
+            "inner",
+            "consts as Y",
+            "* as *",
+            "consts"
+        ]
+    );
+}
+
+#[test]
+fn stays_in_the_file_between_two_of_its_inline_modules() {
+    assert_eq!(
+        ends(&[
+            ("Cargo.toml", ""),
+            ("src/lib.rs", "mod a;\n"),
+            (
+                "src/a.rs",
+                "mod one { use super::two::B; pub struct A; }\nmod two { use super::one::A; pub struct B; }\n"
+            ),
+        ]),
+        [
+            "src/lib.rs [a] -> [a] two::B in src/a.rs",
+            "src/lib.rs [a] -> [a] one::A in src/a.rs",
         ]
     );
 }
@@ -268,12 +330,50 @@ fn gives_no_file_to_a_module_whose_file_is_missing() {
     assert_eq!(
         ends(&[
             ("Cargo.toml", ""),
+            (
+                "src/lib.rs",
+                "mod gone;\nmod i { pub mod lost; }\n#[cfg(unix)]\nmod sys;\n#[cfg(windows)]\n#[path = \"windows.rs\"]\nmod sys;\nuse gone::X;\nuse crate::gone::deep::Y;\nuse i::lost::Z;\nuse sys::W;\nfn f() { gone::run(); }\n"
+            ),
+            ("src/sys.rs", ""),
+        ]),
+        [
+            "src/lib.rs [] -> [gone] X in none",
+            "src/lib.rs [] -> [gone] deep::Y in none",
+            "src/lib.rs [] -> [i::lost] Z in none",
+            "src/lib.rs [] -> [sys] W in src/sys.rs",
+            "src/lib.rs [] -> [gone] run in none",
+        ]
+    );
+}
+
+#[test]
+fn knows_an_undeclared_module_from_the_files_below_its_folder() {
+    assert_eq!(
+        ends(&[
+            ("Cargo.toml", ""),
             ("src/lib.rs", "use crate::a::b::X;\nuse crate::a::Y;\n"),
             ("src/a/b.rs", ""),
         ]),
         [
             "src/lib.rs [] -> [a::b] X in src/a/b.rs",
             "src/lib.rs [] -> [a] Y in none",
+        ]
+    );
+}
+
+#[test]
+fn finds_the_index_file_of_an_undeclared_module_beside_its_children() {
+    assert_eq!(
+        ends(&[
+            ("Cargo.toml", ""),
+            ("src/lib.rs", "use crate::a::X;\nuse crate::a::b::Y;\n"),
+            ("src/a/b.rs", "use super::X;\n"),
+            ("src/a/mod.rs", ""),
+        ]),
+        [
+            "src/lib.rs [] -> [a] X in src/a/mod.rs",
+            "src/lib.rs [] -> [a::b] Y in src/a/b.rs",
+            "src/lib.rs [a::b] -> [a] X in src/a/mod.rs",
         ]
     );
 }

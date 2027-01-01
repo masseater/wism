@@ -196,6 +196,32 @@ const twoLanguages = Effect.gen(function* twoLanguages() {
   deepStrictEqual(diagnostics, []);
 });
 
+/** @hime5 wism-rules.test.plugin.inline-modules */
+const inlineModules = Effect.gen(function* inlineModules() {
+  const diagnostics = yield* lintTree(
+    {
+      "libs/core/Cargo.toml": `[package]\nname = "core"\n`,
+      "libs/core/src/lib.rs": "mod a;\nmod b;\n",
+      "libs/core/src/a.rs":
+        "pub mod consts { use super::names::NAME; pub const X: u8 = 1; }\npub mod names { use super::consts::X; pub const NAME: u8 = 1; }\npub mod lex;\n",
+      "libs/core/src/a/lex.rs": "pub struct Token;\n",
+      "libs/core/src/b.rs":
+        "use crate::a::consts::X;\nuse crate::a::names;\nuse crate::a::lex::Token;\n",
+    },
+    structure({ kinds: [moduleTree({ paths: ["libs/*"], language: "rust" })] }),
+  );
+
+  deepStrictEqual(diagnostics, [
+    {
+      rule: "structure/public-api",
+      file: "libs/core/src/b.rs",
+      line: 3,
+      column: 5,
+      message: `reaches into crate::a past its entry file (crate::a::lex::Token). ${SAYS.ownEntry}`,
+    },
+  ]);
+});
+
 /** @hime5 wism-rules.test.plugin.asked-files */
 const askedFiles = Effect.gen(function* askedFiles() {
   const whole = yield* lintTree(MISPLACED);
@@ -581,6 +607,8 @@ layer(nodeServices)("structure", (it) => {
     "keeps the modules of a workspace and a crate in one directory apart",
     () => twoLanguages,
   );
+
+  it.effect("counts an inline module of a crate as part of its file", () => inlineModules);
 
   it.effect(
     "checks the imports of a skill's scripts in the module tree around the skill",

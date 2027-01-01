@@ -63,20 +63,22 @@ impl<'t> Reader<'t> {
         let mut targets: Vec<(Target, Option<Name>, bool)> = Vec::new();
         for (from, reached) in &found.reached {
             let is_test = found.written.is_test || self.modules.is_test(*from);
+            let own = self.modules.module_of_file(*from);
             let is_whole = found.import.is_some() || found.written.lead != Lead::Name;
             for one in reached.iter().filter(|one| is_whole || one.leaves()) {
-                let Destination { node, rest, .. } = one;
-
+                let module = self.modules.module_of_file(one.node);
+                let mut item = self.modules.names_between(module, one.node);
+                item.extend(&one.rest);
                 let target = Target::Module {
-                    crate_file: self.modules.crate_of(*from).to_owned(),
-                    from: self.modules.path_of(*from),
-                    module: self.modules.path_of(*node),
-                    item: rest.join(SEPARATOR),
-                    file: self.modules.file(*node).map(|file| file.source.file()),
+                    crate_file: self.modules.crate_of(own).to_owned(),
+                    from: self.modules.path_of(own),
+                    module: self.modules.path_of(module),
+                    item: item.join(SEPARATOR),
+                    file: self.modules.file(module).map(|file| file.source.file()),
                 };
                 match targets.iter_mut().find(|known| known.0 == target) {
                     Some(known) => known.2 &= is_test,
-                    None => targets.push((target, name_of(found.import, rest), is_test)),
+                    None => targets.push((target, name_of(found.import, &item), is_test)),
                 }
             }
         }

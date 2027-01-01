@@ -143,15 +143,7 @@ impl<'t> Modules<'t> {
     }
 
     pub fn path_of(&self, node: ModuleNode) -> String {
-        let mut names: Vec<&str> = self
-            .up(node)
-            .filter_map(|node| match self.node(node).kind {
-                NodeKind::Module { name, .. } => Some(name),
-                NodeKind::Root { .. } | NodeKind::Block => None,
-            })
-            .collect();
-        names.reverse();
-        names.join(SEPARATOR)
+        self.named(self.up(node)).join(SEPARATOR)
     }
 
     pub fn root(&self, node: ModuleNode) -> ModuleNode {
@@ -176,6 +168,15 @@ impl<'t> Modules<'t> {
 
     pub fn parent(&self, node: ModuleNode) -> Option<ModuleNode> {
         self.node(node).parent
+    }
+
+    pub fn module_of_file(&self, node: ModuleNode) -> ModuleNode {
+        let code = self.node(node).code;
+        code.map_or(node, |code| ModuleNode(node.0 - code.scope.index()))
+    }
+
+    pub fn names_between(&self, outer: ModuleNode, node: ModuleNode) -> Vec<&'t str> {
+        self.named(self.up(node).take_while(|node| *node != outer))
     }
 
     pub fn module(&self, node: ModuleNode) -> ModuleNode {
@@ -260,6 +261,17 @@ impl<'t> Modules<'t> {
         &self.nodes[node.0]
     }
 
+    fn named(&self, inner_first: impl Iterator<Item = ModuleNode>) -> Vec<&'t str> {
+        let mut names: Vec<&str> = inner_first
+            .filter_map(|node| match self.node(node).kind {
+                NodeKind::Module { name, .. } => Some(name),
+                NodeKind::Root { .. } | NodeKind::Block => None,
+            })
+            .collect();
+        names.reverse();
+        names
+    }
+
     fn up(&self, node: ModuleNode) -> impl Iterator<Item = ModuleNode> + '_ {
         std::iter::successors(Some(node), |node| self.node(*node).parent)
     }
@@ -294,7 +306,7 @@ impl<'t> Modules<'t> {
             .collect();
         order.sort_by_cached_key(|file| {
             let path = files[*file].source.path();
-            (path.matches('/').count(), path)
+            (folder_below(path).matches('/').count(), path)
         });
         for file in order {
             if !self.of_file[file].is_empty() {
@@ -425,13 +437,18 @@ impl<'t> Modules<'t> {
             }
         }
         above.push(file);
+        let mut missing = Vec::new();
         for child in code.children() {
             let holder = ModuleNode(first.0 + child.scope.index());
             let kind = NodeKind::Module {
                 name: child.name,
                 is_private: child.is_private,
             };
-            for found in self.files_of(holder, child) {
+            let files = self.files_of(holder, child);
+            if files.is_empty() {
+                missing.push((holder, child.name, kind));
+            }
+            for found in files {
                 if !above.contains(&found.file) {
                     let node = self.plant(&found, Some(holder), kind, above);
                     self.list(holder, child.name, node);
@@ -439,6 +456,12 @@ impl<'t> Modules<'t> {
             }
         }
         above.pop();
+        for (holder, name, kind) in missing {
+            if self.children(holder, name).is_empty() {
+                let node = self.add(Some(holder), kind, None);
+                self.list(holder, name, node);
+            }
+        }
         first
     }
 

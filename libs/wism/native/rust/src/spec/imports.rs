@@ -92,6 +92,7 @@ fn prefers_the_nearest_name() {
         [
             "src/features/sync.rs:1:5 entities @ src/entities.rs",
             "src/features/sync.rs:2:14 shared @ src/shared.rs",
+            "src/features/sync.rs:3:36 features::sync::entities2::note::x @ nowhere",
             "src/features/sync.rs:4:43 features::sync::entities::note::x @ src/features/sync.rs",
         ]
     );
@@ -108,6 +109,7 @@ fn keeps_the_entrance_of_a_path_that_another_file_exports_again() {
             ),
             ("src/a.rs", "pub mod deep;\n"),
             ("src/a/deep.rs", "pub mod b;\n"),
+            ("src/a/deep/b.rs", ""),
             (
                 "src/user.rs",
                 "use crate::{b, deep::b as c, hidden::b as d};\n"
@@ -116,7 +118,7 @@ fn keeps_the_entrance_of_a_path_that_another_file_exports_again() {
         [
             "src/user.rs:1:13 b @ src/lib.rs",
             "src/user.rs:1:16 deep::b @ src/lib.rs",
-            "src/user.rs:1:30 a::deep::b @ src/a/deep.rs",
+            "src/user.rs:1:30 a::deep::b @ src/a/deep/b.rs",
         ]
     );
 }
