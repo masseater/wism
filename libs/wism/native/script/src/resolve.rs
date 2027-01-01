@@ -139,7 +139,7 @@ fn declared(resolver: &Resolver, file: &Path, specifier: &str) -> Option<Resolut
     (!is_missing).then_some(found)
 }
 
-fn in_packages(path: &str) -> bool {
+pub fn in_packages(path: &str) -> bool {
     path.split(is_separator).any(|part| part == PACKAGES)
 }
 

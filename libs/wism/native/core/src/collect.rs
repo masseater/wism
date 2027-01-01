@@ -5,7 +5,7 @@ use std::path::Path;
 use rayon::prelude::*;
 use tracing::{Span, info_span};
 use wism_graph::{Edge, Export, FileId, Problem, Source};
-use wism_script::{ScriptReader, Scripts};
+use wism_script::{Listed, ScriptReader, Scripts};
 
 #[derive(Debug, Default)]
 pub struct Collected {
@@ -41,12 +41,13 @@ fn load(root: &Path, reader: &mut ScriptReader<'_>, file: FileId, path: &str) ->
 
 fn load_all(root: &Path, files: &[String]) -> Vec<Loaded> {
     let scripts = Scripts::new(root);
+    let listed = Listed::new(files);
     let parent = Span::current();
     let loaded = files
         .par_iter()
         .enumerate()
         .map_init(
-            || scripts.reader(),
+            || scripts.reader(&listed),
             |reader, (index, path)| {
                 parent.in_scope(|| load(root, reader, FileId::new(index), path))
             },

@@ -107,7 +107,7 @@ const idsOf = (findings: Findings): readonly string[] =>
 
 /** @hime5 wism.test.lint.graph-tree */
 const GRAPH_TREE: Readonly<Record<string, string>> = {
-  "libs/kit/package.json": `{ "name": "kit" }`,
+  "libs/kit/package.json": `{ "name": "kit", "exports": "./src/app/index.ts" }`,
   "libs/kit/src/app/index.ts": `export * from "../entities/job/index.ts";\n`,
   "libs/kit/src/entities/job/index.ts": MODULE,
   "libs/core/Cargo.toml": `[package]\nname = "core"\n`,
@@ -159,6 +159,15 @@ const GRAPH_EDGES: readonly GraphEdge[] = [
     column: 5,
     names: [{ name: "text" }],
     isTest: true,
+  },
+  {
+    from: "libs/kit/package.json",
+    specifier: "./src/app/index.ts",
+    target: { type: "file", value: "libs/kit/src/app/index.ts" },
+    line: 1,
+    column: 29,
+    names: [{ name: "*" }],
+    isTest: false,
   },
   {
     from: "libs/kit/src/app/index.ts",

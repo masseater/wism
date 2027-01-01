@@ -64,13 +64,13 @@ A rule runs only when `rules` names it as `<plugin key>/<rule key>` with `"error
 | ---------- | ---------------------------------------------------------------------------------------------------- |
 | `root`     | Absolute path of the repository                                                                      |
 | `files`    | Every linted file, relative to `root`, with `/` separators, also when `wism` was given a few of them |
-| `edges`    | One edge per resolved import or Rust path                                                            |
+| `edges`    | One edge per resolved import, Rust path or entry of a `package.json`                                 |
 | `exports`  | The symbols that each file declares itself and exports: `{ "src/run.ts": { run: 0, stop: 1 } }`      |
 | `options`  | The options of the rule's entry, decoded with the schema that the rule declares                      |
 | `settings` | The `settings` of the key, where the rules of a plugin share values                                  |
 | `report`   | Records a finding: `{ file, message, line?, column?, fix? }`, where `file` is relative to `root`     |
 
-An edge has `from` (the file that imports), `specifier` (the text written in the source), `target`, `line`, `column`, `names` and `isTest`. `line` and `column` start at 1, and `column` counts UTF-16 units.
+An edge has `from` (the file that imports, or the `package.json`), `specifier` (the text written in the source), `target`, `line`, `column`, `names` and `isTest`. `line` and `column` start at 1, and `column` counts UTF-16 units.
 
 `names` lists what the edge takes from its target. `name` is the exported name, `default`, or `*` for all of them, and `as` is the name under which the file exports it again:
 
@@ -82,6 +82,7 @@ An edge has `from` (the file that imports), `specifier` (the text written in the
 | `export * as m from`, `import * as m from` with `export { m }` | `[{ name: "*", as: "m" }]` |
 | `import * as m from` of which the file reads only `m.a`        | `[{ name: "a" }]`          |
 | any other `import * as m`, `import()`, `require()`, `use …::*` | `[{ name: "*" }]`          |
+| `exports` and `bin` of a `package.json`                        | `[{ name: "*" }]`          |
 | `import "./m.ts"`, a Rust path that ends at a module           | `[]`                       |
 
 `isTest` is true for a Rust path that only a test build reads, below `#[cfg(test)]` or in a `#[test]` function. It is false for TypeScript, where the name of a file says that it is a test.
@@ -89,6 +90,7 @@ An edge has `from` (the file that imports), `specifier` (the text written in the
 The number of a symbol in `exports` names the group of its declaration. Two top-level declarations of a file are in one group when one refers to the other, also through declarations that the file does not export, so `{ run: 0, stop: 1 }` says that `run` and `stop` share nothing in the file. A symbol of another file that the file exports again is not in `exports`, and neither is a Rust item that only a test build has. In Rust every item that is not private counts as exported.
 
 - In TypeScript and JavaScript, `import`, `export … from`, `import()`, `require()`, `import x = require()` and `import()` types are edges when they resolve to a file of the repository outside `node_modules`. The `target` is `{ type: "file", value: "<path from root>" }`, after relative paths, `tsconfig.json` path aliases and `package.json` `imports` such as `#/*` are resolved. An import of another workspace by its package name is an edge to the file that its `exports` names. Installed packages, `node:` modules and imports of missing files are not edges, and neither are `declare module`, `/// <reference>`, `require.resolve()`, `import.meta.resolve()`, `new URL()`, `vi.mock()` and JSDoc types.
+- In a `package.json`, each local target of `exports`, in any condition, array or subpath, and each file of `bin` is an edge from the `package.json` to `{ type: "file", value: "<path from root>" }` when it names a linted file, with the written target as `specifier` and `[{ name: "*" }]` as `names`. A target with `*` below a subpath with `*` gives one edge for each file that Node.js reaches through it, without those that a nearer subpath such as `"./internal/*": null` takes. A file that is not linted, such as a build output, is not an edge, and `publishConfig`, `main`, `module`, `types` and `imports` are not read.
 - In Rust, each name of a `use` and each path in the code that leads into the own crate is an edge to `{ type: "module", crate: "src/lib.rs", from: ["run"], module: ["parse", "lex"], item: ["Token"], file: "src/parse/lex.rs" }`. `crate` is the file that the crate starts at, `from` the module of the file that writes the path, `module` the last module on the path that has a file of its own, `item` the names after it, and `file` the file of that module. `from` and `module` count from the root of the crate. An inline module is an item of its file, so `crate::parse::names::MAX` with `pub mod names { … }` in `src/parse.rs` has the `item` `["names", "MAX"]`, and `names` is its symbol in `exports`. `file` is missing for a module that is declared as `mod x;` and whose file is not there. A file that is several modules, or is in several crates of its package, has an edge for each of them, so the same place in the source can give several edges. A path that begins with a name from a `use` is an edge only when it goes on into another module, because the `use` already is one. A name that another file re-exports leads to that file, also when a private module there has the same name. Other crates are not edges, even those of the same workspace.
 
 Match on `edge.target`, not on `edge.specifier`: an alias such as `@test/helpers.ts` names no folder of the file it reaches.

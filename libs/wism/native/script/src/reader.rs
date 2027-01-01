@@ -1,8 +1,10 @@
 use std::collections::HashMap;
 
 use oxc_allocator::Allocator;
-use wism_graph::{Edge, Export, Problem, Source, Target};
+use wism_graph::{Edge, Export, Name, Problem, Source, Target};
 
+use crate::listed::Listed;
+use crate::package::{self, Entry};
 use crate::requests::{self, Form, Read, Request};
 use crate::resolve::{Configuration, Destination, Scripts};
 
@@ -15,6 +17,7 @@ pub struct Reading {
 
 pub struct ScriptReader<'s> {
     scripts: &'s Scripts,
+    listed: &'s Listed<'s>,
     allocator: Allocator,
     folder: String,
     configuration: Configuration,
@@ -24,9 +27,10 @@ pub struct ScriptReader<'s> {
 
 impl Scripts {
     #[must_use]
-    pub fn reader(&self) -> ScriptReader<'_> {
+    pub fn reader<'s>(&'s self, listed: &'s Listed<'_>) -> ScriptReader<'s> {
         ScriptReader {
             scripts: self,
+            listed,
             allocator: Allocator::default(),
             folder: String::new(),
             configuration: Configuration::Unread,
@@ -37,6 +41,10 @@ impl Scripts {
 }
 
 impl ScriptReader<'_> {
+    fn reads_itself(&self, path: &str) -> bool {
+        package::is_package(path) && self.listed.file(path).is_some()
+    }
+
     fn enter(&mut self, folder: &str, configuration: Configuration) {
         if self.folder != folder || !self.configuration.is_same(&configuration) {
             folder.clone_into(&mut self.folder);
@@ -47,15 +55,36 @@ impl ScriptReader<'_> {
     }
 
     pub fn read(&mut self, source: &Source) -> Reading {
-        let Read { requests, exports } = match requests::read(&mut self.allocator, source) {
-            Ok(found) => found,
-            Err(problem) => {
-                return Reading {
-                    problems: vec![problem],
-                    ..Reading::default()
-                };
-            }
+        let read = if package::is_package(source.path()) {
+            self.package(source)
+        } else {
+            self.script(source)
         };
+        read.unwrap_or_else(|problem| Reading {
+            problems: vec![problem],
+            ..Reading::default()
+        })
+    }
+
+    fn package(&self, source: &Source) -> Result<Reading, Problem> {
+        let entries = package::read(source, self.listed)?;
+        let positions = source.positions();
+        let edge = |entry: Entry<'_>| Edge {
+            from: source.file(),
+            specifier: entry.written,
+            target: Target::File(entry.file.to_owned()),
+            at: positions.at(entry.offset),
+            names: vec![Name::every()],
+            is_test: false,
+        };
+        Ok(Reading {
+            edges: entries.into_iter().map(edge).collect(),
+            ..Reading::default()
+        })
+    }
+
+    fn script(&mut self, source: &Source) -> Result<Reading, Problem> {
+        let Read { requests, exports } = requests::read(&mut self.allocator, source)?;
         let exports = exports.into_iter().map(|export| Export {
             file: source.file(),
             name: export.name,
@@ -66,7 +95,7 @@ impl ScriptReader<'_> {
             ..Reading::default()
         };
         if requests.is_empty() {
-            return read;
+            return Ok(read);
         }
         let path = source.path();
         let file = self.scripts.at(path);
@@ -100,10 +129,12 @@ impl ScriptReader<'_> {
                     specifier,
                     target: Target::File(target),
                 }),
-                Destination::Broken(problem) => read.problems.push(problem),
-                Destination::Outside => {}
+                Destination::Broken(problem) if !self.reads_itself(&problem.path) => {
+                    read.problems.push(problem);
+                }
+                Destination::Broken(_) | Destination::Outside => {}
             }
         }
-        read
+        Ok(read)
     }
 }

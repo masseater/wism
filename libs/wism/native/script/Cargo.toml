@@ -17,6 +17,7 @@ oxc_resolver = "=11.25.1"
 oxc_semantic = "=0.165.1"
 oxc_span = "=0.165.1"
 oxc_syntax = "=0.165.1"
+serde_json = { workspace = true, features = ["raw_value"] }
 wism-graph.workspace = true
 
 [dev-dependencies]

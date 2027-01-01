@@ -1,16 +1,19 @@
+mod package;
 mod resolving;
 mod scripts;
 mod symbols;
 
 use std::path::Path;
 
-use crate::{Reading, Scripts, reads};
+use crate::{Listed, Reading, Scripts, reads};
 use wism_fixture::{Checkout, names, shown, sources};
 use wism_graph::Problem;
 
 fn read_at(root: &Path, entries: &[(&str, &str)]) -> Reading {
     let scripts = Scripts::new(root);
-    let mut reader = scripts.reader();
+    let files = names(entries);
+    let listed = Listed::new(&files);
+    let mut reader = scripts.reader(&listed);
     let mut all = Reading::default();
     for source in sources(entries) {
         if reads(source.path()) {

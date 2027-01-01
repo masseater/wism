@@ -222,6 +222,29 @@ const inlineModules = Effect.gen(function* inlineModules() {
   ]);
 });
 
+/** @hime5 wism-rules.test.plugin.package-entries */
+const packageEntries = Effect.gen(function* packageEntries() {
+  const diagnostics = yield* lintTree(
+    {
+      "libs/kit/package.json": `{ "exports": { ".": "./src/index.ts", "./parse": "./src/parse/index.ts", "./lex": "./src/parse/lex.ts" } }`,
+      "libs/kit/src/index.ts": MODULE_SOURCE,
+      "libs/kit/src/parse/index.ts": MODULE_SOURCE,
+      "libs/kit/src/parse/lex.ts": MODULE_SOURCE,
+    },
+    structure({ kinds: [moduleTree({ paths: ["libs/*"] })] }),
+  );
+
+  deepStrictEqual(diagnostics, [
+    {
+      rule: "structure/public-api",
+      file: "libs/kit/package.json",
+      line: 1,
+      column: 83,
+      message: `reaches into libs/kit/src/parse past its entry file (./src/parse/lex.ts). ${SAYS.ownEntry}`,
+    },
+  ]);
+});
+
 /** @hime5 wism-rules.test.plugin.asked-files */
 const askedFiles = Effect.gen(function* askedFiles() {
   const whole = yield* lintTree(MISPLACED);
@@ -601,6 +624,12 @@ layer(nodeServices)("structure", (it) => {
 
   it.effect("follows the entries set over structure() and keeps its ignores", () => entries);
 
+  it.effect("fails the run when paths match no marker file", () => idlePaths);
+
+  it.effect("keeps every finding of a file when only that file is asked for", () => askedFiles);
+});
+
+layer(nodeServices)("module trees of structure", (it) => {
   it.effect("checks entries, wildcards and cycles in module trees", () => trees);
 
   it.effect(
@@ -610,14 +639,12 @@ layer(nodeServices)("structure", (it) => {
 
   it.effect("counts an inline module of a crate as part of its file", () => inlineModules);
 
+  it.effect("reports an export of a workspace past an entry file", () => packageEntries);
+
   it.effect(
     "checks the imports of a skill's scripts in the module tree around the skill",
     () => skillScripts,
   );
-
-  it.effect("fails the run when paths match no marker file", () => idlePaths);
-
-  it.effect("keeps every finding of a file when only that file is asked for", () => askedFiles);
 
   it.effect("reports each of several imports past an entry file", () => oneLine);
 });

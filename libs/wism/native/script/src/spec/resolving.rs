@@ -149,7 +149,13 @@ fn skips_the_declarations_that_a_package_has_not_built_yet() {
         ("package.json", exports),
         ("src/index.ts", "import \"kit\";\n"),
     ]);
-    assert_eq!(found, ["src/index.ts:1:8 src/index.ts"]);
+    assert_eq!(
+        found,
+        [
+            "package.json:1:72 src/index.ts",
+            "src/index.ts:1:8 src/index.ts"
+        ]
+    );
 }
 
 #[cfg(unix)]
