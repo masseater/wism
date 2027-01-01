@@ -78,7 +78,7 @@ impl<'t> Symbols<'t> {
             let own = match kind {
                 UseKind::Macro => named(|kind| kind == ItemKind::Macro),
                 UseKind::Pattern => named(|kind| kind == ItemKind::Constant),
-                UseKind::Name => {
+                UseKind::Name | UseKind::Type => {
                     let node = self.modules.nodes_of(self.file, *scope).next();
                     match node.and_then(|node| names.used(node, name)) {
                         Some(reached) => {
