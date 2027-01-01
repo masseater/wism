@@ -5,7 +5,7 @@ import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { wism } from "@r_masseater/wism";
 import { Array as Arr, Effect, pipe } from "effect";
 
-import { moduleTree, skill, structure } from "./index.ts";
+import { colocation, moduleTree, skill, structure } from "./index.ts";
 import {
   AT_START,
   LINT_STRUCTURE_EXPECTED,
@@ -583,7 +583,7 @@ const kinds = (): readonly Kind[] => [
 const IGNORES: readonly string[] = ["**/fixtures/**"];
 
 const correct = (): Settings => ({
-  extends: [structure({ kinds: kinds() })],
+  extends: [structure({ kinds: kinds() }), colocation()],
   rules: { "structure/wildcard-export": "off" },
   ignores: IGNORES,
 });
@@ -595,7 +595,7 @@ const replacedRules = (): Settings => ({
 });
 
 const bareRuleName = (): Settings => ({
-  extends: [structure({ kinds: kinds() })],
+  extends: [structure({ kinds: kinds() }), colocation()],
   rules: { "wildcard-export": "off" },
   ignores: IGNORES,
 });
@@ -608,16 +608,20 @@ const trailingSlash = (): Settings => {
       skill(),
     ],
   });
-  return { extends: [layout], rules: { "structure/wildcard-export": "off" }, ignores: IGNORES };
+  return {
+    extends: [layout, colocation()],
+    rules: { "structure/wildcard-export": "off" },
+    ignores: IGNORES,
+  };
 };
 
 /** @hime5 wism-rules.test.lint-structure.unmatched-paths */
 const UNMATCHED_PATHS =
-  'structure/layered-tree が失敗した: paths "libs/*/" of the kind module-tree matches no directory that holds package.json\npaths "libs/*/" of the kind module-tree matches no directory that holds Cargo.toml';
+  'structure/cohesive-exports が失敗した: paths "libs/*/" of the kind module-tree matches no directory that holds package.json\npaths "libs/*/" of the kind module-tree matches no directory that holds Cargo.toml';
 
 layer(nodeServices)("skill task: lint-structure", (it) => {
   it.effect(
-    "the documented config reports every structure rule and turns the wildcard rule off",
+    "the documented config runs both rule sets and turns the wildcard rule off",
     () =>
       Effect.gen(function* correctRun() {
         const found = yield* graded(correct());

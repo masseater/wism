@@ -62,6 +62,13 @@ export const LINT_STRUCTURE_EXPECTED: readonly Found[] = [
   },
   { ...AT_START, rule: "structure/placement", file: "libs/kit/kit.ts", message: SAYS.script },
   {
+    ...AT_START,
+    rule: "structure/entry-reexport-only",
+    file: "libs/kit/src/index.ts",
+    message:
+      "is the entry file of a module with other files, and declares run itself. Move the declarations into a file of the module and only export them again here.",
+  },
+  {
     rule: "structure/public-api",
     file: "libs/kit/src/index.ts",
     line: 1,
