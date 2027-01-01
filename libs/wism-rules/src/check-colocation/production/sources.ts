@@ -1,3 +1,4 @@
+import { TEST_FILE_MARKER } from "@r_masseater/glossary";
 import {
   ancestors,
   baseName,
@@ -68,7 +69,7 @@ const directoriesAround = (files: readonly string[]): ReadonlySet<string> =>
     ),
   );
 
-const isNamedTest = (file: string): boolean => Str.includes(".test.")(baseName(file));
+const isNamedTest = (file: string): boolean => Str.includes(`${TEST_FILE_MARKER}.`)(baseName(file));
 
 export const targetFile = ({ target }: Edge): string => {
   if (target.type === "file") {

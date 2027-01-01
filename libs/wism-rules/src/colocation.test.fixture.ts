@@ -350,6 +350,41 @@ export const CASES: readonly Case[] = [
     ],
   },
   {
+    name: "reports tests and fixtures with the extension of any script",
+    tree: {
+      "libs/kit/package.json": PACKAGE,
+      "libs/kit/bin/kit.ts": COMMAND,
+      "libs/kit/src/run/index.ts": RUN_ENTRY,
+      "libs/kit/src/run/run.ts": "export const run = () => 1;\n",
+      "libs/kit/src/run/run.test.tsx": `import { VALUE } from "../values.test.fixture.tsx";\nimport { run } from "./run.ts";\nrun(VALUE);\n`,
+      "libs/kit/src/values.test.fixture.tsx": "export const VALUE = 1;\n",
+      "libs/kit/src/specs/call.test.js": `import { run } from "../run/index.ts";\nrun();\n`,
+      "libs/kit/src/specs/load.test.mts": `import { run } from "../run/index.ts";\nrun();\n`,
+    },
+    expected: [
+      {
+        rule: "structure/colocated-test",
+        file: "libs/kit/src/specs/call.test.js",
+        line: 1,
+        message:
+          "tests code in libs/kit/src/run or around it, and none beside itself. Move it there.",
+      },
+      {
+        rule: "structure/colocated-test",
+        file: "libs/kit/src/specs/load.test.mts",
+        line: 1,
+        message:
+          "tests code in libs/kit/src/run or around it, and none beside itself. Move it there.",
+      },
+      {
+        rule: "structure/colocated-test",
+        file: "libs/kit/src/values.test.fixture.tsx",
+        line: 1,
+        message: "is a fixture of the tests in libs/kit/src/run. Move it there.",
+      },
+    ],
+  },
+  {
     name: "counts what a test or a fixture shares with files outside src",
     tree: {
       "libs/kit/package.json": PACKAGE,

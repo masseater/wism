@@ -1,4 +1,5 @@
-import { baseName, endsWithAny, isInside, isWithin, join } from "@r_masseater/quinvaro";
+import { SCRIPT_EXTENSIONS, TEST_FILE_MARKER } from "@r_masseater/glossary";
+import { baseName, endsWithAny, isInside, isTestFile, isWithin, join } from "@r_masseater/quinvaro";
 import { Array as Arr, Option, String as Str, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
@@ -7,9 +8,12 @@ import type { Edge, Graph } from "#/graph.ts";
 import { commonDirectory, languageOf, placedIn, targetFile } from "./production/index.ts";
 import type { Production, Source } from "./production/index.ts";
 
-const isTest = endsWithAny([".test.ts", ".test.tsx"]);
-
-const isFixture = Str.endsWith(".test.fixture.ts");
+const isFixture = endsWithAny(
+  pipe(
+    SCRIPT_EXTENSIONS,
+    Arr.map((extension) => `${TEST_FILE_MARKER}.fixture${extension}`),
+  ),
+);
 
 const subjectOf = ({ file, place }: Source): string => {
   const [stem] = Str.split(baseName(file), ".");
@@ -77,7 +81,7 @@ const strayTests = (edges: Graph["edges"], production: Production): readonly Fin
   );
   const imports = Map.groupBy(edges, ({ from }) => from);
   return pipe(
-    unpaired(sourcesWith(production, isTest), production.written),
+    unpaired(sourcesWith(production, isTestFile), production.written),
     Arr.map((test) => {
       const places = pipe(
         imports.get(test.file) ?? [],
@@ -106,7 +110,7 @@ const strayFixtures = (edges: Graph["edges"], production: Production): readonly 
     );
   const users = Map.groupBy(pipe(edges, Arr.filter(isUser)), targetFile);
   return pipe(
-    unpaired(sourcesWith(production, isFixture), sourcesWith(production, isTest)),
+    unpaired(sourcesWith(production, isFixture), sourcesWith(production, isTestFile)),
     Arr.map((fixture) =>
       strayFrom(
         fixture,
