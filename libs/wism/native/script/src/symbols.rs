@@ -25,9 +25,14 @@ impl<'a> Scopes<'a> {
         }
     }
 
-    fn uses(&self, name: &BindingIdentifier<'a>) -> Vec<NodeId> {
+    fn uses(&self, name: &BindingIdentifier<'a>) -> impl Iterator<Item = NodeId> + '_ {
         let references = self.semantic.symbol_references(name.symbol_id());
-        references.map(oxc_semantic::Reference::node_id).collect()
+        references.map(oxc_semantic::Reference::node_id)
+    }
+
+    fn own_uses(&self, import: &BindingIdentifier<'a>) -> Vec<NodeId> {
+        let uses = self.uses(import);
+        uses.filter(|node| !self.is_exported(*node)).collect()
     }
 
     fn at(&self, node: NodeId) -> u32 {
@@ -48,16 +53,13 @@ impl<'a> Scopes<'a> {
         }
     }
 
-    fn members(&self, namespace: &BindingIdentifier<'a>) -> Vec<Name> {
-        let mut uses = self.uses(namespace);
+    fn members(&self, mut uses: Vec<NodeId>) -> Vec<Name> {
         uses.sort_by_key(|node| self.at(*node));
         let members: Option<Vec<Name>> = uses
             .into_iter()
             .map(|node| self.member(node).map(Name::used))
             .collect();
-        members
-            .filter(|members| !members.is_empty())
-            .unwrap_or_else(|| vec![Name::every()])
+        members.unwrap_or_else(|| vec![Name::every()])
     }
 
     fn components(&self, declared: &[Declared<'_, 'a>]) -> Components {
@@ -131,25 +133,27 @@ impl<'a> Symbols<'a, 'a> {
     }
 
     fn names(&self, taken: &Taken<'a, 'a>) -> Vec<Name> {
-        match taken {
-            Taken::HandedOn(name) => vec![name.clone()],
-            Taken::Namespace(local) => {
-                let scopes = self.scopes.as_ref();
-                scopes.map_or_else(Vec::new, |scopes| scopes.members(local))
+        let (name, local) = match taken {
+            Taken::HandedOn(name) => return vec![name.clone()],
+            Taken::Bound { name, local } => (Name::used(*name), local),
+            Taken::Namespace(local) => (Name::every(), local),
+        };
+        let exported = self.exported.get(local.name.as_str());
+        let exported = exported.map_or(&[][..], Vec::as_slice);
+        let mut names = self.scopes.as_ref().map_or_else(Vec::new, |scopes| {
+            let uses = scopes.own_uses(local);
+            if matches!(taken, Taken::Namespace(_)) {
+                scopes.members(uses)
+            } else {
+                uses.first().map(|_| name.clone()).into_iter().collect()
             }
-            Taken::Bound { name, local } => {
-                let exported = self.exported.get(local.name.as_str());
-                let exported = exported.map_or(&[][..], Vec::as_slice);
-                let is_used = exported.is_empty()
-                    || self.scopes.as_ref().is_some_and(|scopes| {
-                        let mut uses = scopes.uses(local).into_iter();
-                        uses.any(|node| !scopes.is_exported(node))
-                    });
-                let used = is_used.then(|| Name::used(*name));
-                let exported = exported.iter().map(|again| Name::exported(*name, *again));
-                used.into_iter().chain(exported).collect()
-            }
+        });
+        if names.is_empty() && exported.is_empty() {
+            names.push(name.clone());
         }
+        let again = exported.iter();
+        names.extend(again.map(|again| Name::exported(name.name.as_str(), *again)));
+        names
     }
 
     pub fn exports(&self) -> Vec<Export> {

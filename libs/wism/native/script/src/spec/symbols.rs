@@ -108,8 +108,31 @@ fn names_the_members_that_a_namespace_is_read_for() {
         ("import * as n from \"./m\"; n.a; f(n);", &["*"]),
         ("import * as n from \"./m\"; n[\"a\"];", &["*"]),
         ("import * as n from \"./m\"; type T = typeof n;", &["*"]),
-        ("import * as n from \"./m\"; export { n };", &["*"]),
         ("import * as n from \"./m\";", &["*"]),
+    ]);
+}
+
+#[test]
+fn names_a_namespace_that_the_file_exports_again() {
+    assert_names(&[
+        ("import * as n from \"./m\"; export { n };", &["* as n"]),
+        (
+            "import * as n from \"./m\"; export { n as a, n as default };",
+            &["* as a, * as default"],
+        ),
+        (
+            "export { n }; import * as n from \"./m\"; n.a;",
+            &["a, * as n"],
+        ),
+        (
+            "import * as n from \"./m\"; export { n }; f(n);",
+            &["*, * as n"],
+        ),
+        ("import * as n from \"./m\"; export default n;", &["*"]),
+        (
+            "import type * as n from \"./m\"; export type { n };",
+            &["* as n"],
+        ),
     ]);
 }
 
