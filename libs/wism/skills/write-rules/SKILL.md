@@ -10,12 +10,6 @@ description: Use when a repository that lints with @r_masseater/wism needs a str
 - <skill:@r_masseater/wism-rules#lint-structure> when the repository also uses `structure()`: it owns the kinds and the rules of the `structure` plugin.
 - [README](../../README.md)
 - [rule types](../../src/rule.ts)
-- [linter.ts](../../src/linter.ts)
-- [run-rules.ts](../../src/run-rules.ts)
-- [lint.ts](../../src/lint.ts)
-- [lint.boundary.test.ts](../../src/lint.boundary.test.ts)
-- [script imports](../../native/script/src/reader.rs)
-- [Rust paths](../../native/rust/src/syntax/mod.rs) and [where they lead](../../native/rust/src/paths.rs)
 
 A wism rule is an object with `meta.description` and a `check`. wism calls `check` once per run with the whole graph, runs the Effect that it returns, if any, and turns each `report` into a finding named `plugin/rule`.
 
