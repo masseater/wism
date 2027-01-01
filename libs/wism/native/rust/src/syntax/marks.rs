@@ -1,4 +1,4 @@
-use super::file::{Draft, Place};
+use super::file::{Draft, Local, Place};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Extent {
@@ -13,7 +13,7 @@ struct Mark<'t> {
     extent: Extent,
     place: Place,
     locals: usize,
-    waiting: Vec<&'t str>,
+    waiting: Vec<Local<'t>>,
 }
 
 #[derive(Default)]
@@ -47,13 +47,13 @@ impl<'t> Marks<'t> {
         }
     }
 
-    pub fn bind(&mut self, name: &'t str, draft: &mut Draft<'t>) {
+    pub fn bind(&mut self, local: Local<'t>, draft: &mut Draft<'t>) {
         let mut open = self.open.iter_mut().rev();
         match open.find(|mark| mark.extent != Extent::Same) {
             Some(mark) if matches!(mark.extent, Extent::Body | Extent::Below) => {
-                mark.waiting.push(name);
+                mark.waiting.push(local);
             }
-            _ => draft.locals.push(name),
+            _ => draft.locals.push(local),
         }
     }
 

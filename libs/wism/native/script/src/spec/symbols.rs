@@ -251,6 +251,24 @@ fn joins_the_declarations_that_refer_to_each_other() {
 }
 
 #[test]
+fn joins_a_class_with_the_decorators_before_its_export() {
+    assert_exports(&[
+        (
+            "export const a = (b) => b; @a export class B {} export const c = 1;",
+            "a=0 B=0 c=1",
+        ),
+        (
+            "export const a = (b) => b; @a export default class B {} export const c = 1;",
+            "a=0 default=0 c=1",
+        ),
+        (
+            "export const a = (b) => b; export @a class B {} export const c = 1;",
+            "a=0 B=0 c=1",
+        ),
+    ]);
+}
+
+#[test]
 fn keeps_apart_what_only_looks_joined() {
     assert_exports(&[
         (

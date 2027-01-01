@@ -217,6 +217,28 @@ fn joins_what_a_format_string_captures() {
 }
 
 #[test]
+fn joins_a_module_or_a_type_that_shares_its_name_with_a_local() {
+    assert_exports(&[
+        (
+            "pub mod b { pub const K: u8 = 1; }\npub fn a(b: u8) -> bool { b < b::K }\n",
+            "b=0 a=0",
+        ),
+        (
+            "pub mod b { pub const K: u8 = 1; }\npub fn a() { let b = 1; log!(b::K); }\n",
+            "b=0 a=0",
+        ),
+        (
+            "pub enum b {}\npub fn a(b: u8) -> b { loop {} }\n",
+            "b=0 a=0",
+        ),
+        (
+            "pub trait B { type C; }\npub fn a<B: Iterator>(b: B::Item) {}\n",
+            "B=0 a=1",
+        ),
+    ]);
+}
+
+#[test]
 fn keeps_apart_what_only_shares_a_name() {
     assert_exports(&[
         (

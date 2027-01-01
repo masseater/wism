@@ -1,13 +1,15 @@
 use ra_ap_parser::SyntaxKind::{
     ATTR, BLOCK_EXPR, CLOSURE_EXPR, CONST, CONST_PARAM, ENUM, EXTERN_CRATE, EXTERN_ITEM_LIST, FN,
     FOR_EXPR, IDENT_PAT, IF_EXPR, IMPL, ITEM_LIST, LET_EXPR, LET_STMT, MACRO_CALL, MACRO_DEF,
-    MACRO_RULES, MATCH_ARM, MODULE, NAME, NAME_REF, PATH, PATH_SEGMENT, PATH_TYPE, SOURCE_FILE,
-    STATIC, STMT_LIST, STRUCT, TOKEN_TREE, TOMBSTONE, TRAIT, TYPE_ALIAS, TYPE_ANCHOR, TYPE_PARAM,
-    UNION, USE, USE_TREE, VISIBILITY, WHILE_EXPR,
+    MACRO_RULES, MATCH_ARM, MODULE, NAME, NAME_REF, PATH, PATH_EXPR, PATH_SEGMENT, PATH_TYPE,
+    SOURCE_FILE, STATIC, STMT_LIST, STRUCT, TOKEN_TREE, TOMBSTONE, TRAIT, TYPE_ALIAS, TYPE_ANCHOR,
+    TYPE_PARAM, UNION, USE, USE_TREE, VISIBILITY, WHILE_EXPR,
 };
 use ra_ap_parser::{Output, Step, SyntaxKind, T};
 
-use super::file::{Draft, End, ItemKind, Meaning, Path, ScopeId, ScopeKind, Usage, UseKind, plain};
+use super::file::{
+    Draft, End, ItemKind, Local, Meaning, Path, ScopeId, ScopeKind, Usage, UseKind, plain,
+};
 use super::macros::Items;
 use super::marks::{Extent, Marks};
 use super::refusal::Refusal;
@@ -308,10 +310,11 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
     fn name(&mut self, parent: SyntaxKind) {
         let name = self.tokens.text(self.at);
         if matches!(parent, IDENT_PAT | TYPE_PARAM | CONST_PARAM) {
-            if parent == IDENT_PAT {
+            let is_value = parent == IDENT_PAT;
+            if is_value {
                 self.draft.use_name(name, UseKind::Pattern);
             }
-            self.marks.bind(name, self.draft);
+            self.marks.bind(Local { name, is_value }, self.draft);
         } else if item_of(parent).is_some() {
             if let Some(meaning) = meaning_of(parent).filter(|_| holds_items(self.above(2))) {
                 self.draft.bind(name, meaning, self.is_shown);
@@ -350,10 +353,10 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
             self.draft.mention(written, End::Item);
         }
         if let [name] = self.trail[path.base..] {
-            let kind = if self.above(1) == MACRO_CALL {
-                UseKind::Macro
-            } else {
-                UseKind::Name
+            let kind = match self.above(1) {
+                MACRO_CALL => UseKind::Macro,
+                PATH_EXPR => UseKind::Name,
+                _ => UseKind::Type,
             };
             self.draft.use_name(name, kind);
         }

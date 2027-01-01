@@ -51,8 +51,15 @@ pub struct Item<'t> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum UseKind {
     Name,
+    Type,
     Macro,
     Pattern,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Local<'t> {
+    pub name: &'t str,
+    pub is_value: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -288,11 +295,11 @@ impl<'t> RustFile<'t> {
         &self,
         scope: ScopeId,
         name: &str,
-    ) -> impl Iterator<Item = Meaning<ImportId>> + '_ {
+    ) -> impl Iterator<Item = (Meaning<ImportId>, bool)> + '_ {
         let key = (scope, name);
         equal_range(&self.bounds, key, |bound| (bound.scope, bound.name))
             .iter()
-            .map(|bound| bound.meaning)
+            .map(|bound| (bound.meaning, bound.is_public))
     }
 
     pub fn globs(&self, scope: ScopeId) -> impl Iterator<Item = ImportId> + '_ {
@@ -402,7 +409,7 @@ pub struct Place {
 
 pub struct Draft<'t> {
     pub place: Place,
-    pub locals: Vec<&'t str>,
+    pub locals: Vec<Local<'t>>,
     file: RustFile<'t>,
     scope: ScopeId,
     holds_names: Vec<bool>,
@@ -491,7 +498,11 @@ impl<'t> Draft<'t> {
 
     pub fn use_name(&mut self, name: &'t str, kind: UseKind) {
         let Place { item, is_test } = self.place;
-        let is_local = kind == UseKind::Name && self.locals.contains(&name);
+        let is_local = match kind {
+            UseKind::Name => self.locals.iter().any(|local| local.name == name),
+            UseKind::Type => self.hides_types(name),
+            UseKind::Macro | UseKind::Pattern => false,
+        };
         if let Some(item) = item.filter(|_| !is_test && !is_local) {
             self.file.uses.push(Use {
                 item,
@@ -502,10 +513,15 @@ impl<'t> Draft<'t> {
         }
     }
 
+    fn hides_types(&self, name: &str) -> bool {
+        let mut types = self.locals.iter().filter(|local| !local.is_value);
+        types.any(|local| local.name == name)
+    }
+
     pub fn mention(&mut self, path: Path<impl IntoIterator<Item = &'t str>>, end: End) {
         let mut written = self.write(path);
         let first = self.file.segments(&written).first();
-        if first.is_some_and(|name| self.locals.contains(name)) {
+        if first.is_some_and(|name| self.hides_types(name)) {
             written.item = None;
         }
         self.file.mentions.push(Mention { written, end });
