@@ -15,7 +15,7 @@ The official rules of [`@r_masseater/wism`](https://www.npmjs.com/package/@r_mas
 
 - `crowded-module`: a directory holds at most 20 files directly.
 - `entry-reexport-only`: the entry file of a module with other files declares nothing that it exports, except `src/lib.rs` and `src/main.rs`.
-- `no-ancestor-entry-import`: no TypeScript file imports the entry file of a directory around it.
+- `no-ancestor-entry-import`: no TypeScript file other than a test imports the entry file of a directory around it.
 - `module-lca`: a module sits in the directory that holds all its users.
 - `symbol-lca`: a declaration that only code in a deeper directory uses sits in that directory.
 - `cohesive-exports`: the exports of a file share code or a file that uses them.
