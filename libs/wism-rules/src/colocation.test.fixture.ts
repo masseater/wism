@@ -441,6 +441,25 @@ export const CASES: readonly Case[] = [
     expected: [],
   },
   {
+    name: "counts no test outside src as a user",
+    tree: {
+      "libs/kit/package.json": PACKAGE,
+      "libs/kit/bin/kit.ts": COMMAND,
+      "libs/kit/bin/kit.test.ts": `import { trim } from "../src/text.ts";\ntrim();\n`,
+      "libs/kit/src/run/index.ts": RUN_ENTRY,
+      "libs/kit/src/run/run.ts": `import { trim } from "#/text.ts";\nexport const run = () => trim();\n`,
+      "libs/kit/src/text.ts": "export const trim = () => 1;\n",
+    },
+    expected: [
+      {
+        rule: "structure/symbol-lca",
+        file: "libs/kit/src/text.ts",
+        line: 1,
+        message: "declares trim, used only inside libs/kit/src/run. Move that code there.",
+      },
+    ],
+  },
+  {
     name: "judges the only file of a module like a file beside it",
     tree: {
       "libs/kit/package.json": PACKAGE,

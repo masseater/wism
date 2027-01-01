@@ -4,7 +4,7 @@ import type { Edge, Graph } from "#/graph.ts";
 import type { Layout } from "#/layout/index.ts";
 
 import { commonDirectory } from "./directories.ts";
-import { isInLanguageOfTarget, sourcesOf, targetFile } from "./sources.ts";
+import { isInLanguageOfTarget, isNamedTest, sourcesOf, targetFile } from "./sources.ts";
 import type { Source } from "./sources.ts";
 import { consumersIn } from "./uses.ts";
 import type { Consumers } from "./uses.ts";
@@ -63,7 +63,7 @@ export const linksIn = (
 const isTestSource = (sources: ReadonlyMap<string, Source>, file: string): boolean =>
   pipe(
     Option.fromUndefinedOr(sources.get(file)),
-    Option.exists(({ isTest }) => isTest),
+    Option.match({ onNone: () => isNamedTest(file), onSome: ({ isTest }) => isTest }),
   );
 
 const importsIn = (edges: Graph["edges"], sources: ReadonlyMap<string, Source>): readonly Edge[] =>

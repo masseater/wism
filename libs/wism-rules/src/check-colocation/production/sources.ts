@@ -60,7 +60,8 @@ const directoriesAround = (files: readonly string[]): ReadonlySet<string> =>
     ),
   );
 
-const isNamedTest = (file: string): boolean => Str.includes(`${TEST_FILE_MARKER}.`)(baseName(file));
+export const isNamedTest = (file: string): boolean =>
+  Str.includes(`${TEST_FILE_MARKER}.`)(baseName(file));
 
 export const targetFile = ({ target }: Edge): string => {
   if (target.type === "file") {
