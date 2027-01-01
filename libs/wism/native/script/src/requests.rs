@@ -150,8 +150,8 @@ pub struct Read {
 
 pub fn read(allocator: &mut Allocator, source: &Source) -> Result<Read, Problem> {
     allocator.reset();
-    let (path, text) = (source.path(), source.text());
-    let kind = SourceType::from_path(path).unwrap_or_default();
+    let (path, text) = (source.path().to_ascii_lowercase(), source.text());
+    let kind = SourceType::from_path(&path).unwrap_or_default();
     let parsed = Parser::new(allocator, text, kind).parse();
     if parsed.fatal_error {
         let first = parsed.diagnostics.first();
@@ -162,7 +162,7 @@ pub fn read(allocator: &mut Allocator, source: &Source) -> Result<Read, Problem>
     }
     let program = allocator.alloc(parsed.program);
     let symbols = Symbols::of(program);
-    let form = form_of(path);
+    let form = form_of(&path);
     let imports = symbols.imports().filter_map(|(import, names)| {
         let Named { specifier, span } = literal(import.source)?;
         Some(Request {
