@@ -54,6 +54,7 @@ export interface Graph {
   readonly files: readonly string[];
   readonly edges: readonly GraphEdge[];
   readonly exports: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  readonly tests: readonly string[];
   readonly settings: Readonly<Record<string, unknown>>;
 }
 

@@ -33,8 +33,8 @@ const lintGroup =
   ({ root, settings: { settings = {} } }: LintCall) =>
   ({ files, rules }: LintGroup): Effect.Effect<readonly Finding[], ToolError> =>
     Effect.gen(function* inGroup() {
-      const { edges, exports, problems } = yield* collectGraph(root, files);
-      const graph = { files, edges, exports, settings };
+      const { edges, exports, tests, problems } = yield* collectGraph(root, files);
+      const graph = { files, edges, exports, tests, settings };
       const written = yield* runRules(pipe(rules, Arr.filter(isWritten)))({ root, ...graph });
       const checkRules = checkNative({ root, files: [], read: graph });
       const native = yield* checkRules(pipe(rules, Arr.filter(isNative)));

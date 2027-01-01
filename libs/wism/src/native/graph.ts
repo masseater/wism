@@ -4,7 +4,7 @@ import { Array as Arr, Option, Record as Rec, String as Str, pipe } from "effect
 import type { Finding, Graph, GraphEdge, ImportTarget, ImportedName } from "#/rule.ts";
 
 /** @hime5 wism.graph.header */
-const HEADER = { edges: 0, names: 1, exports: 2, problems: 3, strings: 4 } as const;
+const HEADER = { edges: 0, names: 1, exports: 2, tests: 3, problems: 4, strings: 5 } as const;
 
 /** @hime5 wism.graph.header-words */
 const HEADER_WORDS = Rec.size(HEADER);
@@ -41,6 +41,9 @@ const EXPORT = { file: 0, name: 1, component: 2 } as const;
 /** @hime5 wism.graph.export-words */
 const EXPORT_WORDS = Rec.size(EXPORT);
 
+/** @hime5 wism.graph.test-words */
+const TEST_WORDS = 1;
+
 /** @hime5 wism.graph.none */
 const NONE = 4_294_967_295;
 
@@ -72,6 +75,7 @@ const MODULE_SEPARATOR = "::";
 export interface Collected {
   readonly edges: Graph["edges"];
   readonly exports: Graph["exports"];
+  readonly tests: Graph["tests"];
   readonly problems: readonly Finding[];
 }
 
@@ -182,7 +186,8 @@ export const decodeGraph =
     const edges = { start: HEADER_WORDS, count: word(HEADER.edges), width: EDGE_WORDS };
     const names = { start: endOf(edges), count: word(HEADER.names), width: NAME_WORDS };
     const exports = { start: endOf(names), count: word(HEADER.exports), width: EXPORT_WORDS };
-    const problems = { start: endOf(exports), count: word(HEADER.problems), width: PROBLEM_WORDS };
+    const tests = { start: endOf(exports), count: word(HEADER.tests), width: TEST_WORDS };
+    const problems = { start: endOf(tests), count: word(HEADER.problems), width: PROBLEM_WORDS };
     const strings = stringsAt(words, endOf(problems));
     const reader: Reader = {
       word,
@@ -193,6 +198,7 @@ export const decodeGraph =
     return {
       edges: pipe(rowsOf(edges), Arr.map(edgeAt(reader, taken))),
       exports: exportsIn(reader)(exports),
+      tests: pipe(rowsOf(tests), Arr.map(reader.file), Arr.getSomes),
       problems: pipe(rowsOf(problems), Arr.map(problemAt(reader))),
     };
   };

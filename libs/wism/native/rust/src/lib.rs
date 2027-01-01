@@ -66,9 +66,16 @@ pub fn read(sources: &[Source]) -> Reading {
     let public = public::edges(&modules, &names, &files, &packages);
     let (edges, exports): (Vec<_>, Vec<_>) =
         edges::read(&modules, &names, &files).into_iter().unzip();
+    let tests = files
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| modules.is_test_file(*index))
+        .map(|(_, file)| file.source.file())
+        .collect();
     Reading {
         edges: edges.into_iter().flatten().chain(public).collect(),
         exports: exports.into_iter().flatten().collect(),
+        tests,
         problems,
     }
 }

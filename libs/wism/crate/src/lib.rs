@@ -46,6 +46,7 @@ pub struct Graph {
     pub files: Vec<String>,
     pub edges: Vec<Edge>,
     pub exports: HashMap<String, HashMap<String, u32>>,
+    pub tests: Vec<String>,
     pub settings: HashMap<String, Value>,
 }
 

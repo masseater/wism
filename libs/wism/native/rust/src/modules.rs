@@ -167,6 +167,11 @@ impl<'t> Modules<'t> {
         self.node(node).is_test
     }
 
+    pub fn is_test_file(&self, file: usize) -> bool {
+        let mut nodes = self.nodes_of(file, ScopeId::FILE);
+        nodes.all(|node| self.is_test(node))
+    }
+
     pub fn scopes_of(&self, file: ModuleNode) -> impl Iterator<Item = ModuleNode> + use<'t> {
         let inner = self.code(file).map(|(code, _)| code.inner_scopes());
         let inner = inner.into_iter().flatten();
@@ -461,7 +466,7 @@ impl<'t> Modules<'t> {
         self.slots += code.import_count();
         let in_scope = |scope| Some(Code { file, scope, slots });
         let first = self.add(parent, kind, in_scope(ScopeId::FILE));
-        self.nodes[first.0].is_test |= is_test;
+        self.nodes[first.0].is_test |= is_test || code.is_test();
         self.nodes[first.0].folders.push(Folder {
             by_name: Cow::Borrowed(folder),
             by_attribute: Cow::Borrowed(crate::path::parent(source.path())),

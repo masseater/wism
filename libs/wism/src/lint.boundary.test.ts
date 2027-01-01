@@ -60,7 +60,8 @@ const GRAPH_TREE: Readonly<Record<string, string>> = {
   "libs/core/Cargo.toml": `[package]\nname = "core"\n`,
   "libs/core/src/features/sync.rs":
     "pub use crate::entities::note::{Note as メモ, *};\n#[cfg(test)]\nuse crate::features::text;\npub fn run() { stop() }\npub fn stop() {}\npub fn other() {}\n",
-  "libs/core/src/entities/note.rs": "pub struct Note;\n",
+  "libs/core/src/entities/note.rs": "pub struct Note;\n#[cfg(test)]\nmod tests;\n",
+  "libs/core/src/entities/note/tests.rs": "",
 };
 
 /** @hime5 wism.test.lint.graph-target */
@@ -180,9 +181,10 @@ const handsContext = Effect.gen(function* graph() {
   deepStrictEqual(
     pipe(
       seen,
-      Arr.map(({ files, exports, options, settings }) => ({
+      Arr.map(({ files, exports, tests, options, settings }) => ({
         files: files.length,
         exports,
+        tests,
         options,
         settings,
       })),
@@ -191,6 +193,7 @@ const handsContext = Effect.gen(function* graph() {
       {
         files: Rec.size(GRAPH_TREE),
         exports: GRAPH_EXPORTS,
+        tests: ["libs/core/src/entities/note/tests.rs"],
         options: { depth: 1 },
         settings: { local: { names: { first: 1, second: 2 }, order: ["second"] } },
       },
@@ -434,8 +437,8 @@ const runsRust = Effect.gen(function* rust() {
   const see = defineRule({
     meta: { description: "Keeps what it is given" },
     options: Schema.Struct({ depth: Schema.Finite }),
-    check: ({ files, edges, exports, settings, options }) => {
-      seen.push({ graph: { files, edges, exports, settings }, options });
+    check: ({ files, edges, exports, tests, settings, options }) => {
+      seen.push({ graph: { files, edges, exports, tests, settings }, options });
     },
   });
   const findings = yield* lintTree(GRAPH_TREE, {

@@ -20,7 +20,7 @@ type RuleName =
   | "colocated-test";
 
 export const checkColocation =
-  (graph: Pick<Graph, "edges" | "exports">) =>
+  (graph: Pick<Graph, "edges" | "exports" | "tests">) =>
   (layout: Layout): Readonly<Record<RuleName, readonly Finding[]>> => {
     const production = productionOf(graph)(layout);
     const gravity = gravityIn(production);

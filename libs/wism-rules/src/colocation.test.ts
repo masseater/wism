@@ -24,7 +24,7 @@ type Edge = RuleContext["edges"][number];
 
 type Names = Edge["names"];
 
-type Repository = Pick<RuleContext, "edges" | "exports">;
+type Repository = Pick<RuleContext, "edges" | "exports" | "tests">;
 
 /** @hime5 wism-rules.test.gravity.found */
 interface Found {
@@ -219,6 +219,7 @@ const repositoryOf = ({ links, declared }: Plan): Repository => ({
       return { ...edge, isTest: edge.isTest || link.isTest };
     }),
   ),
+  tests: [],
   exports: pipe(
     declared,
     Arr.groupBy(({ file }) => file),
@@ -769,6 +770,7 @@ const chained = ({ names, isClosed }: Chain): Repository => {
   );
   return {
     exports: { "src/m.ts": { part: 0 } },
+    tests: [],
     edges: [
       importOf(start, "src/m.ts", names),
       ...Arr.zipWith(others, LINKS, (link, before) => importOf(link, before, names)),

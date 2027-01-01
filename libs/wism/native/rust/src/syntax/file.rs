@@ -192,6 +192,7 @@ struct Bound<'t> {
 
 #[derive(Debug)]
 pub struct RustFile<'t> {
+    is_test: bool,
     items: Vec<Item<'t>>,
     named: Vec<(&'t str, ItemId)>,
     uses: Vec<Use<'t>>,
@@ -217,6 +218,10 @@ fn equal_range<T, K: Ord + Copy>(sorted: &[T], key: K, key_of: impl Fn(&T) -> K)
 }
 
 impl<'t> RustFile<'t> {
+    pub const fn is_test(&self) -> bool {
+        self.is_test
+    }
+
     pub fn items(&self) -> &[Item<'t>] {
         &self.items
     }
@@ -421,11 +426,12 @@ pub struct Path<I> {
 }
 
 impl<'t> Draft<'t> {
-    pub fn new() -> Self {
+    pub fn new(is_test: bool) -> Self {
         Self {
             place: Place::default(),
             locals: Vec::new(),
             file: RustFile {
+                is_test,
                 items: Vec::new(),
                 named: Vec::new(),
                 uses: Vec::new(),

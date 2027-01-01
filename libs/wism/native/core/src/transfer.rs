@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use wism_graph::{Edge, Export, FileId, Name, Problem, Reading, Target};
 
-pub const HEADER_WORDS: usize = 5;
+pub const HEADER_WORDS: usize = 6;
 pub const EDGE_WORDS: usize = 13;
 pub const NAME_WORDS: usize = 2;
 pub const EXPORT_WORDS: usize = 3;
@@ -107,6 +107,7 @@ pub fn encode(collected: &Reading) -> Vec<u32> {
     let Reading {
         edges,
         exports,
+        tests,
         problems,
     } = collected;
     let names: usize = edges.iter().map(|edge| edge.names.len()).sum();
@@ -116,12 +117,14 @@ pub fn encode(collected: &Reading) -> Vec<u32> {
             + edges.len() * EDGE_WORDS
             + names * NAME_WORDS
             + exports.len() * EXPORT_WORDS
+            + tests.len()
             + problems.len() * PROBLEM_WORDS,
     );
     out.extend_from_slice(&[
         word(edges.len()),
         word(names),
         word(exports.len()),
+        word(tests.len()),
         word(problems.len()),
         0,
     ]);
@@ -136,6 +139,7 @@ pub fn encode(collected: &Reading) -> Vec<u32> {
     for export in exports {
         out.extend_from_slice(&strings.export(export));
     }
+    out.extend(tests.iter().copied().map(id));
     for problem in problems {
         out.extend_from_slice(&strings.problem(problem));
     }
@@ -160,13 +164,14 @@ mod tests {
     use wism_graph::{Edge, Export, FileId, Name, Position, Problem, Reading, Target};
 
     fn text(buffer: &[u32], index: u32) -> String {
-        let [edges, names, exports, problems, count] = *buffer
+        let [edges, names, exports, tests, problems, count] = *buffer
             .first_chunk::<HEADER_WORDS>()
             .expect("the buffer has a header");
         let spans = HEADER_WORDS
             + edges as usize * EDGE_WORDS
             + names as usize * NAME_WORDS
             + exports as usize * EXPORT_WORDS
+            + tests as usize
             + problems as usize * PROBLEM_WORDS;
         let blob: Vec<u8> = buffer[spans + count as usize * 2..]
             .iter()
@@ -210,13 +215,14 @@ mod tests {
                 name: "K".to_owned(),
                 component: 4,
             }],
+            tests: vec![FileId::new(5), FileId::new(6)],
             problems: vec![Problem::syntax(
                 "a.ts",
                 Position { line: 3, column: 4 },
                 "expected `;`",
             )],
         });
-        assert_eq!(buffer[..4], [2, 3, 1, 1]);
+        assert_eq!(buffer[..5], [2, 3, 1, 2, 1]);
         let word = |index: u32| text(&buffer, index);
         let (records, _) = buffer[HEADER_WORDS..].as_chunks::<EDGE_WORDS>();
         let [
@@ -255,7 +261,8 @@ mod tests {
         );
         let names = HEADER_WORDS + 2 * EDGE_WORDS;
         let exports = names + 3 * NAME_WORDS;
-        let problems = exports + EXPORT_WORDS;
+        let tests = exports + EXPORT_WORDS;
+        let problems = tests + 2;
         let [first, unnamed, again, other, last, none] = buffer[names..exports] else {
             panic!("every name has two words");
         };
@@ -263,6 +270,7 @@ mod tests {
         assert_eq!([first, again, other, last].map(word), ["a", "a", "b", "K"]);
         assert_eq!([buffer[exports], buffer[exports + 2]], [3, 4]);
         assert_eq!(word(buffer[exports + 1]), "K");
+        assert_eq!(buffer[tests..problems], [5, 6]);
         assert_eq!(word(buffer[problems]), "a.ts");
         assert_eq!(word(buffer[problems + 1]), "syntax");
         assert_eq!(buffer[problems + 2..problems + 4], [3, 4]);
