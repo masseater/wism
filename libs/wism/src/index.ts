@@ -1,6 +1,6 @@
 import { defineTool } from "@r_masseater/vpa";
 
-import type { Fields, Rule, WrittenRule } from "#/rule/index.ts";
+import type { Fields, Rule, WrittenRule } from "#/rule.ts";
 import manifest from "#package.json" with { type: "json" };
 
 import { linter } from "./linter.ts";

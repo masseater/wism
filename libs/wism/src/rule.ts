@@ -62,7 +62,7 @@ export interface RuleContext<Options> extends Graph {
   readonly report: (report: Report) => void;
 }
 
-export type Check<Options> = (context: RuleContext<Options>) => void | Effect.Effect<void, string>;
+type Check<Options> = (context: RuleContext<Options>) => void | Effect.Effect<void, string>;
 
 export interface WrittenRule<Own extends Fields> extends RuleMeta {
   readonly options?: Schema.Struct<Own>;

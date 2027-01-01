@@ -1,7 +1,7 @@
 import { runningRule } from "@r_masseater/vpa-lintframe";
 import { Array as Arr, Effect, Option, pipe } from "effect";
 
-import type { ActiveRule, Finding, Graph, Report, RuleContext, ToolError } from "#/rule/index.ts";
+import type { ActiveRule, Finding, Graph, Report, RuleContext, ToolError } from "#/rule.ts";
 
 /** @hime5 wism.run.start */
 const START = 1;

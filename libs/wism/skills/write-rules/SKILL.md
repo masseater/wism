@@ -9,7 +9,7 @@ description: Use when a repository that lints with @r_masseater/wism needs a str
 
 - <skill:@r_masseater/wism-rules#lint-structure> when the repository also uses `structure()`: it owns the kinds and the rules of the `structure` plugin.
 - [README](../../README.md)
-- [rule types](../../src/rule/types.ts)
+- [rule types](../../src/rule.ts)
 - [linter.ts](../../src/linter.ts)
 - [run-rules.ts](../../src/run-rules.ts)
 - [lint.ts](../../src/lint.ts)

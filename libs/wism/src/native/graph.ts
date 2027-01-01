@@ -1,7 +1,7 @@
 import { stringWords, wordBytes, spanText, wordAt } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Option, Record as Rec, String as Str, pipe } from "effect";
 
-import type { Finding, Graph, GraphEdge, ImportTarget, ImportedName } from "#/rule/index.ts";
+import type { Finding, Graph, GraphEdge, ImportTarget, ImportedName } from "#/rule.ts";
 
 /** @hime5 wism.graph.header */
 const HEADER = { edges: 0, names: 1, exports: 2, problems: 3, strings: 4 } as const;

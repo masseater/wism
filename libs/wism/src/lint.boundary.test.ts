@@ -16,7 +16,7 @@ import {
 
 import { definePlugin, defineRule, nativePlugin, wism } from "./index.ts";
 import { WRITE_RULES_EXPECTED, WRITE_RULES_TREE } from "./lint.test.fixture.ts";
-import type { Graph, GraphEdge, Rule } from "./rule/index.ts";
+import type { Graph, GraphEdge, Rule } from "./rule.ts";
 
 /** @hime5 wism.test.repository.tree */
 type Tree = Readonly<Record<string, string | Uint8Array>>;
