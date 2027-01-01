@@ -11,7 +11,7 @@ A file uses a declaration when it imports it, by name, through a namespace or as
 - A declaration that nothing uses gives no finding. An unused export is the matter of a dead-code check.
 - `import "./setup.ts"` uses everything in the file, and so does a Rust path that ends at a module.
 
-Every file sits in its directory, and a `parse.rs` next to a `parse/` sits in `parse/`.
+Every file sits in its directory, and a `parse.rs` next to a `parse/` sits in `parse/`, unless `parse/` holds only tests.
 
 ## symbol-lca
 

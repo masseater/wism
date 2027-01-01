@@ -112,29 +112,23 @@ const inTestsOnly = ({ edges, exports }: Pick<Graph, "edges" | "exports">): Read
   return inTests.difference(inProduction);
 };
 
-const testsAmong = (
-  graph: Pick<Graph, "edges" | "exports">,
-  files: readonly string[],
-): ((file: string, standing: Standing) => boolean) => {
-  const inTests = inTestsOnly(graph);
-  const isInTests = (file: string): boolean => isNamedTest(file) || inTests.has(file);
-  const producing = pipe(
-    files,
-    Arr.filter((file) => Option.isSome(languageOf(file)) && !isInTests(file)),
-    directoriesAround,
-  );
-  return (file, { isEntry, place }) => isInTests(file) && !(isEntry && producing.has(place));
-};
-
 export const sourcesOf =
   (graph: Pick<Graph, "edges" | "exports">) =>
   ({ files, treesIn }: Layout): ReadonlyMap<string, Source> => {
-    const isTest = testsAmong(graph, files);
+    const inTests = inTestsOnly(graph);
+    const isInTests = (file: string): boolean => isNamedTest(file) || inTests.has(file);
+    const producing = pipe(
+      files,
+      Arr.filter((file) => Option.isSome(languageOf(file)) && !isInTests(file)),
+      directoriesAround,
+    );
+    const isTest = (file: string, { isEntry, place }: Standing): boolean =>
+      isInTests(file) && !(isEntry && producing.has(place));
     const standIn: Readonly<
       Record<Language, (file: string, inner: string) => Option.Option<Standing>>
     > = {
       typescript: (file) => Option.some(scriptStanding(file)),
-      rust: rustStanding(directoriesAround(files)),
+      rust: rustStanding(producing),
     };
     const sourceIn = (file: string, language: Language): Option.Option<Source> =>
       pipe(

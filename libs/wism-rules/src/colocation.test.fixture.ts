@@ -85,6 +85,31 @@ export const CASES: readonly Case[] = [
     expected: [],
   },
   {
+    name: "takes a Rust file beside a directory of tests for a file like any other",
+    tree: {
+      "crates/core/Cargo.toml": CRATE,
+      "crates/core/src/lib.rs":
+        "mod ask;\nmod emit;\nmod limits;\nmod text;\npub use ask::ask;\npub use emit::write;\n",
+      "crates/core/src/ask.rs": "pub fn ask() -> u8 { crate::limits::MOST }\n",
+      "crates/core/src/emit.rs":
+        "pub fn write() -> u8 { crate::text::trim(); crate::limits::LEAST }\n\n#[cfg(test)]\nmod tests;\n",
+      "crates/core/src/emit/tests.rs": "use super::write;\n#[test]\nfn writes() { write(); }\n",
+      "crates/core/src/limits.rs":
+        "pub const MOST: u8 = 2;\npub const LEAST: u8 = 1;\n\n#[cfg(test)]\nmod tests;\n",
+      "crates/core/src/limits/tests.rs": "use super::MOST;\n#[test]\nfn holds() { MOST; }\n",
+      "crates/core/src/text.rs": "pub fn trim() {}\n",
+    },
+    expected: [
+      {
+        rule: "structure/cohesive-exports",
+        file: "crates/core/src/limits.rs",
+        line: 1,
+        message:
+          "declares groups that share neither code nor a file that uses them: LEAST; MOST. Give each group a file of its own.",
+      },
+    ],
+  },
+  {
     name: "counts what package.json exports as used from outside",
     tree: {
       "libs/kit/package.json": `{ "name": "kit", "bin": "./src/start.ts", "exports": { "./parse": "./src/parse/index.ts", "./text": "./src/text.ts" }, "imports": { "#/*": "./src/*" } }\n`,
