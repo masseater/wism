@@ -42,7 +42,7 @@ impl<'t> Symbols<'t> {
     pub fn import(&mut self, import: &Import<'t>, reached: &[Destination<'t>]) {
         let written = &import.written;
         self.reach(written, reached);
-        if !import.is_public || written.item.is_some() || written.is_test {
+        if !import.visibility.is_public() || written.item.is_some() || written.is_test {
             return;
         }
         let own = reached.iter().filter_map(|one| Some((one, self.own(one)?)));
@@ -97,7 +97,7 @@ impl<'t> Symbols<'t> {
 
     pub fn exports(self, file: FileId) -> Vec<Export> {
         let items = self.code.items().iter();
-        let declared = items.filter(|item| item.is_public && !item.is_test);
+        let declared = items.filter(|item| item.visibility.is_public() && !item.is_test);
         let declared = declared.filter_map(|item| {
             let name = item.name?;
             let (id, _) = self.code.items_named(name).next()?;

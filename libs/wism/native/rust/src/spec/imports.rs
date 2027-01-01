@@ -188,6 +188,27 @@ fn leads_to_the_entrance_that_hides_a_module_behind_an_item_of_its_name() {
 }
 
 #[test]
+fn leads_past_a_module_that_only_its_own_file_sees() {
+    for module in ["mod run;", "pub(self) mod run;"] {
+        assert_eq!(
+            edges(&[
+                ("Cargo.toml", ""),
+                ("src/lib.rs", "mod a;\nmod b;\nmod user;\n"),
+                ("src/a.rs", &format!("{module}\npub use crate::b::run;\n")),
+                ("src/a/run.rs", ""),
+                ("src/b.rs", "pub fn run() {}\n"),
+                ("src/user.rs", "use crate::a::run;\n"),
+            ]),
+            [
+                "src/a.rs:2:9 b::run @ src/b.rs",
+                "src/user.rs:1:5 a::run @ src/a.rs",
+            ],
+            "{module}"
+        );
+    }
+}
+
+#[test]
 fn reads_paths_inside_macros_and_attributes() {
     assert_eq!(
         from_sync(

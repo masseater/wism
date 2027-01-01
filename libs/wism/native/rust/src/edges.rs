@@ -20,7 +20,7 @@ struct Reader<'t> {
 
 fn name_of(import: Option<&Import<'_>>, item: &[&str]) -> Option<Name> {
     let name = item.first().copied();
-    match import.map(|import| (import.kind, import.is_public)) {
+    match import.map(|import| (import.kind, import.visibility.is_public())) {
         Some((ImportKind::Glob, true)) => Some(Name::every_exported()),
         Some((ImportKind::Glob, false)) => Some(Name::every()),
         Some((ImportKind::Named(Some(bound)), true)) => Some(Name::exported(name?, bound)),

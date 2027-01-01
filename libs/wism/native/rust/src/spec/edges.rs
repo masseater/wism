@@ -133,6 +133,18 @@ fn names_everything_for_a_glob() {
 }
 
 #[test]
+fn takes_an_import_that_only_its_module_sees_for_a_private_one() {
+    assert_names(&[
+        ("pub(self) use crate::a::*;", &["*"]),
+        ("pub(self) use crate::a::K;\nfn f() -> K { K::A }\n", &["K"]),
+        ("wrap! { @ pub(self) use crate::a::*; }", &["*"]),
+        ("pub(super) use crate::a::*;", &["* as *"]),
+        ("pub(in crate::user) use crate::a::*;", &["* as *"]),
+        ("wrap! { @ pub(super) use crate::a::*; }", &["* as *"]),
+    ]);
+}
+
+#[test]
 fn marks_the_paths_that_only_a_test_build_reads() {
     assert_tests(&[
         (

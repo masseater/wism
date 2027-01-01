@@ -14,6 +14,7 @@ use super::macros::Items;
 use super::marks::{Extent, Marks};
 use super::refusal::Refusal;
 use super::tokens::Tokens;
+use super::visibility::Visibility;
 use super::{attributes, macros, use_tree};
 
 #[derive(Clone, Copy)]
@@ -44,8 +45,7 @@ struct OpenPath {
 
 struct Head {
     keyword: usize,
-    is_private: bool,
-    is_open: bool,
+    visibility: Visibility,
 }
 
 struct Walk<'r, 't, S> {
@@ -57,8 +57,7 @@ struct Walk<'r, 't, S> {
     paths: Vec<OpenPath>,
     trail: Vec<&'t str>,
     marks: Marks<'t>,
-    is_shown: bool,
-    is_open: bool,
+    visibility: Visibility,
     is_unnamed: bool,
     refused: Option<(usize, String)>,
 }
@@ -111,8 +110,7 @@ pub fn read<'t>(
         paths: Vec::new(),
         trail: Vec::new(),
         marks: Marks::default(),
-        is_shown: false,
-        is_open: false,
+        visibility: Visibility::Private,
         is_unnamed: false,
         refused: None,
     };
@@ -209,10 +207,7 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
                 Frame::Module { start: self.at }
             }
             VISIBILITY => {
-                let is_restricted = self.tokens.kind(self.at + 1) == T!['('];
-                let is_own = is_restricted && self.tokens.kind(self.at + 2) == T![self];
-                self.is_shown |= !is_own;
-                self.is_open |= !is_restricted;
+                (self.visibility, _) = Visibility::read(self.tokens, self.at);
                 return self.skip();
             }
             USE_TREE => return self.skip(),
@@ -283,8 +278,7 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
     }
 
     fn start_listed(&mut self, kind: SyntaxKind, depth: usize) {
-        self.is_shown = false;
-        self.is_open = false;
+        self.visibility = Visibility::Private;
         self.is_unnamed = false;
         let (mut is_test, mut is_exported) = (false, false);
         for meta in attributes::metas(self.tokens, self.at, attributes::Side::Outer) {
@@ -297,7 +291,12 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
         let is_file = kind == MODULE && self.declared_file().is_some();
         if let Some(item) = item_of(kind).filter(|_| !is_file && self.draft.starts_item()) {
             self.marks.open(depth, Extent::Inside, self.draft);
-            self.draft.add_item(item, is_exported);
+            let visibility = if is_exported {
+                Visibility::Open
+            } else {
+                Visibility::Private
+            };
+            self.draft.add_item(item, visibility);
             self.is_unnamed = !matches!(kind, IMPL | MACRO_CALL);
         }
     }
@@ -317,10 +316,10 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
             self.marks.bind(Local { name, is_value }, self.draft);
         } else if item_of(parent).is_some() {
             if let Some(meaning) = meaning_of(parent).filter(|_| holds_items(self.above(2))) {
-                self.draft.bind(name, meaning, self.is_shown);
+                self.draft.bind(name, meaning, self.visibility.is_public());
             }
             if self.is_unnamed {
-                self.draft.name_item(name, self.is_shown, self.is_open);
+                self.draft.name_item(name, self.visibility);
             }
             self.is_unnamed = false;
         }
@@ -364,21 +363,11 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
     }
 
     fn head(&self, start: usize) -> Head {
-        let visibility = attributes::after(self.tokens, start);
-        let keyword = self.after_visibility(visibility);
+        let first = attributes::after(self.tokens, start);
+        let (visibility, keyword) = Visibility::read(self.tokens, first);
         Head {
             keyword,
-            is_private: keyword == visibility,
-            is_open: keyword == visibility + 1,
-        }
-    }
-
-    fn after_visibility(&self, start: usize) -> usize {
-        let is_restricted = self.tokens.kind(start + 1) == T!['('];
-        match self.tokens.kind(start) {
-            T![pub] if is_restricted => self.tokens.after(start + 1),
-            T![pub] => start + 1,
-            _ => start,
+            visibility,
         }
     }
 
@@ -396,8 +385,7 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
         let metas = attributes::metas(self.tokens, self.at, attributes::Side::Outer);
         let candidates = attributes::candidates(self.tokens, metas);
         let name = self.tokens.text(name);
-        self.draft
-            .declare(name, candidates, head.is_private, head.is_open);
+        self.draft.declare(name, candidates, head.visibility);
     }
 
     fn inline_module(&mut self) -> ScopeId {
@@ -411,8 +399,7 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
         let kind = ScopeKind::Inline {
             name: plain(self.tokens.text(self.at - 1)),
             candidates: attributes::candidates(self.tokens, outer.chain(inner)),
-            is_private: head.is_private,
-            is_open: head.is_open,
+            visibility: head.visibility,
         };
         self.draft.enter(kind)
     }
@@ -432,13 +419,11 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
     fn import(&mut self) {
         let Head {
             keyword,
-            is_private,
-            is_open,
+            visibility,
         } = self.head(self.at);
         if use_tree::end(self.tokens, keyword).is_some() {
             let usage = Usage {
-                is_public: !is_private,
-                is_open,
+                visibility,
                 is_bound: true,
             };
             use_tree::read(self.tokens, keyword, usage, self.draft);

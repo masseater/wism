@@ -24,7 +24,7 @@ The `mod` declarations of a crate, with their `#[path]`, say which file is which
 
 ## wildcard-export
 
-In TypeScript the rule reports `export * from` and `export * as name from` in an `index.*` file inside the tree, also when written as `import * as name` with `export { name }`; other files may re-export `*`. In Rust it reports every `pub use ...::*` of a module of the crate, also `pub(crate) use`; a private `use ...::*` passes, and so does a wildcard of another crate. Replace the wildcard with the names other modules use.
+In TypeScript the rule reports `export * from` and `export * as name from` in an `index.*` file inside the tree, also when written as `import * as name` with `export { name }`; other files may re-export `*`. In Rust it reports every `pub use ...::*` of a module of the crate, also `pub(crate) use`; a private `use ...::*`, also written `pub(self) use`, passes, and so does a wildcard of another crate. Replace the wildcard with the names other modules use.
 
 ## module-cycle
 

@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
+use super::visibility::Visibility;
 use crate::path::SEPARATOR;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -43,8 +44,7 @@ pub enum ItemKind {
 pub struct Item<'t> {
     pub name: Option<&'t str>,
     pub kind: ItemKind,
-    pub is_public: bool,
-    pub is_open: bool,
+    pub visibility: Visibility,
     pub is_test: bool,
 }
 
@@ -112,16 +112,14 @@ pub enum ImportKind<'t> {
 
 #[derive(Clone, Copy)]
 pub struct Usage {
-    pub is_public: bool,
-    pub is_open: bool,
+    pub visibility: Visibility,
     pub is_bound: bool,
 }
 
 #[derive(Debug)]
 pub struct Import<'t> {
     pub written: Written,
-    pub is_public: bool,
-    pub is_open: bool,
+    pub visibility: Visibility,
     pub kind: ImportKind<'t>,
 }
 
@@ -163,8 +161,7 @@ pub struct ChildFile<'t> {
     pub scope: ScopeId,
     pub name: &'t str,
     pub candidates: Vec<Candidate<'t>>,
-    pub is_private: bool,
-    pub is_open: bool,
+    pub visibility: Visibility,
     pub is_test: bool,
 }
 
@@ -174,8 +171,7 @@ pub enum ScopeKind<'t> {
     Inline {
         name: &'t str,
         candidates: Vec<Candidate<'t>>,
-        is_private: bool,
-        is_open: bool,
+        visibility: Visibility,
     },
     Block,
 }
@@ -241,7 +237,7 @@ impl<'t> RustFile<'t> {
 
     pub fn hands_on(&self) -> bool {
         let mut imports = self.imports.iter();
-        imports.any(|one| one.is_public && !one.written.is_test)
+        imports.any(|one| one.visibility.is_public() && !one.written.is_test)
     }
 
     pub fn item_around(&self, scope: ScopeId, name: Option<&str>) -> Option<ItemId> {
@@ -370,7 +366,9 @@ impl<'t> RustFile<'t> {
             globs,
             ..
         } = self;
-        let items = items.iter().filter(|item| item.is_public && !item.is_test);
+        let items = items
+            .iter()
+            .filter(|item| item.visibility.is_public() && !item.is_test);
         if items.count() < 2 && !hands_on {
             uses.clear();
             return;
@@ -477,22 +475,20 @@ impl<'t> Draft<'t> {
         self.scope == ScopeId::FILE && self.place.item.is_none_or(is_call)
     }
 
-    pub fn add_item(&mut self, kind: ItemKind, is_public: bool) {
+    pub fn add_item(&mut self, kind: ItemKind, visibility: Visibility) {
         self.place.item = Some(ItemId(self.file.items.len()));
         self.file.items.push(Item {
             name: None,
             kind,
-            is_public,
-            is_open: is_public,
+            visibility,
             is_test: self.place.is_test,
         });
     }
 
-    pub fn name_item(&mut self, name: &'t str, is_public: bool, is_open: bool) {
+    pub fn name_item(&mut self, name: &'t str, visibility: Visibility) {
         if let Some(item) = self.place.item.map(|item| &mut self.file.items[item.0]) {
             item.name = Some(plain(name));
-            item.is_public |= is_public;
-            item.is_open |= is_open;
+            item.visibility = item.visibility.max(visibility);
         }
     }
 
@@ -536,8 +532,7 @@ impl<'t> Draft<'t> {
         let written = self.write(path);
         self.file.imports.push(Import {
             written,
-            is_public: usage.is_public,
-            is_open: usage.is_open,
+            visibility: usage.visibility,
             kind,
         });
         ImportId(self.file.imports.len() - 1)
@@ -562,16 +557,14 @@ impl<'t> Draft<'t> {
         &mut self,
         name: &'t str,
         candidates: Vec<Candidate<'t>>,
-        is_private: bool,
-        is_open: bool,
+        visibility: Visibility,
     ) {
         self.holds_names[self.scope.0] = true;
         self.file.children.push(ChildFile {
             scope: self.scope,
             name: plain(name),
             candidates,
-            is_private,
-            is_open,
+            visibility,
             is_test: self.place.is_test,
         });
     }

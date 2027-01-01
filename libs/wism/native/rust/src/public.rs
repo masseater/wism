@@ -6,7 +6,7 @@ use crate::manifest::Package;
 use crate::modules::{CodeFile, ModuleNode, Modules};
 use crate::path::SEPARATOR;
 use crate::paths::Names;
-use crate::syntax::{ImportKind, ScopeId};
+use crate::syntax::{ImportKind, ScopeId, Visibility};
 
 const CRATE: &str = "crate";
 
@@ -35,7 +35,7 @@ impl<'t> Public<'t> {
 
     fn names(&self, node: ModuleNode, file: &CodeFile<'t>) -> Vec<Name> {
         let items = file.code.items().iter();
-        let items = items.filter(|item| item.is_open && !item.is_test);
+        let items = items.filter(|item| item.visibility == Visibility::Open && !item.is_test);
         let scopes = self.modules.scopes_of(node);
         let scopes = scopes.filter(|scope| self.open.contains(scope));
         let imports: Vec<_> = scopes
