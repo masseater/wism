@@ -449,7 +449,39 @@ const UNREADABLE_KINDS: readonly Unreadable[] = [
     field: `["placements"][0]`,
     reason: ALLOWING_ALL,
   },
+  {
+    kind: placing(["**/*.ts"], ["**/*.{js,{mts,ts}}"]),
+    field: `["placements"][0]`,
+    reason: ALLOWING_ALL,
+  },
+  {
+    kind: placing(["scripts/**/*.{ts,js}"], ["*/**/*.?s"]),
+    field: `["placements"][0]`,
+    reason: ALLOWING_ALL,
+  },
+  { kind: placing(["**/*.ts"], ["*", "*/**"]), field: `["placements"][0]`, reason: ALLOWING_ALL },
+  { kind: placing(["[a-z].ts"], ["**"]), field: `["placements"][0]`, reason: ALLOWING_ALL },
 ];
+
+/** @hime5 wism-rules.test.plugin.leaving-out */
+const LEAVING_OUT: readonly Kind[] = [
+  placing(["**/*.{ts,js}"], ["**/*.ts"]),
+  placing(["**/*.ts"], ["*.ts", "*/*.ts", "*/*/*.ts"]),
+  placing(["**/*.ts"], ["**/[a-z]*.ts"]),
+  placing(["**/*.ts"], ["**/index.ts"]),
+  placing(["**/*.ts"], ["**/*file.ts"]),
+  placing(["[a-z].ts"], ["a.ts"]),
+];
+
+/** @hime5 wism-rules.test.plugin.readable-settings */
+const readableSettings = Effect.gen(function* readableSettings() {
+  const found = yield* lintTree(
+    { ".github/actions/greet/action.yml": "name: greet\n" },
+    structure({ kinds: LEAVING_OUT }),
+  );
+
+  deepStrictEqual(found, []);
+});
 
 /** @hime5 wism-rules.test.plugin.unreadable-settings */
 const unreadableSettings = Effect.forEach(
@@ -670,6 +702,8 @@ layer(nodeServices)("kinds of structure", (it) => {
   it.effect("applies kinds written by hand, each with its own message", () => handWritten);
 
   it.effect("fails the run when a kind has a field it cannot read", () => unreadableSettings);
+
+  it.effect("takes an allow list that leaves out a file it is about", () => readableSettings);
 
   it.effect("lets a workspace hold a plugin.ts beside src", () => packagedPlugin);
 
