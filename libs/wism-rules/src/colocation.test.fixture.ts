@@ -32,6 +32,27 @@ const DECLARING =
 /** @hime5 wism-rules.test.colocation.cases */
 export const CASES: readonly Case[] = [
   {
+    name: "counts what package.json exports as used from outside",
+    tree: {
+      "libs/kit/package.json": `{ "name": "kit", "bin": "./src/start.ts", "exports": { "./parse": "./src/parse/index.ts", "./text": "./src/text.ts" }, "imports": { "#/*": "./src/*" } }\n`,
+      "libs/kit/src/start.ts": `import { run } from "./run/index.ts";\nrun();\n`,
+      "libs/kit/src/run/index.ts": RUN_ENTRY,
+      "libs/kit/src/run/run.ts": `import { lex } from "#/lex/index.ts";\nimport { parse } from "#/parse/index.ts";\nimport { trim } from "#/text.ts";\nexport const run = () => parse(lex(trim()));\n`,
+      "libs/kit/src/parse/index.ts": "export const parse = () => 1;\n",
+      "libs/kit/src/lex/index.ts": "export const lex = () => 1;\n",
+      "libs/kit/src/text.ts": "export const trim = () => 1;\n",
+    },
+    expected: [
+      {
+        rule: "structure/module-lca",
+        file: "libs/kit/src/lex/index.ts",
+        line: 1,
+        message:
+          "is the entry file of libs/kit/src/lex, used only inside libs/kit/src/run. Move the directory into libs/kit/src/run.",
+      },
+    ],
+  },
+  {
     name: "accepts code that sits where it is used",
     tree: {
       "libs/kit/package.json": PACKAGE,
