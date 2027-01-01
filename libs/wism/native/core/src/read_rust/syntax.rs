@@ -15,7 +15,7 @@ pub fn read(text: &str) -> Result<RustFile<'_>, Unparsed> {
         accept(&tokens, all.clone())?;
     }
     let mut reader = Reader::new(&tokens);
-    let refused = reader.walk(&parsed(&tokens, all.clone()), first, false);
+    let refused = reader.walk(&parsed(&tokens, all.clone()), first);
     if let Some(refused) = refused {
         accept(&tokens, all)?;
         return Err(refused);

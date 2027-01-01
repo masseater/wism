@@ -99,6 +99,14 @@ fn counts_the_tokens_of_a_nested_tuple_field() {
             "#[note = t.0. b]\nmod x { use crate::a::go; }\n",
             &["2:13 a::go @ src/a.rs"],
         ),
+        (
+            "mod x { #![note = t.0.1] use crate::a::go; }\n",
+            &["1:30 a::go @ src/a.rs"],
+        ),
+        (
+            "mod x { #![note = t.0. b] use crate::a::go; }\n",
+            &["1:31 a::go @ src/a.rs"],
+        ),
     ]);
 }
 

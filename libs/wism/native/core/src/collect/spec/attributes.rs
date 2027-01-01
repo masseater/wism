@@ -50,6 +50,45 @@ fn reads_the_paths_of_an_attribute() {
 }
 
 #[test]
+fn reads_the_attributes_of_a_module_and_of_an_import() {
+    assert_user(&[
+        (
+            "#[crate::a::attr] mod x { #[crate::b::attr] struct S; }\n",
+            &["1:3 a::attr @ src/a.rs", "1:29 b::attr @ src/b.rs"],
+        ),
+        ("#[x(crate::a::go)] mod gone;\n", &["1:5 a::go @ src/a.rs"]),
+        (
+            "#[x = crate::a::C] #[x(with = \"crate::b::go\")] mod gone;\n",
+            &["1:7 a::C @ src/a.rs", "1:31 b::go @ src/b.rs"],
+        ),
+        (
+            "#[crate::a::attr] pub use crate::b::{go, run};\n",
+            &[
+                "1:3 a::attr @ src/a.rs",
+                "1:38 b::go @ src/b.rs",
+                "1:42 b::run @ src/b/run.rs",
+            ],
+        ),
+        (
+            "#[crate::a::attr] extern crate std as b;\n",
+            &["1:3 a::attr @ src/a.rs"],
+        ),
+        (
+            "#[x::attr] mod y { mod x {} }\nmod x {}\n",
+            &["1:3 user::x::attr @ src/user.rs"],
+        ),
+        (
+            "wrap! { #![x(crate::a::go)] mod x {} }\n",
+            &["1:14 a::go @ src/a.rs"],
+        ),
+        (
+            "mod y { #![x(crate::a::go)] #![crate::b::attr] }\n",
+            &["1:14 a::go @ src/a.rs", "1:32 b::attr @ src/b.rs"],
+        ),
+    ]);
+}
+
+#[test]
 fn reads_the_value_of_an_attribute() {
     assert_user(&[
         ("#[x = crate::a::C] struct S;\n", &["1:7 a::C @ src/a.rs"]),
