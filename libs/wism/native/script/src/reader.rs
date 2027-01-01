@@ -85,13 +85,8 @@ impl ScriptReader<'_> {
 
     fn script(&mut self, source: &Source) -> Result<Reading, Problem> {
         let Read { requests, exports } = requests::read(&mut self.allocator, source)?;
-        let exports = exports.into_iter().map(|export| Export {
-            file: source.file(),
-            name: export.name,
-            component: export.component,
-        });
         let mut read = Reading {
-            exports: exports.collect(),
+            exports,
             ..Reading::default()
         };
         if requests.is_empty() {

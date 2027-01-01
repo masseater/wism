@@ -7,9 +7,9 @@ use oxc_ast::ast::{
 use oxc_ast_visit::{Visit, walk};
 use oxc_parser::Parser;
 use oxc_span::{SourceType, Span};
-use wism_graph::{Name, Problem, Source};
+use wism_graph::{Export, Name, Problem, Source};
 
-use crate::symbols::{Export, Symbols};
+use crate::symbols::Symbols;
 
 const COMMON_JS: [&str; 2] = [".cts", ".cjs"];
 const IMPORT: &str = "import";
@@ -179,7 +179,7 @@ pub fn read(allocator: &mut Allocator, source: &Source) -> Result<Read, Problem>
     requests.sort_by_key(|request| request.offset);
     Ok(Read {
         requests,
-        exports: symbols.exports(),
+        exports: symbols.exports(source.file()),
     })
 }
 
