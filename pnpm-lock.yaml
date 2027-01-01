@@ -310,18 +310,12 @@ importers:
       '@r_masseater/vpa-lintframe':
         specifier: 'catalog:'
         version: 0.16.0(b020fe0768ab3c82fbcd708de90de479)
-      '@tanstack/oracles':
-        specifier: 'catalog:'
-        version: 0.0.11(fast-check@4.11.1)(vitest@5.1.2)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
       effect:
         specifier: catalog:stack
         version: 4.2.3
-      fast-check:
-        specifier: 'catalog:'
-        version: 4.11.1
       publint:
         specifier: 'catalog:'
         version: 0.3.25

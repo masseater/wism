@@ -93,6 +93,17 @@ export const EDGES: readonly Case[] = [
     },
     expected: ["kit/src/lib.rs:1:35 a::B", "src/index.ts:1:25 src/j.ts"],
   },
+  {
+    name: "keeps file and module names that are not ASCII",
+    tree: {
+      "src/index.ts": 'import "./読み.ts";\n',
+      "src/読み.ts": EMPTY,
+      "kit/Cargo.toml": CRATE,
+      "kit/src/lib.rs": "mod 読み;\nuse crate::読み::書き;\n",
+      "kit/src/読み.rs": "pub struct 書き;\n",
+    },
+    expected: ["kit/src/lib.rs:2:5 読み::書き", "src/index.ts:1:8 src/読み.ts"],
+  },
 ];
 
 /** @hime5 wism.test.edges.unread */
