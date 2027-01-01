@@ -18,7 +18,7 @@ catalog:
   "@r_masseater/glossary": 0.2.3
   "@r_masseater/node-repo": 0.21.3
   "@r_masseater/quinvaro": 0.5.5
-  "@r_masseater/vpa": 0.11.0
+  "@r_masseater/vpa": 0.11.1
   "@r_masseater/vpa-lintframe": 0.16.0
   "@tanstack/oracles": 0.0.11
   "@types/node": 26.6.12
