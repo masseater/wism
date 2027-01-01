@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use wism_graph::{Edge, FileId, Source, Target};
+use wism_graph::{Edge, FileId, Name, Source, Target};
 
 pub struct Checkout {
     root: PathBuf,
@@ -48,6 +48,11 @@ pub fn sources(entries: &[(&str, &str)]) -> Vec<Source> {
         .collect()
 }
 
+fn joined(paths: &[&str]) -> String {
+    let filled = paths.iter().filter(|path| !path.is_empty()).copied();
+    filled.collect::<Vec<_>>().join("::")
+}
+
 #[must_use]
 pub fn shown(files: &[String], edges: &[Edge]) -> Vec<String> {
     edges
@@ -55,12 +60,20 @@ pub fn shown(files: &[String], edges: &[Edge]) -> Vec<String> {
         .map(|edge| {
             let target = match &edge.target {
                 Target::File(path) => path.clone(),
-                Target::Module { path, file } => format!(
-                    "{path} @ {}",
+                Target::Module {
+                    module, item, file, ..
+                } => format!(
+                    "{} @ {}",
+                    joined(&[module, item]),
                     file.map_or("nowhere", |file| files[file.index()].as_str())
                 ),
             };
-            let wildcard = if edge.wildcard { " *" } else { "" };
+            let hands_on = |name: &Name| name.is_every() && name.exported.is_some();
+            let wildcard = if edge.names.iter().any(hands_on) {
+                " *"
+            } else {
+                ""
+            };
             let (from, at) = (&files[edge.from.index()], edge.at);
             format!("{from}:{}:{} {target}{wildcard}", at.line, at.column)
         })

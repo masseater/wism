@@ -23,6 +23,45 @@ impl ImportId {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ItemId(usize);
+
+impl ItemId {
+    pub const fn index(self) -> usize {
+        self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemKind {
+    Constant,
+    Macro,
+    Other,
+}
+
+#[derive(Debug)]
+pub struct Item<'t> {
+    pub name: Option<&'t str>,
+    pub kind: ItemKind,
+    pub is_public: bool,
+    pub is_test: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum UseKind {
+    Name,
+    Macro,
+    Pattern,
+}
+
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Use<'t> {
+    pub item: ItemId,
+    pub name: &'t str,
+    pub kind: UseKind,
+    pub scope: ScopeId,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lead {
     Global,
@@ -52,14 +91,23 @@ pub struct Written {
     pub scope: ScopeId,
     pub lead: Lead,
     pub offset: usize,
+    pub item: Option<ItemId>,
+    pub is_test: bool,
     segments: Range<u32>,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum ImportKind<'t> {
+    Named(&'t str),
+    Glob,
+}
+
 #[derive(Debug)]
-pub struct Import {
+pub struct Import<'t> {
     pub written: Written,
     pub is_public: bool,
     pub is_glob: bool,
+    pub bound: Option<&'t str>,
 }
 
 #[derive(Debug)]
@@ -101,6 +149,7 @@ pub struct ChildFile<'t> {
     pub name: &'t str,
     pub candidates: Vec<Candidate<'t>>,
     pub is_private: bool,
+    pub is_test: bool,
 }
 
 #[derive(Debug)]
@@ -125,12 +174,16 @@ struct Bound<'t> {
     scope: ScopeId,
     name: &'t str,
     meaning: Meaning<ImportId>,
+    is_public: bool,
 }
 
 #[derive(Debug)]
 pub struct RustFile<'t> {
+    items: Vec<Item<'t>>,
+    named: Vec<(&'t str, ItemId)>,
+    uses: Vec<Use<'t>>,
     scopes: Vec<Scope<'t>>,
-    imports: Vec<Import>,
+    imports: Vec<Import<'t>>,
     mentions: Vec<Mention>,
     children: Vec<ChildFile<'t>>,
     segments: Vec<&'t str>,
@@ -151,12 +204,51 @@ fn equal_range<T, K: Ord + Copy>(sorted: &[T], key: K, key_of: impl Fn(&T) -> K)
 }
 
 impl<'t> RustFile<'t> {
+    pub fn items(&self) -> &[Item<'t>] {
+        &self.items
+    }
+
+    pub fn named(&self) -> &[(&'t str, ItemId)] {
+        &self.named
+    }
+
+    pub fn items_named(&self, name: &str) -> impl Iterator<Item = (ItemId, &Item<'t>)> {
+        equal_range(&self.named, name, |named| named.0)
+            .iter()
+            .map(|(_, item)| (*item, &self.items[item.0]))
+    }
+
+    pub fn uses(&self) -> &[Use<'t>] {
+        &self.uses
+    }
+
+    pub fn item_around(&self, scope: ScopeId, name: Option<&str>) -> Option<ItemId> {
+        let mut named = name;
+        let mut at = scope;
+        while at != ScopeId::FILE {
+            let Scope { kind, outer } = &self.scopes[at.0];
+            let ScopeKind::Inline { name, .. } = kind else {
+                return None;
+            };
+            named = Some(name);
+            at = *outer;
+        }
+        self.items_named(named?).next().map(|(item, _)| item)
+    }
+
+    pub fn public_names(&self, scope: ScopeId) -> impl Iterator<Item = &'t str> + '_ {
+        equal_range(&self.bounds, scope, |bound| bound.scope)
+            .iter()
+            .filter(|bound| bound.is_public)
+            .map(|bound| bound.name)
+    }
+
     pub fn inner_scopes(&self) -> impl Iterator<Item = (ScopeId, &Scope<'t>)> {
         let scopes = self.scopes.iter().enumerate().skip(1);
         scopes.map(|(index, scope)| (ScopeId(index), scope))
     }
 
-    pub fn imports(&self) -> impl Iterator<Item = (ImportId, &Import)> {
+    pub fn imports(&self) -> impl Iterator<Item = (ImportId, &Import<'t>)> {
         let imports = self.imports.iter().enumerate();
         imports.map(|(index, import)| (ImportId(index), import))
     }
@@ -165,7 +257,7 @@ impl<'t> RustFile<'t> {
         self.imports.len()
     }
 
-    pub fn import(&self, import: ImportId) -> &Import {
+    pub fn import(&self, import: ImportId) -> &Import<'t> {
         &self.imports[import.0]
     }
 
@@ -229,10 +321,49 @@ impl<'t> RustFile<'t> {
             .chain(mentions)
             .chain(self.bounds.iter_mut().map(|bound| &mut bound.scope))
             .chain(self.globs.iter_mut().map(|glob| &mut glob.0))
-            .chain(self.children.iter_mut().map(|child| &mut child.scope));
+            .chain(self.children.iter_mut().map(|child| &mut child.scope))
+            .chain(self.uses.iter_mut().map(|one| &mut one.scope));
         for scope in scopes {
             *scope = moved[scope.0];
         }
+    }
+
+    fn index_items(&mut self) {
+        let items = self.items.iter().enumerate();
+        self.named = items
+            .filter(|(_, item)| !item.is_test)
+            .filter_map(|(index, item)| Some((item.name?, ItemId(index))))
+            .collect();
+        self.named.sort_unstable();
+    }
+
+    fn keep_uses(&mut self) {
+        let Self {
+            items,
+            named,
+            uses,
+            imports,
+            bounds,
+            ..
+        } = self;
+        let items = items.iter().filter(|item| item.is_public && !item.is_test);
+        let imports = imports.iter();
+        let handed_on = imports.filter(|one| one.is_public && one.written.item.is_none());
+        if items.count() + handed_on.count() < 2 {
+            uses.clear();
+            return;
+        }
+        uses.retain(|one| {
+            let key = (ScopeId::FILE, one.name);
+            named
+                .binary_search_by_key(&one.name, |named| named.0)
+                .is_ok()
+                || bounds
+                    .binary_search_by_key(&key, |bound| (bound.scope, bound.name))
+                    .is_ok()
+        });
+        uses.sort_unstable();
+        uses.dedup();
     }
 
     fn segments(&self, written: &Written) -> &[&'t str] {
@@ -240,7 +371,15 @@ impl<'t> RustFile<'t> {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Place {
+    pub item: Option<ItemId>,
+    pub is_test: bool,
+}
+
 pub struct Draft<'t> {
+    pub place: Place,
+    pub locals: Vec<&'t str>,
     file: RustFile<'t>,
     scope: ScopeId,
     holds_names: Vec<bool>,
@@ -256,7 +395,12 @@ pub struct Path<I> {
 impl<'t> Draft<'t> {
     pub fn new() -> Self {
         Self {
+            place: Place::default(),
+            locals: Vec::new(),
             file: RustFile {
+                items: Vec::new(),
+                named: Vec::new(),
+                uses: Vec::new(),
                 scopes: vec![Scope {
                     kind: ScopeKind::File,
                     outer: ScopeId::FILE,
@@ -279,6 +423,8 @@ impl<'t> Draft<'t> {
         file.bounds.sort_by_key(|bound| (bound.scope, bound.name));
         file.globs.sort_unstable();
         file.children.sort_by_key(|child| child.scope);
+        file.index_items();
+        file.keep_uses();
         file
     }
 
@@ -296,8 +442,47 @@ impl<'t> Draft<'t> {
         self.scope = outer;
     }
 
+    pub fn starts_item(&self) -> bool {
+        let is_call = |item: ItemId| self.file.items[item.0].name.is_none();
+        self.scope == ScopeId::FILE && self.place.item.is_none_or(is_call)
+    }
+
+    pub fn add_item(&mut self, kind: ItemKind, is_public: bool) {
+        self.place.item = Some(ItemId(self.file.items.len()));
+        self.file.items.push(Item {
+            name: None,
+            kind,
+            is_public,
+            is_test: self.place.is_test,
+        });
+    }
+
+    pub fn name_item(&mut self, name: &'t str, is_public: bool) {
+        if let Some(item) = self.place.item.map(|item| &mut self.file.items[item.0]) {
+            item.name = Some(plain(name));
+            item.is_public |= is_public;
+        }
+    }
+
+    pub fn use_name(&mut self, name: &'t str, kind: UseKind) {
+        let Place { item, is_test } = self.place;
+        let is_local = kind == UseKind::Name && self.locals.contains(&name);
+        if let Some(item) = item.filter(|_| !is_test && !is_local) {
+            self.file.uses.push(Use {
+                item,
+                name: plain(name),
+                kind,
+                scope: self.scope,
+            });
+        }
+    }
+
     pub fn mention(&mut self, path: Path<impl IntoIterator<Item = &'t str>>, end: End) {
-        let written = self.write(path);
+        let mut written = self.write(path);
+        let first = self.file.segments(&written).first();
+        if first.is_some_and(|name| self.locals.contains(name)) {
+            written.item = None;
+        }
         self.file.mentions.push(Mention { written, end });
     }
 
@@ -305,23 +490,28 @@ impl<'t> Draft<'t> {
         &mut self,
         path: Path<impl IntoIterator<Item = &'t str>>,
         is_public: bool,
-        is_glob: bool,
+        kind: ImportKind<'t>,
     ) -> ImportId {
         let written = self.write(path);
         self.file.imports.push(Import {
             written,
             is_public,
-            is_glob,
+            is_glob: matches!(kind, ImportKind::Glob),
+            bound: match kind {
+                ImportKind::Named(name) if name != "_" => Some(plain(name)),
+                ImportKind::Named(_) | ImportKind::Glob => None,
+            },
         });
         ImportId(self.file.imports.len() - 1)
     }
 
-    pub fn bind(&mut self, name: &'t str, meaning: Meaning<ImportId>) {
+    pub fn bind(&mut self, name: &'t str, meaning: Meaning<ImportId>, is_public: bool) {
         self.holds_names[self.scope.0] = true;
         self.file.bounds.push(Bound {
             scope: self.scope,
             name: plain(name),
             meaning,
+            is_public,
         });
     }
 
@@ -337,6 +527,7 @@ impl<'t> Draft<'t> {
             name: plain(name),
             candidates,
             is_private,
+            is_test: self.place.is_test,
         });
     }
 
@@ -354,6 +545,8 @@ impl<'t> Draft<'t> {
             scope: self.scope,
             lead,
             offset: path.offset,
+            item: self.place.item,
+            is_test: self.place.is_test,
             segments: start as u32..self.file.segments.len() as u32,
         }
     }

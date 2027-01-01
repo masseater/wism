@@ -36,7 +36,6 @@ type Edge = RuleContext["edges"][number];
 interface Repository {
   readonly files: readonly string[];
   readonly edges?: readonly Edge[];
-  readonly modules?: RuleContext["modules"];
 }
 
 /** @hime5 wism-rules.test.rules.seed */
@@ -112,12 +111,12 @@ const runRule =
 
 const lint =
   ({ plugins = {}, settings = {} }: Settings) =>
-  ({ files, edges = [], modules = {} }: Repository): Effect.Effect<readonly Found[], string> =>
+  ({ files, edges = [] }: Repository): Effect.Effect<readonly Found[], string> =>
     pipe(
       Rec.values(plugins),
       Arr.flatMap(rulesOf),
       Effect.forEach(
-        runRule({ root: "/repository", files, edges: [...edges], modules, settings }),
+        runRule({ root: "/repository", files, edges: [...edges], exports: {}, settings }),
         { concurrency: 1 },
       ),
       Effect.map((found) => inOrder(Arr.flatten(found))),
@@ -929,27 +928,63 @@ const spotOf = (
     }),
   );
 
+/** @hime5 wism-rules.test.modules.ends */
+interface Ends {
+  readonly from: Option.Option<Spot>;
+  readonly to: Option.Option<Spot>;
+  readonly file: string;
+  readonly listed: boolean;
+}
+
+const foldersOf = Option.match({
+  onNone: () => [],
+  onSome: (spot: Spot) => spot.folders,
+});
+
 /** @hime5 wism-rules.test.modules.targets */
-const TARGETS: Readonly<Record<Language, (path: string, listed: boolean) => Edge["target"]>> = {
-  typescript: (path, listed) => {
+const TARGETS: Readonly<Record<Language, (ends: Ends) => Edge["target"]>> = {
+  typescript: ({ file, listed }) => {
     if (listed) {
-      return { type: "file", value: path };
+      return { type: "file", value: file };
     }
-    return { type: "file", value: `${path}.unlisted.ts` };
+    return { type: "file", value: `${file}.unlisted.ts` };
   },
-  rust: (file, listed) => {
+  rust: ({ from, to, file, listed }) => {
+    const target = {
+      type: "module",
+      crate: "libs/kit/src/lib.rs",
+      from: foldersOf(from),
+      module: foldersOf(to),
+      item: ["Kit"],
+    } as const;
     if (listed) {
-      return { type: "module", value: ["kit"], file };
+      return { ...target, file };
     }
-    return { type: "module", value: ["kit"] };
+    return target;
   },
 };
+
+/** @hime5 wism-rules.test.modules.named */
+const NAMED: Edge["names"] = [{ name: "*" }, { name: "kit", as: "kit" }];
+
+/** @hime5 wism-rules.test.modules.named-all */
+const NAMED_ALL: readonly Edge["names"][] = [[{ name: "*", as: "*" }], [{ name: "*", as: "kit" }]];
+
+const namesOf = (wildcard: boolean, index: number): Edge["names"] => {
+  if (wildcard) {
+    return NAMED_ALL[index % NAMED_ALL.length] ?? [];
+  }
+  return NAMED;
+};
+
+const isWildcard = ({ names }: Edge): boolean => names !== NAMED;
 
 const importPlanOf =
   (language: Language) =>
   ({ dir, files, links }: WrittenImports): ImportPlan => {
     const paths = pipe(files, Arr.map(writtenPathOf));
     const at = (index: number): string => paths[index % paths.length] ?? "";
+    const spotAt = (index: number): Option.Option<Spot> => spotOf({ language, dir }, at(index));
     return {
       language,
       dir,
@@ -959,10 +994,16 @@ const importPlanOf =
         Arr.map(({ from, to, wildcard, listed }, index) => ({
           from: at(from),
           specifier: `./${String(to)}`,
-          target: TARGETS[language](at(to), listed),
+          target: TARGETS[language]({
+            from: spotAt(from),
+            to: spotAt(to),
+            file: at(to),
+            listed,
+          }),
           line: index + AT_START.line,
           column: 1,
-          wildcard,
+          names: namesOf(wildcard, index),
+          isTest: false,
         })),
       ),
     };
@@ -1098,15 +1139,8 @@ const findingsOf =
       Arr.map((workspace) => `${workspace}/${TREE_MARKERS[language]}`),
       Arr.appendAll(BETWEEN[language]),
     );
-    const moduleAt = (path: string): readonly string[] =>
-      pipe(spotOf(plan, path), Option.match({ onNone: () => [], onSome: (spot) => spot.folders }));
-    const modules = pipe(
-      files,
-      Arr.map((path) => [path, moduleAt(path)] as const),
-      Rec.fromEntries,
-    );
     const settings = structure({ kinds: TREE_KINDS[language](dir) });
-    return lint(settings)({ files: [...files, ...markers], edges, modules }).pipe(
+    return lint(settings)({ files: [...files, ...markers], edges }).pipe(
       Effect.map(Arr.filter(({ rule }) => Arr.contains(rules, rule))),
       Effect.orDie,
     );
@@ -1163,7 +1197,7 @@ const expectedEntries = (plan: ImportPlan): readonly Found[] =>
 const expectedWildcards = (plan: ImportPlan): readonly Found[] =>
   pipe(
     reachedIn(plan),
-    Arr.filter(({ edge, from }) => edge.wildcard && from.inTree && from.leaf === ""),
+    Arr.filter(({ edge, from }) => isWildcard(edge) && from.inTree && from.leaf === ""),
     Arr.map(({ edge }) => ({
       file: edge.from,
       line: edge.line,
@@ -1367,7 +1401,8 @@ const chained = (chain: Chain): readonly Edge[] =>
       target: { type: "file" as const, value: `${TREE}/${imported}/index.ts` },
       line: index + AT_START.line,
       column: 1,
-      wildcard: false,
+      names: NAMED,
+      isTest: false,
     })),
   );
 
@@ -1439,6 +1474,182 @@ oracleProperty({
   driver: (plan, observe) => observing(observe)(findingsOf(RULES)(plan)),
   check: (_plan, observations, expected) =>
     differs(FINDINGS, "every finding", observedFindings(observations), expected) ?? pass,
+});
+
+/** @hime5 wism-rules.test.modules.rust-path */
+interface RustPath {
+  readonly file: string;
+  readonly crate: string;
+  readonly from: string;
+  readonly module: string;
+  readonly reached: string;
+  readonly isOnCycle: boolean;
+}
+
+const rustEdge = ({ file, crate, from, module, reached }: RustPath, index: number): Edge => ({
+  from: `${TREE}/${file}.rs`,
+  specifier: `crate::${module}::Kit`,
+  target: {
+    type: "module",
+    crate: `${TREE}/${crate}.rs`,
+    from: [from],
+    module: [module],
+    item: ["Kit"],
+    file: `${TREE}/${reached}.rs`,
+  },
+  line: index + AT_START.line,
+  column: 1,
+  names: [{ name: "Kit" }],
+  isTest: false,
+});
+
+/** @hime5 wism-rules.test.modules.crates */
+const CRATES: readonly {
+  readonly name: string;
+  readonly paths: readonly RustPath[];
+}[] = [
+  {
+    name: "two crates of one package that each go one way",
+    paths: [
+      {
+        file: "lex",
+        crate: "lib",
+        from: "lex",
+        module: "parse",
+        reached: "parse",
+        isOnCycle: false,
+      },
+      {
+        file: "run/parse",
+        crate: "main",
+        from: "parse",
+        module: "lex",
+        reached: "run/lex",
+        isOnCycle: false,
+      },
+    ],
+  },
+  {
+    name: "one crate beside another that goes one way",
+    paths: [
+      {
+        file: "lex",
+        crate: "lib",
+        from: "lex",
+        module: "parse",
+        reached: "parse",
+        isOnCycle: false,
+      },
+      {
+        file: "run/parse",
+        crate: "main",
+        from: "parse",
+        module: "lex",
+        reached: "run/lex",
+        isOnCycle: true,
+      },
+      {
+        file: "run/lex",
+        crate: "main",
+        from: "lex",
+        module: "parse",
+        reached: "run/parse",
+        isOnCycle: true,
+      },
+    ],
+  },
+  {
+    name: "a file that is two modules, of which the second is on the cycle",
+    paths: [
+      {
+        file: "shared",
+        crate: "lib",
+        from: "ask",
+        module: "lex",
+        reached: "lex",
+        isOnCycle: false,
+      },
+      {
+        file: "shared",
+        crate: "lib",
+        from: "parse",
+        module: "lex",
+        reached: "lex",
+        isOnCycle: true,
+      },
+      {
+        file: "lex",
+        crate: "lib",
+        from: "lex",
+        module: "parse",
+        reached: "shared",
+        isOnCycle: true,
+      },
+    ],
+  },
+  {
+    name: "a file that is two modules, which one path leads between",
+    paths: [
+      {
+        file: "shared",
+        crate: "lib",
+        from: "lex",
+        module: "parse",
+        reached: "shared",
+        isOnCycle: true,
+      },
+      {
+        file: "shared",
+        crate: "lib",
+        from: "parse",
+        module: "lex",
+        reached: "shared",
+        isOnCycle: true,
+      },
+    ],
+  },
+];
+
+type Crates = (typeof CRATES)[number];
+
+const cratesEdges = ({ paths }: Crates): readonly Edge[] => pipe(paths, Arr.map(rustEdge));
+
+oracleProperty({
+  id: "wism-rules.modules.crates",
+  owns: ["src/check-modules/index.ts#checkModules"],
+  law: {
+    statement:
+      "A cycle is one of modules of one crate. The crates of a package that share a directory are apart, and a file that is several modules stands for each of them by itself.",
+    authority: IMPORT_AUTHORITY,
+    limits: "Four packages with the modules lex and parse directly below src.",
+  },
+  histories: { enumerated: CRATES },
+  model: (crates: Crates) =>
+    pipe(
+      Arr.zip(crates.paths, cratesEdges(crates)),
+      Arr.filter(([{ isOnCycle }]) => isOnCycle),
+      Arr.map(([, { from, line, column }]) => ({
+        rule: "module-cycle",
+        file: from,
+        line,
+        column,
+        message: `is part of an import cycle between the modules lex, parse of ${TREE}. ${SAYS.share}`,
+      })),
+      inOrder,
+    ),
+  driver: (crates: Crates, observe) => {
+    const edges = cratesEdges(crates);
+    const files = pipe(
+      edges,
+      Arr.flatMap((edge) => [edge.from, fileOf(edge)]),
+      Arr.append("libs/kit/Cargo.toml"),
+      Arr.dedupe,
+    );
+    const settings = structure({ kinds: [moduleTree({ language: "rust" })] });
+    return lint(settings)({ files, edges }).pipe(Effect.orDie, observing(observe));
+  },
+  check: (_crates, observations, expected) =>
+    differs(FINDINGS, "every step of a cycle", observedFindings(observations), expected) ?? pass,
 });
 
 const isEntry = (path: string): boolean => {

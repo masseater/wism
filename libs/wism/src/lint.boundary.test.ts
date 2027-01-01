@@ -66,13 +66,19 @@ const readTree = (tree: Tree): Effect.Effect<Read, ToolError, ToolServices> =>
 const shownTarget = ({ target }: GraphEdge): string =>
   Match.value(target).pipe(
     Match.when({ type: "file" }, ({ value }) => value),
-    Match.orElse(({ value }) => Arr.join(value, "::")),
+    Match.orElse(({ module, item }) => Arr.join([...module, ...item], "::")),
   );
 
-const markOf = ({ wildcard }: GraphEdge): string =>
-  Match.value(wildcard).pipe(
-    Match.when(true, () => " *"),
-    Match.orElse(() => ""),
+const shownNames = ({ names }: GraphEdge): string =>
+  pipe(
+    names,
+    Arr.map(({ name, as }) =>
+      Option.match(Option.fromUndefinedOr(as), {
+        onNone: () => ` [${name}]`,
+        onSome: (exported) => ` [${name} as ${exported}]`,
+      }),
+    ),
+    Arr.join(""),
   );
 
 const shownEdges = (edges: readonly GraphEdge[]): readonly string[] =>
@@ -80,7 +86,7 @@ const shownEdges = (edges: readonly GraphEdge[]): readonly string[] =>
     edges,
     Arr.map(
       (edge) =>
-        `${edge.from}:${String(edge.line)}:${String(edge.column)} ${shownTarget(edge)}${markOf(edge)}`,
+        `${edge.from}:${String(edge.line)}:${String(edge.column)} ${shownTarget(edge)}${shownNames(edge)}`,
     ),
   );
 
@@ -105,31 +111,54 @@ const GRAPH_TREE: Readonly<Record<string, string>> = {
   "libs/kit/src/app/index.ts": `export * from "../entities/job/index.ts";\n`,
   "libs/kit/src/entities/job/index.ts": MODULE,
   "libs/core/Cargo.toml": `[package]\nname = "core"\n`,
-  "libs/core/src/features/sync.rs": "use crate::entities::note::Note;\nuse crate::shared::text;\n",
+  "libs/core/src/features/sync.rs":
+    "pub use crate::entities::note::{Note as Memo, *};\n#[cfg(test)]\nuse crate::features::text;\npub fn run() { stop() }\npub fn stop() {}\npub fn other() {}\n",
   "libs/core/src/entities/note.rs": "pub struct Note;\n",
 };
+
+/** @hime5 wism.test.lint.graph-target */
+const NOTE = {
+  type: "module",
+  crate: "libs/core/src/lib.rs",
+  from: ["features", "sync"],
+  module: ["entities", "note"],
+  file: "libs/core/src/entities/note.rs",
+} as const;
 
 /** @hime5 wism.test.lint.graph-edges */
 const GRAPH_EDGES: readonly GraphEdge[] = [
   {
     from: "libs/core/src/features/sync.rs",
     specifier: "crate::entities::note::Note",
-    target: {
-      type: "module",
-      value: ["entities", "note", "Note"],
-      file: "libs/core/src/entities/note.rs",
-    },
+    target: { ...NOTE, item: ["Note"] },
     line: 1,
-    column: 5,
-    wildcard: false,
+    column: 33,
+    names: [{ name: "Note", as: "Memo" }],
+    isTest: false,
   },
   {
     from: "libs/core/src/features/sync.rs",
-    specifier: "crate::shared::text",
-    target: { type: "module", value: ["shared", "text"] },
-    line: 2,
+    specifier: "crate::entities::note",
+    target: { ...NOTE, item: [] },
+    line: 1,
+    column: 47,
+    names: [{ name: "*", as: "*" }],
+    isTest: false,
+  },
+  {
+    from: "libs/core/src/features/sync.rs",
+    specifier: "crate::features::text",
+    target: {
+      type: "module",
+      crate: "libs/core/src/lib.rs",
+      from: ["features", "sync"],
+      module: ["features"],
+      item: ["text"],
+    },
+    line: 3,
     column: 5,
-    wildcard: false,
+    names: [{ name: "text" }],
+    isTest: true,
   },
   {
     from: "libs/kit/src/app/index.ts",
@@ -137,14 +166,16 @@ const GRAPH_EDGES: readonly GraphEdge[] = [
     target: { type: "file", value: "libs/kit/src/entities/job/index.ts" },
     line: 1,
     column: 15,
-    wildcard: true,
+    names: [{ name: "*", as: "*" }],
+    isTest: false,
   },
 ];
 
-/** @hime5 wism.test.lint.graph-modules */
-const GRAPH_MODULES: Graph["modules"] = {
-  "libs/core/src/entities/note.rs": ["entities", "note"],
-  "libs/core/src/features/sync.rs": ["features", "sync"],
+/** @hime5 wism.test.lint.graph-exports */
+const GRAPH_EXPORTS: Graph["exports"] = {
+  "libs/core/src/entities/note.rs": { Note: 0 },
+  "libs/core/src/features/sync.rs": { run: 0, stop: 0, other: 1 },
+  "libs/kit/src/entities/job/index.ts": { value: 0 },
 };
 
 /** @hime5 wism.test.lint.runs-plugins */
@@ -193,9 +224,9 @@ const handsContext = Effect.gen(function* graph() {
   deepStrictEqual(
     pipe(
       seen,
-      Arr.map(({ files, modules, options, settings }) => ({
+      Arr.map(({ files, exports, options, settings }) => ({
         files: files.length,
-        modules,
+        exports,
         options,
         settings,
       })),
@@ -203,7 +234,7 @@ const handsContext = Effect.gen(function* graph() {
     [
       {
         files: Rec.size(GRAPH_TREE),
-        modules: GRAPH_MODULES,
+        exports: GRAPH_EXPORTS,
         options: { depth: 1 },
         settings: { local: { names: { first: 1, second: 2 }, order: ["second"] } },
       },
@@ -431,27 +462,29 @@ const namesBrokenRule = ({
     deepStrictEqual(failure.message, `local/broken が失敗した: ${reason}`);
   });
 
+const decodeGiven = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown));
+
 /** @hime5 wism.test.lint.runs-rust */
 const runsRust = Effect.gen(function* rust() {
-  const findings = yield* lintTree(GRAPH_TREE, {
-    plugins: { rs: nativePlugin(NATIVE) },
-    rules: { "rs/no-wildcard": "error" },
+  const seen: unknown[] = [];
+  const see = defineRule({
+    meta: { description: "Keeps what it is given" },
+    options: Schema.Struct({ depth: Schema.Finite }),
+    check: ({ files, edges, exports, settings, options }) => {
+      seen.push({ graph: { files, edges, exports, settings }, options });
+    },
   });
-  deepStrictEqual(
-    pipe(
-      findings,
-      Arr.map(({ rule, file, line, column, message }) => ({ rule, file, line, column, message })),
-    ),
-    [
-      {
-        rule: "rs/no-wildcard",
-        file: "libs/kit/src/app/index.ts",
-        line: 1,
-        column: 15,
-        message: "re-exports with a wildcard",
-      },
-    ],
+  const findings = yield* lintTree(GRAPH_TREE, {
+    plugins: { rs: nativePlugin(NATIVE), local: definePlugin({ rules: { see } }) },
+    rules: { "rs/echo": ["error", { depth: 2 }], "local/see": ["error", { depth: 2 }] },
+    settings: { local: { names: { first: 1 }, order: ["first"] } },
+  });
+  const message = pipe(
+    findings,
+    Arr.map((finding) => finding.message),
+    Arr.join("\n"),
   );
+  deepStrictEqual([yield* decodeGiven(message)], seen);
 });
 
 layer(fixtureLayer)("wism", (it) => {
@@ -478,9 +511,13 @@ layer(fixtureLayer)("wism", (it) => {
     namesBrokenRule(broken),
   );
 
-  it.effect("runs a rule written in Rust from the same plugins and rules", () => runsRust, {
-    timeout: NATIVE_TIMEOUT,
-  });
+  it.effect(
+    "hands a rule written in Rust what it hands a rule written in TypeScript",
+    () => runsRust,
+    {
+      timeout: NATIVE_TIMEOUT,
+    },
+  );
 });
 
 layer(fixtureLayer)("wism without details", (it) => {

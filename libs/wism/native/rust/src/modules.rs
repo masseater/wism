@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
 
-use wism_graph::{FileModule, Source};
+use wism_graph::Source;
 
 use crate::manifest::Package;
 use crate::path::{EXTENSION, INDEX, SEPARATOR, ancestors, join, normalize, parent};
@@ -33,7 +33,7 @@ pub enum Access {
 
 #[derive(Clone, Copy)]
 enum NodeKind<'t> {
-    Root,
+    Root { file: &'t str },
     Module { name: &'t str, is_private: bool },
     Block,
 }
@@ -56,6 +56,7 @@ struct Node<'t> {
     root: ModuleNode,
     children: HashMap<&'t str, Vec<ModuleNode>>,
     code: Option<Code>,
+    is_test: bool,
     folders: Vec<Folder<'t>>,
 }
 
@@ -67,6 +68,7 @@ enum Spot {
 struct ModuleFile<'t> {
     file: usize,
     folder: &'t str,
+    is_test: bool,
 }
 
 pub struct Modules<'t> {
@@ -85,7 +87,7 @@ fn folder_below(path: &str) -> &str {
 }
 
 impl<'t> Modules<'t> {
-    pub fn new(files: &'t [CodeFile<'t>], packages: &[Package]) -> Self {
+    pub fn new(files: &'t [CodeFile<'t>], packages: &'t [Package]) -> Self {
         let paths = files.iter().enumerate();
         let mut modules = Self {
             files,
@@ -120,19 +122,6 @@ impl<'t> Modules<'t> {
         modules
     }
 
-    pub fn of_files(&self) -> Vec<FileModule> {
-        self.files
-            .iter()
-            .zip(&self.of_file)
-            .filter_map(|(file, nodes)| {
-                Some(FileModule {
-                    file: file.source.file(),
-                    path: self.path_of(*nodes.first()?, &[]),
-                })
-            })
-            .collect()
-    }
-
     pub const fn slots(&self) -> usize {
         self.slots
     }
@@ -153,21 +142,36 @@ impl<'t> Modules<'t> {
         nodes.map(move |first| ModuleNode(first.0 + scope.index()))
     }
 
-    pub fn path_of(&self, node: ModuleNode, rest: &[&str]) -> String {
+    pub fn path_of(&self, node: ModuleNode) -> String {
         let mut names: Vec<&str> = self
             .up(node)
             .filter_map(|node| match self.node(node).kind {
                 NodeKind::Module { name, .. } => Some(name),
-                NodeKind::Root | NodeKind::Block => None,
+                NodeKind::Root { .. } | NodeKind::Block => None,
             })
             .collect();
         names.reverse();
-        names.extend_from_slice(rest);
         names.join(SEPARATOR)
     }
 
     pub fn root(&self, node: ModuleNode) -> ModuleNode {
         self.node(node).root
+    }
+
+    pub fn crate_of(&self, node: ModuleNode) -> &'t str {
+        match self.node(self.root(node)).kind {
+            NodeKind::Root { file } => file,
+            NodeKind::Module { .. } | NodeKind::Block => "",
+        }
+    }
+
+    pub fn is_test(&self, node: ModuleNode) -> bool {
+        self.node(node).is_test
+    }
+
+    pub fn place(&self, node: ModuleNode) -> Option<(usize, ScopeId)> {
+        let Code { file, scope, .. } = self.node(node).code?;
+        Some((file, scope))
     }
 
     pub fn parent(&self, node: ModuleNode) -> Option<ModuleNode> {
@@ -181,7 +185,7 @@ impl<'t> Modules<'t> {
     }
 
     pub fn file(&self, node: ModuleNode) -> Option<&'t CodeFile<'t>> {
-        self.place(node).map(|file| &self.files[file])
+        self.file_of(node).map(|file| &self.files[file])
     }
 
     pub fn is_inside(&self, node: ModuleNode, outer: ModuleNode) -> bool {
@@ -227,7 +231,7 @@ impl<'t> Modules<'t> {
     }
 
     pub fn access(&self, site: ImportSite, from: ModuleNode) -> Access {
-        if self.place(site.node) == self.place(from) {
+        if self.file_of(site.node) == self.file_of(from) {
             Access::Followed
         } else if self.import(site).is_some_and(|import| import.is_public) {
             Access::Kept
@@ -238,20 +242,18 @@ impl<'t> Modules<'t> {
         }
     }
 
-    fn import(&self, site: ImportSite) -> Option<&'t Import> {
+    fn import(&self, site: ImportSite) -> Option<&'t Import<'t>> {
         let (code, _) = self.code(site.node)?;
         Some(code.import(site.import))
     }
 
     fn code(&self, node: ModuleNode) -> Option<(&'t RustFile<'t>, ScopeId)> {
-        let Code { file, scope, .. } = self.node(node).code?;
+        let (file, scope) = self.place(node)?;
         Some((&self.files[file].code, scope))
     }
 
-    fn place(&self, node: ModuleNode) -> Option<usize> {
-        self.up(node)
-            .find_map(|node| self.node(node).code)
-            .map(|code| code.file)
+    fn file_of(&self, node: ModuleNode) -> Option<usize> {
+        self.place(node).map(|(file, _)| file)
     }
 
     fn node(&self, node: ModuleNode) -> &Node<'t> {
@@ -282,7 +284,7 @@ impl<'t> Modules<'t> {
 
     fn plant_rest(
         &mut self,
-        packages: &[Package],
+        packages: &'t [Package],
         owners: &[Option<usize>],
         trunks: &mut [Option<ModuleNode>],
     ) {
@@ -303,8 +305,9 @@ impl<'t> Modules<'t> {
                 Some((owner, names))
             });
             if let Some((owner, names)) = names {
-                let trunk =
-                    *trunks[owner].get_or_insert_with(|| self.add(None, NodeKind::Root, None));
+                let library = packages[owner].library();
+                let trunk = *trunks[owner]
+                    .get_or_insert_with(|| self.add(None, NodeKind::Root { file: library }, None));
                 self.plant_by_path(file, trunk, &names);
             } else {
                 self.plant_root(file);
@@ -313,9 +316,13 @@ impl<'t> Modules<'t> {
     }
 
     fn plant_root(&mut self, file: usize) -> ModuleNode {
-        let folder = parent(self.files[file].source.path());
-        let root = ModuleFile { file, folder };
-        self.plant(&root, None, NodeKind::Root, &mut Vec::new())
+        let path = self.files[file].source.path();
+        let root = ModuleFile {
+            file,
+            folder: parent(path),
+            is_test: false,
+        };
+        self.plant(&root, None, NodeKind::Root { file: path }, &mut Vec::new())
     }
 
     fn plant_by_path(&mut self, file: usize, trunk: ModuleNode, names: &[&'t str]) {
@@ -337,7 +344,11 @@ impl<'t> Modules<'t> {
         });
         let is_listed = self.children(holder, name).is_empty();
         let folder = folder_below(self.files[file].source.path());
-        let found = ModuleFile { file, folder };
+        let found = ModuleFile {
+            file,
+            folder,
+            is_test: false,
+        };
         let node = self.plant(&found, Some(holder), named(name), &mut Vec::new());
         if is_listed {
             self.list(holder, name, node);
@@ -357,6 +368,7 @@ impl<'t> Modules<'t> {
             root: parent.map_or(node, |parent| self.root(parent)),
             children: HashMap::new(),
             code,
+            is_test: parent.is_some_and(|parent| self.is_test(parent)),
             folders: Vec::new(),
         });
         node
@@ -374,12 +386,17 @@ impl<'t> Modules<'t> {
         kind: NodeKind<'t>,
         above: &mut Vec<usize>,
     ) -> ModuleNode {
-        let ModuleFile { file, folder } = *found;
+        let ModuleFile {
+            file,
+            folder,
+            is_test,
+        } = *found;
         let CodeFile { source, code } = &self.files[file];
         let slots = self.slots;
         self.slots += code.import_count();
         let in_scope = |scope| Some(Code { file, scope, slots });
         let first = self.add(parent, kind, in_scope(ScopeId::FILE));
+        self.nodes[first.0].is_test |= is_test;
         self.nodes[first.0].folders.push(Folder {
             by_name: Cow::Borrowed(folder),
             by_attribute: Cow::Borrowed(crate::path::parent(source.path())),
@@ -464,6 +481,7 @@ impl<'t> Modules<'t> {
                     Some(ModuleFile {
                         file,
                         folder: parent(path),
+                        is_test: child.is_test,
                     })
                 }
                 Spot::Stem(stem) => {
@@ -473,6 +491,7 @@ impl<'t> Modules<'t> {
                     Some(ModuleFile {
                         file,
                         folder: &path[..stem.len()],
+                        is_test: child.is_test,
                     })
                 }
             })

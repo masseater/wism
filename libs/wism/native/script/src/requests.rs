@@ -2,13 +2,14 @@ use memchr::memmem;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::{
     Argument, CallExpression, Expression, ImportExpression, Program, StringLiteral,
-    TSExternalModuleReference, TSImportType, TemplateLiteral,
+    TSExternalModuleReference, TSImportType, TSImportTypeQualifier, TemplateLiteral,
 };
 use oxc_ast_visit::{Visit, walk};
-use oxc_parser::{ParseOptions, Parser};
+use oxc_parser::Parser;
 use oxc_span::{SourceType, Span};
-use oxc_syntax::module_record::{ExportImportName, ModuleRecord};
-use wism_graph::{Problem, Source};
+use wism_graph::{Name, Problem, Source};
+
+use crate::symbols::{Export, Symbols};
 
 const COMMON_JS: [&str; 2] = [".cts", ".cjs"];
 const IMPORT: &str = "import";
@@ -25,7 +26,7 @@ pub enum Form {
 pub struct Request {
     pub specifier: String,
     pub offset: usize,
-    pub wildcard: bool,
+    pub names: Vec<Name>,
     pub form: Form,
 }
 
@@ -51,17 +52,24 @@ fn plain_template<'a>(text: &TemplateLiteral<'a>) -> Option<Named<'a>> {
     })
 }
 
+fn first_of(qualifier: &TSImportTypeQualifier<'_>) -> Name {
+    match qualifier {
+        TSImportTypeQualifier::Identifier(name) => Name::used(name.name.as_str()),
+        TSImportTypeQualifier::QualifiedName(name) => first_of(&name.left),
+    }
+}
+
 struct Expressions {
     found: Vec<Request>,
     types: Form,
 }
 
 impl Expressions {
-    fn add(&mut self, named: Option<Named<'_>>, form: Form) {
+    fn add(&mut self, named: Option<Named<'_>>, form: Form, name: Name) {
         self.found.extend(named.map(|named| Request {
             specifier: named.specifier.to_owned(),
             offset: named.span.start as usize,
-            wildcard: false,
+            names: vec![name],
             form,
         }));
     }
@@ -74,17 +82,18 @@ impl<'a> Visit<'a> for Expressions {
             Expression::TemplateLiteral(text) => plain_template(text),
             _ => None,
         };
-        self.add(named, Form::Import);
+        self.add(named, Form::Import, Name::every());
         walk::walk_import_expression(self, import);
     }
 
     fn visit_ts_import_type(&mut self, import: &TSImportType<'a>) {
-        self.add(literal(&import.source), self.types);
+        let name = import.qualifier.as_ref().map_or_else(Name::every, first_of);
+        self.add(literal(&import.source), self.types, name);
         walk::walk_ts_import_type(self, import);
     }
 
     fn visit_ts_external_module_reference(&mut self, module: &TSExternalModuleReference<'a>) {
-        self.add(literal(&module.expression), Form::Require);
+        self.add(literal(&module.expression), Form::Require, Name::every());
     }
 
     fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
@@ -94,7 +103,7 @@ impl<'a> Visit<'a> for Expressions {
                 Some(Argument::TemplateLiteral(text)) => plain_template(text),
                 _ => None,
             };
-            self.add(named, Form::Require);
+            self.add(named, Form::Require, Name::every());
         }
         walk::walk_call_expression(self, call);
     }
@@ -106,34 +115,6 @@ fn form_of(path: &str) -> Form {
     } else {
         Form::Import
     }
-}
-
-fn statements(record: &ModuleRecord<'_>, form: Form) -> Vec<Request> {
-    let mut found: Vec<Request> = record
-        .requested_modules
-        .iter()
-        .flat_map(|(specifier, requested)| {
-            requested.iter().map(|request| Request {
-                specifier: specifier.to_string(),
-                offset: request.span.start as usize,
-                wildcard: false,
-                form,
-            })
-        })
-        .collect();
-    let namespaces = record
-        .indirect_export_entries
-        .iter()
-        .filter(|entry| matches!(entry.import_name, ExportImportName::All));
-    for entry in record.star_export_entries.iter().chain(namespaces) {
-        if let Some(request) = &entry.module_request {
-            let offset = request.span.start as usize;
-            for known in found.iter_mut().filter(|known| known.offset == offset) {
-                known.wildcard = true;
-            }
-        }
-    }
-    found
 }
 
 fn may_name_inside(text: &str) -> bool {
@@ -162,20 +143,16 @@ fn expressions(program: &Program<'_>, types: Form) -> Vec<Request> {
     reader.found
 }
 
-pub fn requests(allocator: &mut Allocator, source: &Source) -> Result<Vec<Request>, Problem> {
+pub struct Read {
+    pub requests: Vec<Request>,
+    pub exports: Vec<Export>,
+}
+
+pub fn read(allocator: &mut Allocator, source: &Source) -> Result<Read, Problem> {
     allocator.reset();
     let (path, text) = (source.path(), source.text());
-    let options = ParseOptions {
-        build_module_record: true,
-        ..ParseOptions::default()
-    };
-    let parsed = Parser::new(
-        allocator,
-        text,
-        SourceType::from_path(path).unwrap_or_default(),
-    )
-    .with_options(options)
-    .parse();
+    let kind = SourceType::from_path(path).unwrap_or_default();
+    let parsed = Parser::new(allocator, text, kind).parse();
     if parsed.fatal_error {
         let first = parsed.diagnostics.first();
         let offset = first
@@ -183,38 +160,50 @@ pub fn requests(allocator: &mut Allocator, source: &Source) -> Result<Vec<Reques
             .map_or(0, |label| label.offset() as usize);
         return Err(source.syntax(offset, first.map_or_else(String::new, ToString::to_string)));
     }
+    let program = allocator.alloc(parsed.program);
+    let symbols = Symbols::of(program);
     let form = form_of(path);
-    let mut found = parsed
-        .module_record
-        .as_ref()
-        .map_or_else(Vec::new, |record| statements(record, form));
+    let imports = symbols.imports().filter_map(|(import, names)| {
+        let Named { specifier, span } = literal(import.source)?;
+        Some(Request {
+            specifier: specifier.to_owned(),
+            offset: span.start as usize,
+            names,
+            form,
+        })
+    });
+    let mut requests: Vec<Request> = imports.collect();
     if may_name_inside(text) {
-        found.append(&mut expressions(&parsed.program, form));
+        requests.append(&mut expressions(program, form));
     }
-    found.sort_by_key(|request| request.offset);
-    Ok(found)
+    requests.sort_by_key(|request| request.offset);
+    Ok(Read {
+        requests,
+        exports: symbols.exports(),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use oxc_allocator::Allocator;
-    use wism_graph::{FileId, Position, Source};
+    use wism_graph::{FileId, Name, Position, Source};
 
-    use super::{Form, Request, requests};
+    use super::{Form, Request};
 
     fn source(path: &str, text: &str) -> Source {
         Source::new(FileId::new(0), path, text)
     }
 
     fn read(path: &str, text: &str) -> Vec<String> {
-        requests(&mut Allocator::default(), &source(path, text))
+        super::read(&mut Allocator::default(), &source(path, text))
             .expect("the text parses")
+            .requests
             .into_iter()
             .map(|request| {
                 let Request {
                     specifier,
                     offset,
-                    wildcard,
+                    names,
                     form,
                 } = request;
                 let kind = if form == Form::Require {
@@ -222,7 +211,8 @@ mod tests {
                 } else {
                     "import"
                 };
-                let mark = if wildcard { " *" } else { "" };
+                let hands_on = |name: &Name| name.is_every() && name.exported.is_some();
+                let mark = if names.iter().any(hands_on) { " *" } else { "" };
                 format!("{offset} {kind} {specifier}{mark}")
             })
             .collect()
@@ -315,8 +305,9 @@ mod tests {
     #[test]
     fn names_the_place_where_a_file_stops_to_parse() {
         let source = source("x.ts", "import \"a\";\nconst = ;\n");
-        let problem =
-            requests(&mut Allocator::default(), &source).expect_err("the text does not parse");
+        let problem = super::read(&mut Allocator::default(), &source)
+            .map(|read| read.requests)
+            .expect_err("the text does not parse");
         assert_eq!(problem.at, Position { line: 2, column: 7 });
         assert!(!problem.message.ends_with(": "));
     }

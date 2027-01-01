@@ -232,6 +232,7 @@ fn reads_a_file_in_every_crate_that_declares_it() {
         ]),
         [
             "src/a.rs:1:5 b::x @ src/b.rs",
+            "src/a.rs:1:5 b::x @ src/b.rs",
             "src/a.rs:2:5 c::x @ src/c.rs",
             "src/a.rs:2:5 c::x @ src/main.rs",
         ]

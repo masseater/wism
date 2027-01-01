@@ -1,12 +1,15 @@
 use ra_ap_parser::SyntaxKind::{
-    ATTR, CONST, ENUM, EXTERN_CRATE, FN, ITEM_LIST, MODULE, NAME, NAME_REF, PATH, PATH_SEGMENT,
-    PATH_TYPE, SOURCE_FILE, STATIC, STMT_LIST, STRUCT, TOKEN_TREE, TOMBSTONE, TRAIT, TYPE_ALIAS,
-    TYPE_ANCHOR, UNION, USE, USE_TREE, VISIBILITY,
+    ATTR, BLOCK_EXPR, CLOSURE_EXPR, CONST, CONST_PARAM, ENUM, EXTERN_CRATE, EXTERN_ITEM_LIST, FN,
+    FOR_EXPR, IDENT_PAT, IF_EXPR, IMPL, ITEM_LIST, LET_EXPR, LET_STMT, MACRO_CALL, MACRO_DEF,
+    MACRO_RULES, MATCH_ARM, MODULE, NAME, NAME_REF, PATH, PATH_SEGMENT, PATH_TYPE, SOURCE_FILE,
+    STATIC, STMT_LIST, STRUCT, TOKEN_TREE, TOMBSTONE, TRAIT, TYPE_ALIAS, TYPE_ANCHOR, TYPE_PARAM,
+    UNION, USE, USE_TREE, VISIBILITY, WHILE_EXPR,
 };
 use ra_ap_parser::{Output, Step, SyntaxKind, T};
 
-use super::file::{Draft, End, Meaning, Path, ScopeId, ScopeKind, plain};
+use super::file::{Draft, End, ItemKind, Meaning, Path, ScopeId, ScopeKind, UseKind, plain};
 use super::macros::Items;
+use super::marks::{Extent, Marks};
 use super::tokens::Tokens;
 use super::{Refusal, attributes, macros, use_tree};
 
@@ -49,6 +52,9 @@ struct Walk<'r, 't, S> {
     open: Vec<Frame>,
     paths: Vec<OpenPath>,
     trail: Vec<&'t str>,
+    marks: Marks<'t>,
+    is_shown: bool,
+    is_unnamed: bool,
     refused: Option<(usize, String)>,
 }
 
@@ -60,6 +66,27 @@ const fn meaning_of<I>(kind: SyntaxKind) -> Option<Meaning<I>> {
     match kind {
         ENUM | STRUCT | TRAIT | TYPE_ALIAS | UNION => Some(Meaning::Type),
         CONST | FN | STATIC => Some(Meaning::Value),
+        _ => None,
+    }
+}
+
+const fn item_of(kind: SyntaxKind) -> Option<ItemKind> {
+    match kind {
+        CONST | STATIC | STRUCT => Some(ItemKind::Constant),
+        MACRO_DEF | MACRO_RULES => Some(ItemKind::Macro),
+        ENUM | FN | IMPL | MACRO_CALL | MODULE | TRAIT | TYPE_ALIAS | UNION => {
+            Some(ItemKind::Other)
+        }
+        _ => None,
+    }
+}
+
+const fn extent_of(kind: SyntaxKind) -> Option<Extent> {
+    match kind {
+        CLOSURE_EXPR | ENUM | FN | IF_EXPR | IMPL | MATCH_ARM | STMT_LIST | STRUCT | TRAIT
+        | TYPE_ALIAS | UNION | WHILE_EXPR => Some(Extent::Inside),
+        FOR_EXPR => Some(Extent::Body),
+        LET_EXPR | LET_STMT => Some(Extent::Below),
         _ => None,
     }
 }
@@ -78,6 +105,9 @@ pub fn read<'t>(
         open: Vec::new(),
         paths: Vec::new(),
         trail: Vec::new(),
+        marks: Marks::default(),
+        is_shown: false,
+        is_unnamed: false,
         refused: None,
     };
     walk.run();
@@ -119,6 +149,8 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
             && let Some(Frame::Anchor { is_cast }) = self.open.last_mut()
         {
             *is_cast = true;
+        } else if kind == T![else] && self.above(1) == IF_EXPR {
+            self.marks.start_other(self.draft);
         }
     }
 
@@ -156,6 +188,7 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
 
     fn enter(&mut self, kind: SyntaxKind) {
         let parent = self.above(1);
+        self.mark(kind, parent);
         let frame = match kind {
             USE if holds_items(parent) => {
                 self.import();
@@ -169,15 +202,22 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
                 self.module();
                 Frame::Module { start: self.at }
             }
-            VISIBILITY | USE_TREE => return self.skip(),
+            VISIBILITY => {
+                let is_own = self.tokens.kind(self.at + 1) == T!['(']
+                    && self.tokens.kind(self.at + 2) == T![self];
+                self.is_shown |= !is_own;
+                return self.skip();
+            }
+            USE_TREE => return self.skip(),
             ATTR if !attributes::is_valued(self.tokens, self.at) => {
+                if attributes::is_test(self.tokens, attributes::meta_of(self.tokens, self.at)) {
+                    self.mark_test(self.open.len().saturating_sub(1));
+                }
                 attributes::read(self.tokens, self.at, self.draft);
                 return self.skip();
             }
-            NAME if holds_items(self.above(2)) => {
-                if let Some(meaning) = meaning_of(parent) {
-                    self.draft.bind(self.tokens.text(self.at), meaning);
-                }
+            NAME => {
+                self.name(parent);
                 Frame::Plain(kind)
             }
             STMT_LIST => Frame::Scope {
@@ -220,6 +260,61 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
             Some(Frame::Scope { outer, .. }) => self.draft.leave(outer),
             _ => {}
         }
+        self.marks.close(self.open.len(), self.draft);
+    }
+
+    fn mark(&mut self, kind: SyntaxKind, parent: SyntaxKind) {
+        let depth = self.open.len();
+        if let Some(extent) = extent_of(kind) {
+            self.marks.open(depth, extent, self.draft);
+        } else if kind == BLOCK_EXPR && parent == FOR_EXPR {
+            self.marks.start_body(self.draft);
+        }
+        if kind != ATTR && (holds_items(parent) || parent == EXTERN_ITEM_LIST) {
+            self.start_listed(kind, depth);
+        }
+    }
+
+    fn start_listed(&mut self, kind: SyntaxKind, depth: usize) {
+        self.is_shown = false;
+        self.is_unnamed = false;
+        let (mut is_test, mut is_exported) = (false, false);
+        for meta in attributes::metas(self.tokens, self.at, attributes::Side::Outer) {
+            is_test |= attributes::is_test(self.tokens, meta);
+            is_exported |= attributes::is_macro_export(self.tokens, meta);
+        }
+        if is_test {
+            self.mark_test(depth);
+        }
+        let is_file = kind == MODULE && self.declared_file().is_some();
+        if let Some(item) = item_of(kind).filter(|_| !is_file && self.draft.starts_item()) {
+            self.marks.open(depth, Extent::Inside, self.draft);
+            self.draft.add_item(item, is_exported);
+            self.is_unnamed = !matches!(kind, IMPL | MACRO_CALL);
+        }
+    }
+
+    fn mark_test(&mut self, depth: usize) {
+        self.marks.open(depth, Extent::Same, self.draft);
+        self.draft.place.is_test = true;
+    }
+
+    fn name(&mut self, parent: SyntaxKind) {
+        let name = self.tokens.text(self.at);
+        if matches!(parent, IDENT_PAT | TYPE_PARAM | CONST_PARAM) {
+            if parent == IDENT_PAT {
+                self.draft.use_name(name, UseKind::Pattern);
+            }
+            self.marks.bind(name, self.draft);
+        } else if item_of(parent).is_some() {
+            if let Some(meaning) = meaning_of(parent).filter(|_| holds_items(self.above(2))) {
+                self.draft.bind(name, meaning, self.is_shown);
+            }
+            if self.is_unnamed {
+                self.draft.name_item(name, self.is_shown);
+            }
+            self.is_unnamed = false;
+        }
     }
 
     fn is_cast_to(&self) -> bool {
@@ -248,6 +343,14 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
             };
             self.draft.mention(written, End::Item);
         }
+        if let [name] = self.trail[path.base..] {
+            let kind = if self.above(1) == MACRO_CALL {
+                UseKind::Macro
+            } else {
+                UseKind::Name
+            };
+            self.draft.use_name(name, kind);
+        }
         self.trail.truncate(path.base);
     }
 
@@ -269,16 +372,20 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
         }
     }
 
-    fn module(&mut self) {
+    fn declared_file(&self) -> Option<(usize, bool)> {
         let Head {
             keyword,
             is_private,
         } = self.head(self.at);
         let is_unsafe = self.tokens.kind(keyword) == T![unsafe];
         let name = keyword + if is_unsafe { 2 } else { 1 };
-        if self.tokens.kind(name + 1) == T!['{'] {
+        (self.tokens.kind(name + 1) != T!['{']).then_some((name, is_private))
+    }
+
+    fn module(&mut self) {
+        let Some((name, is_private)) = self.declared_file() else {
             return;
-        }
+        };
         let metas = attributes::metas(self.tokens, self.at, attributes::Side::Outer);
         let candidates = attributes::candidates(self.tokens, metas);
         self.draft
@@ -309,7 +416,7 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
         };
         let is_renamed = self.tokens.kind(named + 1) == T![as];
         let bound = named + if is_renamed { 2 } else { 0 };
-        self.draft.bind(self.tokens.text(bound), meaning);
+        self.draft.bind(self.tokens.text(bound), meaning, false);
     }
 
     fn import(&mut self) {

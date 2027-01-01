@@ -1,7 +1,7 @@
 use ra_ap_parser::SyntaxKind::IDENT;
 use ra_ap_parser::T;
 
-use super::file::{Draft, ImportId, Meaning, Path};
+use super::file::{Draft, ImportId, ImportKind, Meaning, Path};
 use super::tokens::{Tokens, is_segment};
 
 #[derive(Clone, Copy)]
@@ -61,7 +61,7 @@ fn tree_end(tokens: &Tokens<'_>, start: usize) -> Option<usize> {
     Some(start + 1)
 }
 
-impl UseTree<'_, '_> {
+impl<'t> UseTree<'_, 't> {
     fn tree(&mut self, is_global: bool, start: usize) {
         let first = self.tokens.after_root(start);
         self.leaves(is_global || first != start, first, None);
@@ -70,7 +70,7 @@ impl UseTree<'_, '_> {
     fn leaves(&mut self, is_global: bool, at: usize, start: Option<usize>) {
         let kind = self.tokens.kind(at);
         if kind == T![*] {
-            let import = self.leaf(is_global, start.unwrap_or(at), true);
+            let import = self.leaf(is_global, start.unwrap_or(at), ImportKind::Glob);
             if self.usage.is_bound {
                 self.draft.bind_glob(import);
             }
@@ -93,14 +93,15 @@ impl UseTree<'_, '_> {
             if !is_the_module {
                 self.trail.push(self.tokens.text(at));
             }
-            let import = self.leaf(is_global, start.unwrap_or(at), false);
             let bound = if self.tokens.kind(at + 1) == T![as] {
-                Some(self.tokens.text(at + 2))
+                self.tokens.text(at + 2)
             } else {
-                self.trail.last().copied()
+                self.trail.last().copied().unwrap_or_default()
             };
-            if let Some(bound) = bound.filter(|_| self.usage.is_bound) {
-                self.draft.bind(bound, Meaning::Import(import));
+            let kind = ImportKind::Named(bound);
+            let import = self.leaf(is_global, start.unwrap_or(at), kind);
+            if self.usage.is_bound {
+                self.draft.bind(bound, Meaning::Import(import), false);
             }
             if !is_the_module {
                 self.trail.pop();
@@ -108,12 +109,12 @@ impl UseTree<'_, '_> {
         }
     }
 
-    fn leaf(&mut self, is_global: bool, start: usize, is_glob: bool) -> ImportId {
+    fn leaf(&mut self, is_global: bool, start: usize, kind: ImportKind<'t>) -> ImportId {
         let path = Path {
             is_global,
             names: self.trail.iter().copied(),
             offset: self.tokens.start(start),
         };
-        self.draft.import(path, self.usage.is_public, is_glob)
+        self.draft.import(path, self.usage.is_public, kind)
     }
 }

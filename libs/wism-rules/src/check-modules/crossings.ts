@@ -1,5 +1,5 @@
 import { below, hasExtension, joinAll } from "@r_masseater/quinvaro";
-import { Array as Arr, Option, String as Str, pipe } from "effect";
+import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
 
 import type { Edge, Graph } from "#/graph.ts";
 import { SOURCE_EXTENSIONS, isIndexFile, modulePathOf } from "#/kind/index.ts";
@@ -8,6 +8,7 @@ import type { Layout, ModuleTree } from "#/layout/index.ts";
 
 /** @hime5 wism-rules.crossings.ends */
 interface Ends {
+  readonly crate: string;
   readonly from: Option.Option<ModulePath>;
   readonly to: ModulePath;
   readonly nameOf: (path: ModulePath) => string;
@@ -32,10 +33,18 @@ export interface Crossing {
   readonly wildcardIn: Option.Option<string>;
 }
 
+type ModuleTarget = Extract<Edge["target"], { readonly type: "module" }>;
+
 const isScript = hasExtension(SOURCE_EXTENSIONS.typescript);
 
 const directoryAt = (root: string, path: ModulePath): string =>
   joinAll(Arr.filter([root, ...path], Str.isNonEmpty));
+
+const isWildcard = ({ names }: Edge): boolean =>
+  pipe(
+    names,
+    Arr.some(({ name, as }) => name === "*" && Predicate.isNotUndefined(as)),
+  );
 
 const scriptEnds =
   (edge: Edge, file: string): Reached["endsIn"] =>
@@ -45,12 +54,13 @@ const scriptEnds =
       below(root)(file),
       Option.filter(isScript),
       Option.map((inner) => ({
+        crate: "",
         from: pipe(from, Option.map(modulePathOf)),
         to: modulePathOf(inner),
         nameOf: (path) => directoryAt(root, path),
         wildcardIn: pipe(
           from,
-          Option.filter((path) => edge.wildcard && isIndexFile(path)),
+          Option.filter((path) => isWildcard(edge) && isIndexFile(path)),
           Option.as("entry file"),
         ),
       })),
@@ -58,41 +68,39 @@ const scriptEnds =
   };
 
 const rustEnds =
-  (edge: Edge, file: string, modules: Graph["modules"]): Reached["endsIn"] =>
+  (edge: Edge, file: string, { crate, from, module }: ModuleTarget): Reached["endsIn"] =>
   ({ root }) => {
-    const moduleOf = (path: string): Option.Option<ModulePath> =>
+    const isChecked = (path: string): boolean =>
       pipe(
         below(root)(path),
-        Option.filter((inner) => !Str.startsWith("bin/")(inner)),
-        Option.flatMap(() => Option.fromUndefinedOr(modules[path])),
+        Option.exists((inner) => !Str.startsWith("bin/")(inner)),
       );
-    return pipe(
-      Option.all({ from: moduleOf(edge.from), to: moduleOf(file) }),
-      Option.map(({ from, to }) => ({
+    return Option.liftPredicate(
+      {
+        crate,
         from: Option.some(from),
-        to,
-        nameOf: (path) => `crate::${Arr.join(path, "::")}`,
+        to: module,
+        nameOf: (path: ModulePath) => `crate::${Arr.join(path, "::")}`,
         wildcardIn: pipe(
           Option.some("module"),
-          Option.filter(() => edge.wildcard),
+          Option.filter(() => isWildcard(edge)),
         ),
-      })),
+      },
+      () => isChecked(edge.from) && isChecked(file),
     );
   };
 
-const reachedBy =
-  (modules: Graph["modules"]) =>
-  (edge: Edge): Option.Option<Reached> => {
-    const { target } = edge;
-    if (target.type === "file") {
-      const { value: file } = target;
-      return Option.some({ language: "typescript", file, endsIn: scriptEnds(edge, file) });
-    }
-    return pipe(
-      Option.fromUndefinedOr(target.file),
-      Option.map((file) => ({ language: "rust", file, endsIn: rustEnds(edge, file, modules) })),
-    );
-  };
+const reachedBy = (edge: Edge): Option.Option<Reached> => {
+  const { target } = edge;
+  if (target.type === "file") {
+    const { value: file } = target;
+    return Option.some({ language: "typescript", file, endsIn: scriptEnds(edge, file) });
+  }
+  return pipe(
+    Option.fromUndefinedOr(target.file),
+    Option.map((file) => ({ language: "rust", file, endsIn: rustEnds(edge, file, target) })),
+  );
+};
 
 const sharedPath = (left: ModulePath, right: ModulePath): ModulePath =>
   pipe(
@@ -103,7 +111,7 @@ const sharedPath = (left: ModulePath, right: ModulePath): ModulePath =>
 
 const crossingIn =
   (edge: Edge, { language, root }: ModuleTree) =>
-  ({ from, to, nameOf, wildcardIn }: Ends): Crossing => {
+  ({ crate, from, to, nameOf, wildcardIn }: Ends): Crossing => {
     const shared = sharedPath(
       Option.getOrElse(from, () => []),
       to,
@@ -112,7 +120,7 @@ const crossingIn =
     const directory = directoryAt(root, shared);
     return {
       edge,
-      scope: `${language} ${root} ${directory}`,
+      scope: Arr.join([language, root, directory, crate], " "),
       directory,
       source: pipe(from, Option.flatMap(Arr.get(shared.length))),
       entered,
@@ -122,15 +130,14 @@ const crossingIn =
   };
 
 export const crossingsOf =
-  ({ edges, modules }: Pick<Graph, "edges" | "modules">) =>
+  (edges: Graph["edges"]) =>
   (layout: Layout): readonly Crossing[] => {
     const linted = new Set(layout.files);
-    const reached = reachedBy(modules);
     return pipe(
       edges,
       Arr.flatMap((edge) =>
         pipe(
-          reached(edge),
+          reachedBy(edge),
           Option.filter(({ file }) => linted.has(file)),
           Option.map(({ language, file, endsIn }) => {
             const treesOf = layout.treesIn[language];

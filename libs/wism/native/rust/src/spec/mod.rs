@@ -1,6 +1,8 @@
 mod any_crate;
 mod attributes;
 mod declarations;
+mod edges;
+mod exports;
 mod imports;
 mod macros;
 mod modules;
@@ -8,37 +10,40 @@ mod packages;
 mod paths;
 
 use wism_fixture::{names, shown, sources};
+use wism_graph::{FileId, Source, Target};
 
-struct Graph {
-    edges: Vec<String>,
-    modules: Vec<String>,
-}
-
-fn graph(entries: &[(&str, &str)]) -> Graph {
-    let files = names(entries);
-    let read = crate::read(&sources(entries));
-    assert_eq!(read.problems, []);
-    let modules = read.modules.iter();
-    Graph {
-        edges: shown(&files, &read.edges),
-        modules: modules
-            .map(|module| format!("{} {}", files[module.file.index()], module.path))
-            .collect(),
-    }
-}
+const PROBE: &str = "\nfn probe() { self::probe; }\n";
 
 fn edges(entries: &[(&str, &str)]) -> Vec<String> {
-    graph(entries).edges
+    let read = crate::read(&sources(entries));
+    assert_eq!(read.problems, []);
+    shown(&names(entries), &read.edges)
 }
 
 fn modules(entries: &[(&str, &str)]) -> Vec<String> {
-    graph(entries).modules
+    let files = names(entries);
+    let probed: Vec<Source> = entries
+        .iter()
+        .enumerate()
+        .map(|(index, (path, text))| {
+            let probe = if crate::is_manifest(path) { "" } else { PROBE };
+            Source::new(FileId::new(index), *path, format!("{text}{probe}"))
+        })
+        .collect();
+    let edges = crate::read(&probed).edges.into_iter();
+    edges
+        .filter(|edge| edge.specifier == "self::probe")
+        .filter_map(|edge| match edge.target {
+            Target::Module { module, .. } => Some(format!("{} {module}", files[edge.from.index()])),
+            Target::File(_) => None,
+        })
+        .collect()
 }
 
 const USER: &str = "src/user.rs";
 
-fn from_user(text: &str) -> Vec<String> {
-    edges(&[
+fn from_tree(text: &str) -> [(&str, &str); 7] {
+    [
         ("Cargo.toml", ""),
         ("src/lib.rs", "mod a;\nmod b;\nmod user;\n"),
         (
@@ -49,10 +54,14 @@ fn from_user(text: &str) -> Vec<String> {
         ("src/b.rs", "pub mod run;\n"),
         ("src/b/run.rs", ""),
         (USER, text),
-    ])
-    .iter()
-    .filter_map(|edge| Some(edge.strip_prefix(USER)?.strip_prefix(':')?.to_owned()))
-    .collect()
+    ]
+}
+
+fn from_user(text: &str) -> Vec<String> {
+    edges(&from_tree(text))
+        .iter()
+        .filter_map(|edge| Some(edge.strip_prefix(USER)?.strip_prefix(':')?.to_owned()))
+        .collect()
 }
 
 fn assert_user(cases: &[(&str, &[&str])]) {

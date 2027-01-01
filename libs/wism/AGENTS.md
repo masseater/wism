@@ -7,4 +7,4 @@ This workspace is the linter for file structure and dependencies, and it holds n
 - Test how a source is read in `native/script/src/spec` and `native/rust/src/spec`, through the public function of that crate. `native/fixture` makes their files and prints edges.
 - Give Rust code tracing spans. When `OTEL_TRACES_EXPORTER=otlp` and `OTEL_EXPORTER_OTLP_ENDPOINT` are set, the spans go under the caller's trace.
 - Build the addon with `vp run native`. The tests depend on that task.
-- `test-plugin/` is a Rust rule that the tests build and load.
+- `test-plugin/` is a Rust rule that reports what it was given. A test builds it and compares that with what a TypeScript rule got.

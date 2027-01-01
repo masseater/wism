@@ -1,34 +1,48 @@
 import { stringWords, wordBytes, spanText, wordAt } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Option, Record as Rec, String as Str, pipe } from "effect";
 
-import type { Finding, Graph, GraphEdge, ImportTarget } from "#/rule/index.ts";
+import type { Finding, Graph, GraphEdge, ImportTarget, ImportedName } from "#/rule/index.ts";
 
 /** @hime5 wism.graph.header */
-const HEADER = { edges: 0, modules: 1, problems: 2, strings: 3 } as const;
+const HEADER = { edges: 0, names: 1, exports: 2, problems: 3, strings: 4 } as const;
 
 /** @hime5 wism.graph.header-words */
-const HEADER_WORDS = 4;
+const HEADER_WORDS = 5;
 
 /** @hime5 wism.graph.edge */
 const EDGE = {
   from: 0,
   kind: 1,
   target: 2,
-  file: 3,
-  specifier: 4,
-  line: 5,
-  column: 6,
-  wildcard: 7,
+  crate: 3,
+  inside: 4,
+  item: 5,
+  file: 6,
+  specifier: 7,
+  line: 8,
+  column: 9,
+  test: 10,
+  names: 11,
+  count: 12,
 } as const;
 
 /** @hime5 wism.graph.edge-words */
-const EDGE_WORDS = 8;
+const EDGE_WORDS = 13;
 
-/** @hime5 wism.graph.module */
-const MODULE = { file: 0, name: 1 } as const;
+/** @hime5 wism.graph.name */
+const NAME = { name: 0, as: 1 } as const;
 
-/** @hime5 wism.graph.module-words */
-const MODULE_WORDS = 2;
+/** @hime5 wism.graph.name-words */
+const NAME_WORDS = 2;
+
+/** @hime5 wism.graph.export */
+const EXPORT = { file: 0, name: 1, component: 2 } as const;
+
+/** @hime5 wism.graph.export-words */
+const EXPORT_WORDS = 3;
+
+/** @hime5 wism.graph.none */
+const NONE = 4_294_967_295;
 
 /** @hime5 wism.graph.problem */
 const PROBLEM = { file: 0, rule: 1, line: 2, column: 3, message: 4 } as const;
@@ -45,8 +59,8 @@ const BYTE = 1;
 /** @hime5 wism.graph.module-kind */
 const MODULE_KIND = 1;
 
-/** @hime5 wism.graph.wildcard */
-const WILDCARD = 1;
+/** @hime5 wism.graph.in-test */
+const IN_TEST = 1;
 
 /** @hime5 wism.graph.module-separator */
 const MODULE_SEPARATOR = "::";
@@ -57,7 +71,7 @@ const MODULE_SEPARATOR = "::";
  */
 export interface Collected {
   readonly edges: Graph["edges"];
-  readonly modules: Graph["modules"];
+  readonly exports: Graph["exports"];
   readonly problems: readonly Finding[];
 }
 
@@ -87,16 +101,6 @@ const stringsAt = (words: Uint32Array, spans: number): ((index: number) => strin
 const namesOf = (module: string): readonly string[] =>
   pipe(module, Str.split(MODULE_SEPARATOR), Arr.filter(Str.isNonEmpty));
 
-const targetOf = (kind: number, value: string, file: Option.Option<string>): ImportTarget => {
-  if (kind !== MODULE_KIND) {
-    return { type: "file", value };
-  }
-  return Option.match(file, {
-    onNone: () => ({ type: "module", value: namesOf(value) }),
-    onSome: (found) => ({ type: "module", value: namesOf(value), file: found }),
-  });
-};
-
 /** @hime5 wism.graph.reader */
 interface Reader {
   readonly word: (at: number) => number;
@@ -104,21 +108,61 @@ interface Reader {
   readonly file: (at: number) => Option.Option<string>;
 }
 
-const edgeAt =
+const targetAt =
   ({ word, text, file }: Reader) =>
-  (row: number): GraphEdge => ({
-    from: Option.getOrElse(file(row + EDGE.from), () => ""),
-    specifier: text(row + EDGE.specifier),
-    target: targetOf(word(row + EDGE.kind), text(row + EDGE.target), file(row + EDGE.file)),
-    line: word(row + EDGE.line),
-    column: word(row + EDGE.column),
-    wildcard: word(row + EDGE.wildcard) === WILDCARD,
-  });
+  (row: number): ImportTarget => {
+    if (word(row + EDGE.kind) !== MODULE_KIND) {
+      return { type: "file", value: text(row + EDGE.target) };
+    }
+    const target = {
+      type: "module",
+      crate: text(row + EDGE.crate),
+      from: namesOf(text(row + EDGE.inside)),
+      module: namesOf(text(row + EDGE.target)),
+      item: namesOf(text(row + EDGE.item)),
+    } as const;
+    return Option.match(file(row + EDGE.file), {
+      onNone: () => target,
+      onSome: (found) => ({ ...target, file: found }),
+    });
+  };
 
-const moduleAt =
-  ({ text, file }: Reader) =>
-  (row: number): Option.Option<readonly [string, readonly string[]]> =>
-    Option.map(file(row + MODULE.file), (path) => [path, namesOf(text(row + MODULE.name))]);
+const nameAt =
+  ({ word, text }: Reader) =>
+  (row: number): ImportedName => {
+    const name = text(row + NAME.name);
+    if (word(row + NAME.as) === NONE) {
+      return { name };
+    }
+    return { name, as: text(row + NAME.as) };
+  };
+
+const edgeAt =
+  (reader: Reader, names: readonly ImportedName[]) =>
+  (row: number): GraphEdge => {
+    const { word, text, file } = reader;
+    const start = word(row + EDGE.names);
+    return {
+      from: Option.getOrElse(file(row + EDGE.from), () => ""),
+      specifier: text(row + EDGE.specifier),
+      target: targetAt(reader)(row),
+      line: word(row + EDGE.line),
+      column: word(row + EDGE.column),
+      names: names.slice(start, start + word(row + EDGE.count)),
+      isTest: word(row + EDGE.test) === IN_TEST,
+    };
+  };
+
+const exportsIn =
+  ({ word, text, file }: Reader) =>
+  (table: Table): Graph["exports"] =>
+    pipe(
+      rowsOf(table),
+      Arr.groupBy((row) => Option.getOrElse(file(row + EXPORT.file), () => "")),
+      Rec.map(
+        Rec.fromIterableWith((row) => [text(row + EXPORT.name), word(row + EXPORT.component)]),
+      ),
+    );
 
 const problemAt =
   ({ word, text }: Reader) =>
@@ -136,17 +180,19 @@ export const decodeGraph =
   (words: Uint32Array): Collected => {
     const word = wordAt(words);
     const edges = { start: HEADER_WORDS, count: word(HEADER.edges), width: EDGE_WORDS };
-    const modules = { start: endOf(edges), count: word(HEADER.modules), width: MODULE_WORDS };
-    const problems = { start: endOf(modules), count: word(HEADER.problems), width: PROBLEM_WORDS };
+    const names = { start: endOf(edges), count: word(HEADER.names), width: NAME_WORDS };
+    const exports = { start: endOf(names), count: word(HEADER.exports), width: EXPORT_WORDS };
+    const problems = { start: endOf(exports), count: word(HEADER.problems), width: PROBLEM_WORDS };
     const strings = stringsAt(words, endOf(problems));
     const reader: Reader = {
       word,
       text: (at) => strings(word(at)),
       file: (at) => Arr.get(files, word(at)),
     };
+    const taken = pipe(rowsOf(names), Arr.map(nameAt(reader)));
     return {
-      edges: pipe(rowsOf(edges), Arr.map(edgeAt(reader))),
-      modules: pipe(rowsOf(modules), Arr.map(moduleAt(reader)), Arr.getSomes, Rec.fromEntries),
+      edges: pipe(rowsOf(edges), Arr.map(edgeAt(reader, taken))),
+      exports: exportsIn(reader)(exports),
       problems: pipe(rowsOf(problems), Arr.map(problemAt(reader))),
     };
   };

@@ -4,13 +4,13 @@ use std::path::Path;
 
 use rayon::prelude::*;
 use tracing::{Span, info_span};
-use wism_graph::{Edge, FileId, FileModule, Problem, Source};
+use wism_graph::{Edge, Export, FileId, Problem, Source};
 use wism_script::{ScriptReader, Scripts};
 
 #[derive(Debug, Default)]
 pub struct Collected {
     pub edges: Vec<Edge>,
-    pub modules: Vec<FileModule>,
+    pub exports: Vec<Export>,
     pub problems: Vec<Problem>,
 }
 
@@ -58,13 +58,14 @@ fn load_all(root: &Path, files: &[String]) -> Vec<Loaded> {
 }
 
 pub fn collect(root: &Path, files: &[String]) -> Collected {
-    let mut edges = Vec::new();
+    let (mut edges, mut exports) = (Vec::new(), Vec::new());
     let mut sources = Vec::new();
     let mut problems = BTreeSet::new();
     for loaded in load_all(root, files) {
         match loaded {
             Loaded::Script(read) => {
                 edges.extend(read.edges);
+                exports.extend(read.exports);
                 problems.extend(read.problems);
             }
             Loaded::Rust(source) => sources.push(source),
@@ -76,10 +77,12 @@ pub fn collect(root: &Path, files: &[String]) -> Collected {
     let rust = wism_rust::read(&sources);
     edges.extend(rust.edges);
     edges.sort_by_key(|edge| edge.from);
+    exports.extend(rust.exports);
+    exports.sort_by_key(|export| export.file);
     problems.extend(rust.problems);
     Collected {
         edges,
-        modules: rust.modules,
+        exports,
         problems: problems.into_iter().collect(),
     }
 }
@@ -111,9 +114,12 @@ mod tests {
             ),
             (
                 "libs/kit/src/entities/job/index.ts",
-                "import { run } from \"../../features/run-kit/index.ts\";\n",
+                "import { run } from \"../../features/run-kit/index.ts\";\nexport const job = 1;\n",
             ),
-            ("crates/core/src/app.rs", "use crate::entities;\n"),
+            (
+                "crates/core/src/app.rs",
+                "use crate::entities;\npub fn run() {}\npub fn stop() {}\n",
+            ),
             ("crates/core/Cargo.toml", ""),
             ("libs/kit/src/features/run-kit/index.ts", ""),
             ("notes.txt", "import \"./y.ts\";\n"),
@@ -130,17 +136,16 @@ mod tests {
                 "tools/loose.rs:1:5 x::y @ tools/loose.rs",
             ]
         );
-        let modules: Vec<String> = found
-            .modules
-            .iter()
-            .map(|module| format!("{} {}", paths[module.file.index()], module.path))
+        let exports = found.exports.iter();
+        let exports: Vec<String> = exports
+            .map(|one| format!("{} {} {}", paths[one.file.index()], one.name, one.component))
             .collect();
         assert_eq!(
-            modules,
+            exports,
             [
-                "crates/core/src/entities/note.rs entities::note",
-                "crates/core/src/app.rs app",
-                "tools/loose.rs ",
+                "libs/kit/src/entities/job/index.ts job 0",
+                "crates/core/src/app.rs run 0",
+                "crates/core/src/app.rs stop 1",
             ]
         );
         assert_eq!(found.problems, []);

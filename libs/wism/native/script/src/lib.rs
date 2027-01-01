@@ -3,6 +3,8 @@ mod requests;
 mod resolve;
 #[cfg(test)]
 mod spec;
+mod statements;
+mod symbols;
 
 pub use reader::{Reading, ScriptReader};
 pub use resolve::Scripts;

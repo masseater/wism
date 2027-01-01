@@ -251,8 +251,8 @@ fn reports_a_broken_configuration_at_its_own_place() {
         ("lib/tsconfig.json", "{ \"extends\": \"../base.json\" }\n"),
     ]);
     let places = |path: &str, text: &str| -> Vec<String> {
-        let (_, problems) = read_at(checkout.root(), &[(path, text)]);
-        let problems = problems.iter();
+        let read = read_at(checkout.root(), &[(path, text)]);
+        let problems = read.problems.iter();
         problems
             .map(|problem| format!("{}:{}", problem.path, problem.at.line))
             .collect()

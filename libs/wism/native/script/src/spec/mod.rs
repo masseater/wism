@@ -1,34 +1,42 @@
 mod resolving;
 mod scripts;
+mod symbols;
 
 use std::path::Path;
 
-use crate::{Scripts, reads};
+use crate::{Reading, Scripts, reads};
 use wism_fixture::{Checkout, names, shown, sources};
 use wism_graph::Problem;
 
-fn read_at(root: &Path, entries: &[(&str, &str)]) -> (Vec<String>, Vec<Problem>) {
+fn read_at(root: &Path, entries: &[(&str, &str)]) -> Reading {
     let scripts = Scripts::new(root);
     let mut reader = scripts.reader();
-    let (mut edges, mut problems) = (Vec::new(), Vec::new());
+    let mut all = Reading::default();
     for source in sources(entries) {
         if reads(source.path()) {
             let read = reader.read(&source);
-            edges.extend(read.edges);
-            problems.extend(read.problems);
+            all.edges.extend(read.edges);
+            all.exports.extend(read.exports);
+            all.problems.extend(read.problems);
         }
     }
-    (shown(&names(entries), &edges), problems)
+    all
+}
+
+fn read(entries: &[(&str, &str)]) -> Reading {
+    let read = read_at(Checkout::new(entries).root(), entries);
+    assert_eq!(read.problems, []);
+    read
 }
 
 fn problems(entries: &[(&str, &str)]) -> Vec<Problem> {
-    read_at(Checkout::new(entries).root(), entries).1
+    read_at(Checkout::new(entries).root(), entries).problems
 }
 
 fn edges_at(root: &Path, entries: &[(&str, &str)]) -> Vec<String> {
-    let (edges, problems) = read_at(root, entries);
-    assert_eq!(problems, []);
-    edges
+    let read = read_at(root, entries);
+    assert_eq!(read.problems, []);
+    shown(&names(entries), &read.edges)
 }
 
 fn edges(entries: &[(&str, &str)]) -> Vec<String> {

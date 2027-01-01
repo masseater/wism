@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use ra_ap_parser::SyntaxKind::{INNER_DOC_COMMENT, OUTER_DOC_COMMENT, STRING, TOMBSTONE};
 use ra_ap_parser::{Output, SyntaxKind, T, TopEntryPoint};
 
-use super::file::{Draft, End, Path};
+use super::file::{Draft, End, Path, UseKind};
 use super::tokens::{Tokens, is_segment, is_whole, value_of};
 use super::use_tree;
 
@@ -20,7 +20,7 @@ const COLONS: &str = "::";
 enum How {
     Code,
     Definition,
-    Attribute,
+    Attribute { names_items: bool },
 }
 
 pub struct Items {
@@ -57,11 +57,16 @@ pub fn read<'t>(tokens: &Tokens<'t>, open: usize, draft: &mut Draft<'t>) -> Vec<
     group.items
 }
 
-pub fn scan_attribute<'t>(tokens: &Tokens<'t>, open: usize, draft: &mut Draft<'t>) {
+pub fn scan_attribute<'t>(
+    tokens: &Tokens<'t>,
+    open: usize,
+    names_items: bool,
+    draft: &mut Draft<'t>,
+) {
     let mut group = Group {
         tokens,
         draft,
-        how: How::Attribute,
+        how: How::Attribute { names_items },
         items: Vec::new(),
     };
     group.scan(open);
@@ -139,7 +144,7 @@ impl Group<'_, '_> {
                 }
                 at = self.tokens.after(at);
             } else {
-                if self.how == How::Attribute && kind == STRING {
+                if kind == STRING {
                     self.text(at);
                 }
                 at += 1;
@@ -178,7 +183,11 @@ impl Group<'_, '_> {
         let is_variable = kind_before(1) == T![$] && self.tokens.kind(start) != T![crate];
         let is_continued = (follows_colons && !is_global) || is_variable;
         let end = self.tokens.path_end(start + 1);
-        if is_continued || end == start + 1 && !is_global {
+        if is_continued {
+            return end;
+        }
+        if end == start + 1 && !is_global {
+            self.name(start);
             return end;
         }
         let path = Path {
@@ -200,8 +209,34 @@ impl Group<'_, '_> {
         }
     }
 
+    fn name(&mut self, at: usize) {
+        let kind = |index: usize| self.tokens.kind(index);
+        let kind_before = |count: usize| at.checked_sub(count).map_or(TOMBSTONE, kind);
+        let is_attribute = matches!(self.how, How::Attribute { .. });
+        let is_member = kind_before(1) == T![.] && kind_before(2) != T![.];
+        let is_fragment = kind_before(1) == T![:] && kind_before(3) == T![$];
+        let is_key = kind(at + 1) == T![:] || is_attribute && kind(at + 1) == T![=];
+        let is_silent = self.how == How::Attribute { names_items: false };
+        if is_member || is_fragment || is_key || is_silent {
+            return;
+        }
+        let is_called = kind(at + 1) == T![!] && kind(at + 2) != T![=];
+        let called = if is_called {
+            UseKind::Macro
+        } else {
+            UseKind::Name
+        };
+        self.draft.use_name(self.tokens.text(at), called);
+    }
+
     fn text(&mut self, at: usize) {
         let Cow::Borrowed(text) = value_of(self.tokens.text(at)) else {
+            return;
+        };
+        let How::Attribute { names_items } = self.how else {
+            for name in captured(text) {
+                self.draft.use_name(name, UseKind::Name);
+            }
             return;
         };
         if let Some((is_global, names)) = path_of(text) {
@@ -212,8 +247,19 @@ impl Group<'_, '_> {
                 offset,
             };
             self.draft.mention(path, End::Anything);
+        } else if names_items {
+            self.draft.use_name(text, UseKind::Name);
         }
     }
+}
+
+fn captured(text: &str) -> impl Iterator<Item = &str> {
+    let unescaped = text.split("{{");
+    let placed = unescaped.flat_map(|part| part.split('{').skip(1));
+    placed.filter_map(|after| {
+        let end = after.find(['}', ':'])?;
+        Some(after[..end].trim())
+    })
 }
 
 fn path_of(text: &str) -> Option<(bool, Vec<&str>)> {

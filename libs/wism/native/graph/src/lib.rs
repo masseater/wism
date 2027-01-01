@@ -1,9 +1,11 @@
+mod components;
 mod edge;
 mod position;
 mod problem;
 mod source;
 
-pub use edge::{Edge, FileModule, Target};
+pub use components::Components;
+pub use edge::{Edge, Export, Name, Target};
 pub use position::{Position, Positions};
 pub use problem::Problem;
 pub use source::{FileId, Source};

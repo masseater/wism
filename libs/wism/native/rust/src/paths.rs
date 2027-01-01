@@ -1,15 +1,12 @@
 use std::collections::{HashSet, VecDeque};
 
-use rayon::prelude::*;
-use wism_graph::{Edge, Target};
-
 use crate::modules::{Access, CodeFile, ImportSite, ModuleNode, Modules};
-use crate::syntax::{End, ImportId, Lead, Meaning, Mention, RustFile, Written};
+use crate::syntax::{End, Lead, Meaning, Mention, RustFile, Written};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Destination<'t> {
-    node: ModuleNode,
-    rest: Vec<&'t str>,
+pub struct Destination<'t> {
+    pub node: ModuleNode,
+    pub rest: Vec<&'t str>,
     entered: ModuleNode,
 }
 
@@ -28,6 +25,10 @@ impl<'t> Destination<'t> {
             rest: vec![name],
             entered: node,
         }
+    }
+
+    pub fn leaves(&self) -> bool {
+        self.node != self.entered
     }
 }
 
@@ -92,13 +93,13 @@ struct Sought<'t> {
     own: Option<ImportSite>,
 }
 
-struct Names<'t> {
+pub struct Names<'t> {
     modules: &'t Modules<'t>,
     settled: Vec<Looked<'t>>,
 }
 
 impl<'t> Names<'t> {
-    fn new(modules: &'t Modules<'t>, files: &'t [CodeFile<'t>]) -> Self {
+    pub fn new(modules: &'t Modules<'t>, files: &'t [CodeFile<'t>]) -> Self {
         let mut names = Self {
             modules,
             settled: vec![Looked::Waiting; modules.slots()],
@@ -144,27 +145,36 @@ impl<'t> Names<'t> {
         slot.map_or(&Looked::Outside, |slot| &self.settled[slot])
     }
 
-    fn import(&self, site: ImportSite) -> &[Destination<'t>] {
+    pub fn import(&self, site: ImportSite) -> &[Destination<'t>] {
         match self.settled(site) {
             Looked::Found(found) => found,
             Looked::Waiting | Looked::Outside | Looked::Missing => &[],
         }
     }
 
-    fn mention(
+    pub fn mention(
         &self,
         node: ModuleNode,
         code: &RustFile<'t>,
         mention: &Mention,
-    ) -> impl Iterator<Item = Destination<'t>> + use<'t> {
+    ) -> Vec<Destination<'t>> {
         let wanted = match mention.end {
             End::Item => Wanted::Item,
             End::Anything => Wanted::Anything,
         };
-        let is_rooted = mention.written.lead != Lead::Name;
         let looked = self.follow(node, code, &mention.written, wanted, None);
-        let found = looked.into_found().into_iter();
-        found.filter(move |reached| is_rooted || reached.node != reached.entered)
+        looked.into_found()
+    }
+
+    pub fn used(&self, node: ModuleNode, name: &'t str) -> Option<Vec<Destination<'t>>> {
+        let sought = Sought {
+            name,
+            wanted: Wanted::Item,
+            from: node,
+            own: None,
+        };
+        let looked = self.lexical(node, sought);
+        (looked != Looked::Missing).then(|| looked.into_found())
     }
 
     fn follow(
@@ -396,95 +406,4 @@ impl<'t> Names<'t> {
         }
         all
     }
-}
-
-struct Found<'t> {
-    written: &'t Written,
-    targets: Vec<Target>,
-    wildcard: bool,
-}
-
-struct Reader<'t> {
-    modules: &'t Modules<'t>,
-    names: Names<'t>,
-}
-
-impl<'t> Reader<'t> {
-    fn targets<'r>(&self, reached: impl Iterator<Item = &'r Destination<'t>>) -> Vec<Target>
-    where
-        't: 'r,
-    {
-        let mut targets = Vec::new();
-        for Destination { node, rest, .. } in reached {
-            let target = Target::Module {
-                path: self.modules.path_of(*node, rest),
-                file: self.modules.file(*node).map(|file| file.source.file()),
-            };
-            if !targets.contains(&target) {
-                targets.push(target);
-            }
-        }
-        targets
-    }
-
-    fn imports(&self, file: usize, code: &'t RustFile<'t>) -> impl Iterator<Item = Found<'t>> {
-        code.imports().map(move |(id, import): (ImportId, _)| {
-            let sites = self.modules.sites(file, id);
-            Found {
-                written: &import.written,
-                targets: self.targets(sites.flat_map(|site| self.names.import(site))),
-                wildcard: import.is_glob && import.is_public,
-            }
-        })
-    }
-
-    fn mentions(&self, file: usize, code: &'t RustFile<'t>) -> impl Iterator<Item = Found<'t>> {
-        code.mentions().iter().map(move |mention| {
-            let nodes = self.modules.nodes_of(file, mention.written.scope);
-            let reached: Vec<Destination<'t>> = nodes
-                .flat_map(|node| self.names.mention(node, code, mention))
-                .collect();
-            Found {
-                written: &mention.written,
-                targets: self.targets(reached.iter()),
-                wildcard: false,
-            }
-        })
-    }
-
-    fn edges(&self, file: usize, read: &'t CodeFile<'t>) -> Vec<Edge> {
-        let CodeFile { source, code } = read;
-        let imports = self.imports(file, code);
-        let mut found: Vec<Found<'t>> = imports.chain(self.mentions(file, code)).collect();
-        found.sort_by_key(|found| found.written.offset);
-        let positions = source.positions();
-        let mut edges = Vec::new();
-        for Found {
-            written,
-            targets,
-            wildcard,
-        } in found
-        {
-            edges.extend(targets.into_iter().map(|target| Edge {
-                from: source.file(),
-                specifier: code.specifier(written),
-                target,
-                at: positions.at(written.offset),
-                wildcard,
-            }));
-        }
-        edges
-    }
-}
-
-pub fn edges<'t>(modules: &'t Modules<'t>, files: &'t [CodeFile<'t>]) -> Vec<Edge> {
-    let reader = Reader {
-        modules,
-        names: Names::new(modules, files),
-    };
-    files
-        .par_iter()
-        .enumerate()
-        .flat_map_iter(|(file, read)| reader.edges(file, read))
-        .collect()
 }

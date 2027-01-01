@@ -1,14 +1,15 @@
 use std::collections::HashMap;
 
 use oxc_allocator::Allocator;
-use wism_graph::{Edge, Problem, Source, Target};
+use wism_graph::{Edge, Export, Problem, Source, Target};
 
-use crate::requests::{Form, Request, requests};
+use crate::requests::{self, Form, Read, Request};
 use crate::resolve::{Configuration, Destination, Scripts};
 
 #[derive(Debug, Default)]
 pub struct Reading {
     pub edges: Vec<Edge>,
+    pub exports: Vec<Export>,
     pub problems: Vec<Problem>,
 }
 
@@ -46,7 +47,7 @@ impl ScriptReader<'_> {
     }
 
     pub fn read(&mut self, source: &Source) -> Reading {
-        let requests = match requests(&mut self.allocator, source) {
+        let Read { requests, exports } = match requests::read(&mut self.allocator, source) {
             Ok(found) => found,
             Err(problem) => {
                 return Reading {
@@ -55,8 +56,17 @@ impl ScriptReader<'_> {
                 };
             }
         };
+        let exports = exports.into_iter().map(|export| Export {
+            file: source.file(),
+            name: export.name,
+            component: export.component,
+        });
+        let mut read = Reading {
+            exports: exports.collect(),
+            ..Reading::default()
+        };
         if requests.is_empty() {
-            return Reading::default();
+            return read;
         }
         let path = source.path();
         let file = self.scripts.at(path);
@@ -64,14 +74,11 @@ impl ScriptReader<'_> {
         let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
         self.enter(folder, configuration);
         let positions = source.positions();
-        let mut read = Reading {
-            problems,
-            ..Reading::default()
-        };
+        read.problems = problems;
         for Request {
             specifier,
             offset,
-            wildcard,
+            names,
             form,
         } in requests
         {
@@ -88,7 +95,8 @@ impl ScriptReader<'_> {
                 Destination::File(target) => read.edges.push(Edge {
                     from: source.file(),
                     at: positions.at(offset),
-                    wildcard,
+                    names,
+                    is_test: false,
                     specifier,
                     target: Target::File(target),
                 }),

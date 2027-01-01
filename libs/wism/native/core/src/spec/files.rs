@@ -1,6 +1,6 @@
 use wism_fixture::{Checkout, names};
 
-use super::{Graph, graph, modules};
+use super::{Graph, graph};
 use crate::collect::collect;
 
 #[test]
@@ -18,9 +18,10 @@ fn reads_a_file_by_its_name_alone() {
     for name in ["x.json", "x.ts.txt", "ts", "x.vue"] {
         assert_eq!(graph(&[("a.js", ""), (name, script)]), Graph::default());
     }
+    let code = "fn f() { self::a::b(); }\n";
     assert_eq!(
-        modules(&[("X.RS", ""), ("x.rs.txt", ""), ("rs", "")]),
-        ["X.RS "]
+        graph(&[("X.RS", code), ("x.rs.txt", code), ("rs", code)]).edges,
+        ["X.RS:1:10 a::b @ X.RS"]
     );
     assert_eq!(
         graph(&[
@@ -50,11 +51,6 @@ fn counts_a_place_after_the_mark_and_in_utf16_units() {
                 "a.ts:1:18 b.ts".to_owned(),
                 "b.rs:1:22 c::go @ c.rs".to_owned(),
             ],
-            modules: vec![
-                "b.rs ".to_owned(),
-                "b/c.rs ".to_owned(),
-                "c.rs c".to_owned(),
-            ],
             problems: Vec::new(),
         }
     );
@@ -77,12 +73,12 @@ fn hands_over_the_words_of_the_whole_graph() {
         ("a.ts", "import \"./b.ts\";\nimport \"./c.ts\";\n"),
         ("b.ts", ""),
         ("c.ts", "const = ;\n"),
-        ("src/a.rs", ""),
+        ("src/a.rs", "pub fn a() {}\n"),
     ];
     let checkout = Checkout::new(&entries);
     let files = names(&entries);
     let words = crate::graph(checkout.root(), &files);
-    assert_eq!(words[..3], [2, 1, 1]);
+    assert_eq!(words[..4], [2, 0, 1, 1]);
     assert_eq!(
         words,
         crate::transfer::encode(&collect(checkout.root(), &files))

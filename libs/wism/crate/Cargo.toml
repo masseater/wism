@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 serde.workspace = true
-serde_json = "=1.0.158"
+serde_json.workspace = true
 vpa-lintframe.workspace = true
 
 [lints]

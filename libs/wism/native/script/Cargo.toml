@@ -14,6 +14,7 @@ oxc_ast = "=0.165.1"
 oxc_ast_visit = "=0.165.1"
 oxc_parser = "=0.165.1"
 oxc_resolver = "=11.25.1"
+oxc_semantic = "=0.165.1"
 oxc_span = "=0.165.1"
 oxc_syntax = "=0.165.1"
 wism-graph.workspace = true

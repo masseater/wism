@@ -23,6 +23,7 @@ fn opens_the_file_that_a_path_attribute_names_from_the_folder_of_its_own() {
             "src/x/a.rs a",
             "src/x/b2.rs a::b",
             "src/x/c.rs a::c",
+            "src/x/c.rs c",
             "src/x/b.rs b",
             "src/x/d.rs d",
             "src/x/e.rs e",

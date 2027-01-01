@@ -102,6 +102,10 @@ impl Package {
         &self.dir
     }
 
+    pub fn library(&self) -> &str {
+        &self.library
+    }
+
     pub fn roots(&self, files: &[&str]) -> Vec<String> {
         let found = files
             .iter()

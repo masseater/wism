@@ -2,6 +2,7 @@ mod attributes;
 mod file;
 mod items;
 mod macros;
+mod marks;
 mod tokens;
 mod use_tree;
 
@@ -12,8 +13,8 @@ use ra_ap_parser::SyntaxKind::{FRONTMATTER, SHEBANG};
 use wism_graph::{Problem, Source};
 
 pub use file::{
-    Candidate, ChildFile, End, Import, ImportId, Lead, Meaning, Mention, RustFile, ScopeId,
-    ScopeKind, Written,
+    Candidate, ChildFile, End, Import, ImportId, ItemId, ItemKind, Lead, Meaning, Mention,
+    RustFile, ScopeId, ScopeKind, Use, UseKind, Written,
 };
 
 use file::Draft;
