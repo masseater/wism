@@ -1,1 +1,1 @@
-export { structure } from "./plugin.ts";
+export { colocation, structure } from "./plugin.ts";

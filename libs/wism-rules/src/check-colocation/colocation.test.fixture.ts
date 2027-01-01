@@ -1,0 +1,247 @@
+/** @hime5 wism-rules.test.colocation.expected */
+export interface Expected {
+  readonly rule: string;
+  readonly file: string;
+  readonly line: number;
+  readonly message: string;
+}
+
+/** @hime5 wism-rules.test.colocation.case */
+export interface Case {
+  readonly name: string;
+  readonly tree: Readonly<Record<string, string>>;
+  readonly expected: readonly Expected[];
+}
+
+/** @hime5 wism-rules.test.colocation.package */
+const PACKAGE = `{ "name": "kit", "imports": { "#/*": "./src/*" } }\n`;
+
+/** @hime5 wism-rules.test.colocation.crate */
+const CRATE = `[package]\nname = "scan"\n`;
+
+/** @hime5 wism-rules.test.colocation.command */
+const COMMAND = `import { run } from "../src/run/index.ts";\nrun();\n`;
+
+/** @hime5 wism-rules.test.colocation.run-entry */
+const RUN_ENTRY = `export { run } from "./run.ts";\n`;
+
+/** @hime5 wism-rules.test.colocation.declaring */
+const DECLARING =
+  "Move the declarations into a file of the module and only export them again here.";
+
+/** @hime5 wism-rules.test.colocation.cases */
+export const CASES: readonly Case[] = [
+  {
+    name: "accepts code that sits where it is used",
+    tree: {
+      "libs/kit/package.json": PACKAGE,
+      "libs/kit/bin/kit.ts": `import { run } from "../src/run/index.ts";\nimport { ask } from "../src/ask/index.ts";\nrun(ask());\n`,
+      "libs/kit/src/text.ts": "export const trim = (text) => text;\n",
+      "libs/kit/src/run/index.ts": RUN_ENTRY,
+      "libs/kit/src/run/run.ts": `import { trim } from "#/text.ts";\nimport { step } from "./step/index.ts";\nexport const run = () => trim(step());\n`,
+      "libs/kit/src/run/run.test.ts": `import { ANSWER } from "./run.test.fixture.ts";\nimport { run } from "./run.ts";\nrun(ANSWER);\n`,
+      "libs/kit/src/run/run.boundary.test.ts": `import { step } from "./step/index.ts";\nstep();\n`,
+      "libs/kit/src/run/run.test.fixture.ts": "export const ANSWER = 1;\n",
+      "libs/kit/src/run/step/index.ts": "export const step = () => 1;\n",
+      "libs/kit/src/ask/index.ts": `import { trim } from "#/text.ts";\nexport const ask = () => trim("");\n`,
+      "libs/kit/src/ask/skill.boundary.test.ts": `import { run } from "#/run/index.ts";\nrun();\n`,
+      "crates/core/Cargo.toml": CRATE,
+      "crates/core/src/lib.rs":
+        "mod parse;\nmod text;\nmod emit;\npub use parse::Token;\npub struct Own;\npub fn run() { emit::write(); text::trim(); }\n",
+      "crates/core/src/text.rs": "pub fn trim() {}\n",
+      "crates/core/src/emit.rs":
+        "use crate::Own;\npub fn write(_: Own) { crate::text::trim(); }\n\n#[cfg(test)]\nmod tests;\n",
+      "crates/core/src/emit/tests.rs": "use super::*;\n#[test]\nfn writes() { write(); }\n",
+      "crates/core/src/parse/mod.rs": "mod token;\npub use token::Token;\n",
+      "crates/core/src/parse/token.rs": "pub struct Token;\n",
+    },
+    expected: [],
+  },
+  {
+    name: "reports an entry file that declares beside other files",
+    tree: {
+      "libs/kit/package.json": PACKAGE,
+      "libs/kit/bin/kit.ts": COMMAND,
+      "libs/kit/src/run/index.ts": `import { step } from "./step.ts";\nexport type Run = () => void;\nexport const run = () => step();\n`,
+      "libs/kit/src/run/step.ts": "export const step = () => 1;\n",
+      "crates/core/Cargo.toml": CRATE,
+      "crates/core/src/lib.rs":
+        "mod parse;\nmod emit;\npub use parse::Token;\npub use emit::write;\n",
+      "crates/core/src/parse/mod.rs": "mod lex;\npub struct Token(lex::Lex);\n",
+      "crates/core/src/parse/lex.rs": "pub struct Lex;\n",
+      "crates/core/src/emit.rs": "mod text;\npub fn write() { text::trim(); }\n",
+      "crates/core/src/emit/text.rs": "pub fn trim() {}\n",
+    },
+    expected: [
+      {
+        rule: "structure/entry-reexport-only",
+        file: "crates/core/src/emit.rs",
+        line: 1,
+        message: `is the entry file of a module with other files, and declares write itself. ${DECLARING}`,
+      },
+      {
+        rule: "structure/entry-reexport-only",
+        file: "crates/core/src/parse/mod.rs",
+        line: 1,
+        message: `is the entry file of a module with other files, and declares Token itself. ${DECLARING}`,
+      },
+      {
+        rule: "structure/entry-reexport-only",
+        file: "libs/kit/src/run/index.ts",
+        line: 1,
+        message: `is the entry file of a module with other files, and declares Run, run itself. ${DECLARING}`,
+      },
+    ],
+  },
+  {
+    name: "reports an import of an entry file around the importing file",
+    tree: {
+      "libs/kit/package.json": PACKAGE,
+      "libs/kit/bin/kit.ts": `import { run } from "../src/index.ts";\nrun();\n`,
+      "libs/kit/src/index.ts": `export { run } from "./run/index.ts";\n`,
+      "libs/kit/src/run/index.ts": RUN_ENTRY,
+      "libs/kit/src/run/run.ts": `import type { Options } from "./options.ts";\nexport const run = () => 1;\n`,
+      "libs/kit/src/run/options.ts": `import { run } from "./index.ts";\nimport { run as whole } from "#/index.ts";\nexport type Options = [run, whole];\n`,
+      "libs/kit/src/run/options.test.ts": `import { run } from "./index.ts";\nrun();\n`,
+    },
+    expected: [
+      {
+        rule: "structure/no-ancestor-entry-import",
+        file: "libs/kit/src/run/options.ts",
+        line: 1,
+        message:
+          "imports libs/kit/src/run/index.ts, the entry file of a directory around this file. Import the file that declares what this one uses.",
+      },
+      {
+        rule: "structure/no-ancestor-entry-import",
+        file: "libs/kit/src/run/options.ts",
+        line: 2,
+        message:
+          "imports libs/kit/src/index.ts, the entry file of a directory around this file. Import the file that declares what this one uses.",
+      },
+    ],
+  },
+  {
+    name: "reports a module that only one other module uses, and not the ones that move along",
+    tree: {
+      "libs/kit/package.json": PACKAGE,
+      "libs/kit/bin/kit.ts": COMMAND,
+      "libs/kit/src/run/index.ts": RUN_ENTRY,
+      "libs/kit/src/run/run.ts": `import { parse } from "#/parse/index.ts";\nexport const run = () => parse();\n`,
+      "libs/kit/src/parse/index.ts": `export { lex as parse } from "./lex/index.ts";\n`,
+      "libs/kit/src/parse/lex/index.ts": "export const lex = () => 1;\n",
+      "libs/kit/src/ask/index.ts": "export const ask = () => 1;\n",
+      "libs/kit/src/ask/ask.test.ts": `import { lex } from "#/parse/index.ts";\nimport { ask } from "./index.ts";\nask(lex);\n`,
+    },
+    expected: [
+      {
+        rule: "structure/module-lca",
+        file: "libs/kit/src/parse/index.ts",
+        line: 1,
+        message:
+          "is the entry file of libs/kit/src/parse, used only inside libs/kit/src/run. Move the directory into libs/kit/src/run.",
+      },
+    ],
+  },
+  {
+    name: "reports code that only a deeper directory uses",
+    tree: {
+      "libs/kit/package.json": PACKAGE,
+      "libs/kit/bin/kit.ts": COMMAND,
+      "libs/kit/src/polyfill.ts": "globalThis.ready = true;\n",
+      "libs/kit/src/text.ts":
+        "export const trim = () => 1;\nexport const split = () => 1;\nexport interface Options {}\nexport const open = (options: Options) => options;\n",
+      "libs/kit/src/barrel.ts": `export * from "./text.ts";\n`,
+      "libs/kit/src/run/index.ts": RUN_ENTRY,
+      "libs/kit/src/run/run.ts": `import "#/polyfill.ts";\nimport * as text from "#/barrel.ts";\nimport type { Options } from "#/text.ts";\nexport const run = (options: Options) => text.trim(text.split(options));\n`,
+      "libs/kit/alchemy.run.ts": `import { open } from "./src/text.ts";\nopen({});\n`,
+      "crates/core/Cargo.toml": CRATE,
+      "crates/core/src/lib.rs": "mod parse;\nmod text;\npub use parse::Token;\n",
+      "crates/core/src/text.rs":
+        "pub fn trim() {}\n#[cfg(test)]\nmod tests { fn t() { super::trim(); } }\n",
+      "crates/core/src/parse/mod.rs": "mod token;\npub use token::Token;\n",
+      "crates/core/src/parse/token.rs": "use crate::text::trim;\npub struct Token;\n",
+    },
+    expected: [
+      {
+        rule: "structure/symbol-lca",
+        file: "crates/core/src/text.rs",
+        line: 1,
+        message: "declares trim, used only inside crates/core/src/parse. Move that code there.",
+      },
+      {
+        rule: "structure/symbol-lca",
+        file: "libs/kit/src/polyfill.ts",
+        line: 1,
+        message: "is used only inside libs/kit/src/run. Move it there.",
+      },
+      {
+        rule: "structure/symbol-lca",
+        file: "libs/kit/src/text.ts",
+        line: 1,
+        message: "declares split, trim, used only inside libs/kit/src/run. Move that code there.",
+      },
+    ],
+  },
+  {
+    name: "reports a file of exports that no code and no user holds together",
+    tree: {
+      "libs/kit/package.json": PACKAGE,
+      "libs/kit/bin/kit.ts": COMMAND,
+      "libs/kit/src/run/index.ts": RUN_ENTRY,
+      "libs/kit/src/run/run.ts": `import { LIMIT, NAME } from "./constants.ts";\nimport { ask } from "./ask.ts";\nexport const run = () => ask(NAME, LIMIT);\n`,
+      "libs/kit/src/run/ask.ts": `import { AGE } from "./constants.ts";\nexport const ask = () => AGE;\n`,
+      "libs/kit/src/run/constants.ts":
+        "const BASE = 1;\nexport const LIMIT = BASE;\nexport const NAME = 2;\nexport const AGE = 3;\nexport const UNUSED = 4;\n",
+    },
+    expected: [
+      {
+        rule: "structure/cohesive-exports",
+        file: "libs/kit/src/run/constants.ts",
+        line: 1,
+        message:
+          "declares groups that share neither code nor a file that uses them: AGE; LIMIT, NAME. Give each group a file of its own.",
+      },
+    ],
+  },
+  {
+    name: "reports tests and fixtures away from what they test",
+    tree: {
+      "libs/kit/package.json": PACKAGE,
+      "libs/kit/bin/kit.ts": COMMAND,
+      "libs/kit/bin/trim.ts": `import { trim } from "../src/text.ts";\ntrim();\n`,
+      "libs/kit/src/text.ts": "export const trim = () => 1;\n",
+      "libs/kit/src/run.test.ts": `import { trim } from "./text.ts";\nimport { run } from "./run/index.ts";\ntrim(run());\n`,
+      "libs/kit/src/step.test.ts": `import { run } from "./run/index.ts";\nrun();\n`,
+      "libs/kit/src/specs/step.test.tsx": `import { trim } from "../text.ts";\nimport { step } from "../run/index.ts";\nimport { VALUE } from "./values.test.fixture.ts";\nstep(trim(VALUE));\n`,
+      "libs/kit/src/specs/values.test.fixture.ts": "export const VALUE = 1;\n",
+      "libs/kit/src/specs/nothing.test.ts": "export {};\n",
+      "libs/kit/src/values.test.fixture.ts": "export const VALUE = 1;\n",
+      "libs/kit/src/run/index.ts": RUN_ENTRY,
+      "libs/kit/src/run/run.ts": `import { step } from "./step.ts";\nimport { trim } from "#/text.ts";\nexport const run = () => step(trim());\n`,
+      "libs/kit/src/run/step.ts": `import { trim } from "#/text.ts";\nexport const step = () => trim();\n`,
+      "libs/kit/src/run/run.test.ts": `import { VALUE } from "../values.test.fixture.ts";\nimport { run } from "./run.ts";\nrun(VALUE);\n`,
+      "libs/kit/src/run/step.test.ts": `import { VALUE } from "../values.test.fixture.ts";\nimport { step } from "./step.ts";\nstep(VALUE);\n`,
+    },
+    expected: [
+      {
+        rule: "structure/colocated-test",
+        file: "libs/kit/src/specs/step.test.tsx",
+        line: 1,
+        message: "tests only what libs/kit/src/run holds. Move it there.",
+      },
+      {
+        rule: "structure/colocated-test",
+        file: "libs/kit/src/step.test.ts",
+        line: 1,
+        message: "tests only what libs/kit/src/run holds. Move it there.",
+      },
+      {
+        rule: "structure/colocated-test",
+        file: "libs/kit/src/values.test.fixture.ts",
+        line: 1,
+        message: "is a fixture of the tests in libs/kit/src/run. Move it there.",
+      },
+    ],
+  },
+];

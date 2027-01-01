@@ -1,7 +1,9 @@
+import { once } from "@r_masseater/quinvaro";
 import { definePlugin, defineRule } from "@r_masseater/wism";
 import type { wism } from "@r_masseater/wism";
 import { Effect, Formatter, Option, Record as Rec, Result, Schema, Struct, pipe } from "effect";
 
+import { checkColocation } from "#/check-colocation/index.ts";
 import { checkModules } from "#/check-modules/index.ts";
 import { checkPlacement } from "#/check-placement/index.ts";
 import type { Finding } from "#/finding.ts";
@@ -16,17 +18,28 @@ type WismSettings = ReturnType<typeof wism>["settings"]["Type"];
 /** @hime5 wism-rules.plugin.name */
 const PLUGIN_NAME = "structure";
 
-/** @hime5 wism-rules.plugin.descriptions */
-const DESCRIPTIONS = {
+/** @hime5 wism-rules.plugin.structure-descriptions */
+const STRUCTURE = {
   placement: "Each file sits where its kind allows",
-  "layered-tree": "A module tree has no directory named after a layer",
+  "layered-tree": "A module tree has no directory named after a layer or a role",
   "outside-kinds": "Each TypeScript, JavaScript and Rust file is covered by a kind",
   "public-api": "Other modules are used through their entry file",
   "wildcard-export": "An entry file names what it exports",
   "module-cycle": "Modules of one directory do not import each other in a cycle",
 } as const;
 
-type RuleName = keyof typeof DESCRIPTIONS;
+/** @hime5 wism-rules.plugin.colocation-descriptions */
+const COLOCATION = {
+  "crowded-module": "A directory holds few files directly",
+  "entry-reexport-only": "The entry file of a module only exports again what its files declare",
+  "no-ancestor-entry-import": "No file imports the entry file of a directory around it",
+  "module-lca": "A module sits beside the code that uses it",
+  "symbol-lca": "A declaration sits in the directory that holds all its uses",
+  "cohesive-exports": "The exports of a file share code or a file that uses them",
+  "colocated-test": "A test sits beside what it tests",
+} as const;
+
+type Findings<Name extends string> = Readonly<Record<Name, readonly Finding[]>>;
 
 /** @hime5 wism-rules.plugin.structure-options */
 interface StructureOptions {
@@ -51,19 +64,28 @@ const kindsOf = (settings: Graph["settings"]): Result.Result<readonly Kind[], st
   );
 
 /** @hime5 wism-rules.plugin.analysis */
-type Analysis = Result.Result<Readonly<Record<RuleName, readonly Finding[]>>, string>;
+interface Analysis {
+  readonly structure: () => Findings<keyof typeof STRUCTURE>;
+  readonly colocation: () => Findings<keyof typeof COLOCATION>;
+}
 
-const analyze = (graph: Graph): Analysis =>
+const analyze = (graph: Graph): Result.Result<Analysis, string> =>
   pipe(
     kindsOf(graph.settings),
     Result.flatMap((kinds) => makeLayout(kinds)(graph.files)),
-    Result.map((layout) => ({ ...checkPlacement(layout), ...checkModules(graph)(layout) })),
+    Result.map((layout) => ({
+      structure: once(() => ({ ...checkPlacement(layout), ...checkModules(graph)(layout) })),
+      colocation: once(() => checkColocation(graph)(layout)),
+    })),
   );
 
 /** @hime5 wism-rules.plugin.analyses */
-const ANALYSES = new WeakMap<Graph["edges"], Analysis>();
+const ANALYSES = new WeakMap<Graph["edges"], ReturnType<typeof analyze>>();
 
-const ruleOf = (description: string, name: RuleName): ReturnType<typeof defineRule> =>
+const ruleOf = (
+  description: string,
+  findingsIn: (analysis: Analysis) => readonly Finding[],
+): ReturnType<typeof defineRule> =>
   defineRule({
     meta: { description },
     check: (context) =>
@@ -71,9 +93,9 @@ const ruleOf = (description: string, name: RuleName): ReturnType<typeof defineRu
         ANALYSES.getOrInsertComputed(context.edges, () => analyze(context)),
         {
           onFailure: Effect.fail,
-          onSuccess: (findings) =>
+          onSuccess: (analysis) =>
             Effect.sync(() => {
-              for (const finding of distinct(findings[name])) {
+              for (const finding of distinct(findingsIn(analysis))) {
                 context.report(finding);
               }
             }),
@@ -82,19 +104,37 @@ const ruleOf = (description: string, name: RuleName): ReturnType<typeof defineRu
   });
 
 /** @hime5 wism-rules.plugin.plugin */
-const PLUGIN = definePlugin({ rules: pipe(DESCRIPTIONS, Rec.map(ruleOf)) });
+const PLUGIN = definePlugin({
+  rules: {
+    ...pipe(
+      STRUCTURE,
+      Rec.map((description, name) => ruleOf(description, ({ structure: found }) => found()[name])),
+    ),
+    ...pipe(
+      COLOCATION,
+      Rec.map((description, name) => ruleOf(description, ({ colocation: found }) => found()[name])),
+    ),
+  },
+});
 
-/** @hime5 wism-rules.plugin.rules */
-const RULES = pipe(
-  DESCRIPTIONS,
-  Rec.mapEntries((_description, rule) => [`${PLUGIN_NAME}/${rule}`, "error"] as const),
-);
+const asErrors = (
+  descriptions: Readonly<Record<string, string>>,
+): NonNullable<WismSettings["rules"]> =>
+  pipe(
+    descriptions,
+    Rec.mapEntries((_description, rule) => [`${PLUGIN_NAME}/${rule}`, "error"] as const),
+  );
 
 export const structure = ({ kinds, ...options }: StructureOptions): WismSettings => ({
   plugins: { [PLUGIN_NAME]: PLUGIN },
   settings: {
     [PLUGIN_NAME]: { kinds: Rec.fromIterableBy(kinds, (kind) => Formatter.format(kind)) },
   },
-  rules: RULES,
+  rules: asErrors(STRUCTURE),
   ...Struct.pick(options, ["ignores"]),
+});
+
+export const colocation = (): WismSettings => ({
+  plugins: { [PLUGIN_NAME]: PLUGIN },
+  rules: asErrors(COLOCATION),
 });

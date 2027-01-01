@@ -1,4 +1,4 @@
-import { Array as Arr, Record as Rec, pipe } from "effect";
+import { Array as Arr, Order, Record as Rec, pipe } from "effect";
 
 import type { Edge } from "./graph.ts";
 
@@ -16,6 +16,9 @@ export const atEdge = ({ from, line, column }: Edge, message: string): Finding =
   column,
   message,
 });
+
+export const listed = (names: readonly string[]): string =>
+  pipe(names, Arr.sortBy(Order.String), Arr.join(", "));
 
 const keyOf = ({ file, line, column, message }: Finding): string =>
   Arr.join([file, String(line), String(column), message], "\n");
