@@ -55,7 +55,7 @@ vp run wism
 
 A rule is `"error"`, `"off"` or `["error", options]`. The key takes `extends`, `plugins`, `rules`, `settings` and `ignores`. It takes no `overrides`, because the whole repository is checked at once.
 
-A file that does not parse, is not UTF-8 or cannot be read is a finding (`syntax`, `utf8`, `unreadable`), because its imports would be missing from the graph. `ignores` leaves such a file out.
+A file that does not parse, is not UTF-8 or cannot be read is a finding (`syntax`, `utf8`, `unreadable`), because its imports would be missing from the graph. `ignores` leaves such a file out, except a `tsconfig.json` or `package.json` that an import needs to be resolved.
 
 A report may carry `fix: { start, end, text }`, in offsets of the file without its byte order mark, and `vp run wism --fix` writes it. The official rules carry none, because where a file or an import belongs is a decision.
 

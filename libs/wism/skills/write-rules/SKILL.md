@@ -95,7 +95,7 @@ The number of a symbol in `exports` names the group of its declaration. Two top-
 
 Match on `edge.target`, not on `edge.specifier`: an alias such as `@test/helpers.ts` names no folder of the file it reaches.
 
-A file that wism cannot read whole has edges missing, so it is a finding of its own: `syntax`, `utf8` or `unreadable`. `rules` cannot turn these off; leave the file out with `ignores`.
+A file that wism cannot read whole has edges missing, so it is a finding of its own: `syntax`, `utf8` or `unreadable`. `rules` cannot turn these off; leave the file out with `ignores`. A `tsconfig.json` or `package.json` that an import needs to be resolved is reported also when `ignores` names it, so correct it.
 
 ### Take options from the rule entry
 
