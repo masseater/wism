@@ -4,7 +4,7 @@ use wism_graph::{Components, Export, FileId};
 
 use crate::modules::Modules;
 use crate::paths::{Destination, Names};
-use crate::syntax::{Import, ItemId, ItemKind, Lead, RustFile, Use, UseKind, Written};
+use crate::syntax::{Import, ImportKind, ItemId, ItemKind, Lead, RustFile, Use, UseKind, Written};
 
 pub struct Symbols<'t> {
     modules: &'t Modules<'t>,
@@ -46,16 +46,16 @@ impl<'t> Symbols<'t> {
             return;
         }
         let own = reached.iter().filter_map(|one| Some((one, self.own(one)?)));
-        let mut found: Vec<(&'t str, ItemId)> = match import.bound {
-            Some(bound) => own.map(|(_, item)| (bound, item)).collect(),
-            None if import.is_glob => own
+        let mut found: Vec<(&'t str, ItemId)> = match import.kind {
+            ImportKind::Named(Some(bound)) => own.map(|(_, item)| (bound, item)).collect(),
+            ImportKind::Glob => own
                 .flat_map(|(one, item)| {
                     let scope = self.modules.place(one.node).map(|(_, scope)| scope);
                     let names = scope.map(|scope| self.code.public_names(scope));
                     names.into_iter().flatten().map(move |name| (name, item))
                 })
                 .collect(),
-            None => Vec::new(),
+            ImportKind::Named(None) => Vec::new(),
         };
         if reached.is_empty() {
             found.extend(self.unbound(import));
@@ -135,11 +135,14 @@ impl<'t> Symbols<'t> {
     }
 
     fn unbound(&self, import: &Import<'t>) -> Option<(&'t str, ItemId)> {
+        let ImportKind::Named(Some(bound)) = import.kind else {
+            return None;
+        };
         let mut names = self.code.names(&import.written);
         let name = names
             .next()
             .filter(|_| names.len() == 0 && import.written.lead == Lead::Name)?;
         let (item, _) = self.code.items_named(name).next()?;
-        Some((import.bound?, item))
+        Some((bound, item))
     }
 }

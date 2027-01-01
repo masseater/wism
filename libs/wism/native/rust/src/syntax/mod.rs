@@ -13,8 +13,8 @@ use ra_ap_parser::SyntaxKind::{FRONTMATTER, SHEBANG};
 use wism_graph::{Problem, Source};
 
 pub use file::{
-    Candidate, ChildFile, End, Import, ImportId, ItemId, ItemKind, Lead, Meaning, Mention,
-    RustFile, ScopeId, ScopeKind, Use, UseKind, Written,
+    Candidate, ChildFile, End, Import, ImportId, ImportKind, ItemId, ItemKind, Lead, Meaning,
+    Mention, RustFile, ScopeId, ScopeKind, Use, UseKind, Written,
 };
 
 use file::Draft;
