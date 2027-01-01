@@ -5,7 +5,7 @@
 The official rules of [`@r_masseater/wism`](https://www.npmjs.com/package/@r_masseater/wism), the linter for the layout of the files git does not ignore and the dependencies between them in a [Vite+](https://viteplus.dev) repository. `structure()` returns settings for the `extends` of the `wism` key, with the `structure` plugin and an error for each of its rules:
 
 - `placement`: a file sits where the kind of its directory allows.
-- `layered-tree`: a module tree has no directory named after a layer of [Feature-Sliced Design](https://feature-sliced.design).
+- `layered-tree`: a module tree has no directory named after a layer of [Feature-Sliced Design](https://feature-sliced.design) or after a role such as `utils`.
 - `outside-kinds`: a TypeScript, JavaScript or Rust file belongs to a kind.
 - `public-api`: other modules are used through their entry file.
 - `wildcard-export`: an entry file names what it exports.

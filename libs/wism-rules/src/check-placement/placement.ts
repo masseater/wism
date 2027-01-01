@@ -6,8 +6,8 @@ import type { Finding } from "#/finding.ts";
 import { CONFIG_FILES, SOURCE_EXTENSIONS } from "#/kind/index.ts";
 import type { Layout } from "#/layout/index.ts";
 
-/** @hime5 wism-rules.placement.feature-sliced-layers */
-const FEATURE_SLICED_LAYERS: readonly string[] = [
+/** @hime5 wism-rules.placement.layers */
+const LAYERS: readonly string[] = [
   "app",
   "processes",
   "pages",
@@ -15,6 +15,11 @@ const FEATURE_SLICED_LAYERS: readonly string[] = [
   "features",
   "entities",
   "shared",
+  "utils",
+  "types",
+  "helpers",
+  "lib",
+  "model",
 ];
 
 /** @hime5 wism-rules.placement.outside-kinds */
@@ -57,7 +62,7 @@ const layersAround =
           Arr.map(segments),
           Arr.filter(
             ([first, ...inside]) =>
-              Arr.contains(FEATURE_SLICED_LAYERS, first) && Arr.isReadonlyArrayNonEmpty(inside),
+              Arr.contains(LAYERS, first) && Arr.isReadonlyArrayNonEmpty(inside),
           ),
           Arr.map(([layer]) => join(root)(layer)),
         ),
@@ -106,7 +111,7 @@ export const checkPlacement = (
           layersAround(layout)(file),
           Arr.map((layer) => ({
             file,
-            message: `sits in the layer ${layer}, and a module tree has no layers. Move each module of the layer up to its own directory, named after what it does.`,
+            message: `sits in ${layer}, which is named after a layer or a role. Move each module in it up to a directory of its own, named after what it does.`,
           })),
         ),
       ),

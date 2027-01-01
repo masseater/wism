@@ -1,5 +1,5 @@
-import { ancestors, baseName, join, parent, withoutPrefix } from "@r_masseater/quinvaro";
-import { matcher, selects } from "@r_masseater/quinvaro/glob";
+import { ancestors, baseName, join, parent } from "@r_masseater/quinvaro";
+import { matcher } from "@r_masseater/quinvaro/glob";
 import { Array as Arr, Option, Record as Rec, Result, String as Str, pipe } from "effect";
 
 import { MARKERS } from "#/kind/index.ts";
@@ -61,7 +61,7 @@ const unmatchedPaths = ({ kind, marked }: MarkedKind): readonly string[] =>
   pipe(
     kind.paths ?? [],
     Arr.filter((glob) => {
-      const matches = matcher([withoutPrefix("!")(glob)]);
+      const matches = matcher([glob]);
       return !pipe(
         marked,
         Arr.some((dir) => matches(pathOf(dir))),
@@ -77,7 +77,7 @@ const chosenDirs = ({ kind, marked }: MarkedKind): readonly string[] =>
   Option.match(Option.fromUndefinedOr(kind.paths), {
     onNone: () => marked,
     onSome: (paths) => {
-      const isChosen = selects(paths);
+      const isChosen = matcher(paths);
       return pipe(
         marked,
         Arr.filter((dir) => isChosen(pathOf(dir))),
@@ -88,8 +88,8 @@ const chosenDirs = ({ kind, marked }: MarkedKind): readonly string[] =>
 const placementCheck =
   (kind: string) =>
   ({ files, allow, message }: Placement): PlacementCheck => ({
-    covers: selects(files),
-    allows: selects(allow),
+    covers: matcher(files),
+    allows: matcher(allow),
     message: message ?? `sits where the kind "${kind}" does not allow it.`,
   });
 

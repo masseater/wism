@@ -20,6 +20,8 @@ import type { Found } from "./rules.test.fixture.ts";
 
 type Kind = ReturnType<typeof moduleTree>;
 
+type TreeDirectory = NonNullable<Kind["tree"]>["dir"];
+
 type Settings = ReturnType<typeof structure>;
 
 type Plugin = NonNullable<Settings["plugins"]>[string];
@@ -164,7 +166,7 @@ const LIMITS =
 type KindName = "workspace" | "crate" | "skill" | "action";
 
 /** @hime5 wism-rules.test.placement.choice */
-type Choice = "everywhere" | "elsewhere" | "root" | "libs" | "excluding";
+type Choice = "everywhere" | "whole" | "root" | "libs";
 
 /** @hime5 wism-rules.test.placement.written */
 interface Written {
@@ -220,6 +222,11 @@ const LAYERS: readonly string[] = [
   "features",
   "entities",
   "shared",
+  "utils",
+  "types",
+  "helpers",
+  "lib",
+  "model",
 ];
 
 const endsWithAny =
@@ -253,7 +260,7 @@ const KIND_MODELS: Readonly<Record<KindName, KindModel>> = {
     isPlaced: (directories, name) =>
       isBelow(["src", "bin"], directories) ||
       (Arr.isReadonlyArrayEmpty(directories) &&
-        (isConfig(name) || isDeclaration(name) || isAlchemy(name))),
+        (name === "plugin.ts" || isConfig(name) || isDeclaration(name) || isAlchemy(name))),
   },
   crate: {
     name: "module-tree",
@@ -274,7 +281,7 @@ const KIND_MODELS: Readonly<Record<KindName, KindModel>> = {
   action: {
     name: "action",
     message: 'sits where the kind "action" does not allow it.',
-    covers: (name) => Str.endsWith(".ts")(name) && !isDeclaration(name),
+    covers: Str.endsWith(".ts"),
     isPlaced: (directories) => Arr.isReadonlyArrayEmpty(directories),
   },
 };
@@ -283,10 +290,10 @@ const KIND_MODELS: Readonly<Record<KindName, KindModel>> = {
 const HAND_WRITTEN: Kind = {
   name: "action",
   marker: MARKERS.action,
-  placements: [{ files: ["**/*.ts", "!**/*.d.ts"], allow: ["*.ts"] }],
+  placements: [{ files: ["**/*.ts"], allow: ["*.ts"] }],
 };
 
-const kindsAt = (dir: string): readonly Kind[] => [
+const kindsAt = (dir: TreeDirectory): readonly Kind[] => [
   moduleTree({ dir }),
   moduleTree({ dir, language: "rust" }),
   skill(),
@@ -307,19 +314,17 @@ const HOMES: readonly string[] = ["", ...BELOW_ROOT];
 /** @hime5 wism-rules.test.placement.kinds */
 const KINDS: Readonly<Record<Choice, readonly Kind[]>> = {
   everywhere: kindsAt("src"),
-  elsewhere: kindsAt("lib"),
+  whole: kindsAt(""),
   root: [moduleTree({ paths: ["."] })],
   libs: [moduleTree({ paths: ["libs/*"] }), skill({ paths: ["libs/*", "."] })],
-  excluding: [moduleTree({ paths: ["**", "!libs/tool"] })],
 };
 
 /** @hime5 wism-rules.test.placement.chosen */
 const CHOSEN: Readonly<Record<Choice, Partial<Record<KindName, readonly string[]>>>> = {
   everywhere: { workspace: HOMES, crate: HOMES, skill: HOMES, action: HOMES },
-  elsewhere: { workspace: HOMES, crate: HOMES, skill: HOMES, action: HOMES },
+  whole: { workspace: HOMES, crate: HOMES, skill: HOMES, action: HOMES },
   root: { workspace: [""] },
   libs: { workspace: ["libs/home", "libs/tool"], skill: ["libs/home", "libs/tool", ""] },
-  excluding: { workspace: ["libs/home", "libs/home/src/inner", "libs/home/skills/greet"] },
 };
 /** @hime5 wism-rules.test.placement.written-glob */
 interface WrittenGlob {
@@ -331,16 +336,12 @@ interface WrittenGlob {
 /** @hime5 wism-rules.test.placement.globs */
 const GLOBS: Readonly<Record<Choice, readonly WrittenGlob[]>> = {
   everywhere: [],
-  elsewhere: [],
+  whole: [],
   root: [{ kind: "workspace", glob: ".", homes: [""] }],
   libs: [
     { kind: "workspace", glob: "libs/*", homes: ["libs/home", "libs/tool"] },
     { kind: "skill", glob: "libs/*", homes: ["libs/home", "libs/tool"] },
     { kind: "skill", glob: ".", homes: [""] },
-  ],
-  excluding: [
-    { kind: "workspace", glob: "**", homes: BELOW_ROOT },
-    { kind: "workspace", glob: "!libs/tool", homes: ["libs/tool"] },
   ],
 };
 
@@ -392,7 +393,7 @@ const splitBelow = (dir: string, file: string): readonly [readonly string[], str
 };
 
 const hasPlacement = ({ choice }: Plan, kind: KindName): boolean =>
-  choice !== "elsewhere" || !Arr.contains(TREES, kind);
+  choice !== "whole" || !Arr.contains(TREES, kind);
 
 const coveredBy = (plan: Plan, file: string): readonly Home[] =>
   pipe(
@@ -420,11 +421,11 @@ const misplacedIn = (plan: Plan): readonly Found[] =>
     ),
   );
 
-const treeDir = ({ choice }: Plan): string => {
-  if (choice === "elsewhere") {
-    return "lib";
+const treeIn = ({ choice }: Plan, dir: string): string => {
+  if (choice === "whole") {
+    return dir;
   }
-  return "src";
+  return joined(dir, "src");
 };
 
 const layersIn = (plan: Plan): readonly Found[] =>
@@ -433,15 +434,17 @@ const layersIn = (plan: Plan): readonly Found[] =>
     Arr.flatMap((file) =>
       pipe(
         nearest(plan, TREES)(file),
-        Arr.flatMap(({ dir }) => {
-          const [[tree, layer]] = splitBelow(dir, file);
-          if (tree === treeDir(plan) && Arr.contains(LAYERS, layer)) {
+        Arr.map(({ dir }) => treeIn(plan, dir)),
+        Arr.filter((tree) => isAbove(tree, file)),
+        Arr.flatMap((tree) => {
+          const [[layer]] = splitBelow(tree, file);
+          if (Arr.contains(LAYERS, layer)) {
             return [
               {
                 ...AT_START,
                 rule: "layered-tree",
                 file,
-                message: `sits in the layer ${joined(dir, tree, layer ?? "")}, ${SAYS.noLayers}`,
+                message: `sits in ${joined(tree, layer ?? "")}, ${SAYS.noLayers}`,
               },
             ];
           }
@@ -509,6 +512,8 @@ const directory = constantFrom(
   ".storybook",
   "features",
   "shared",
+  "utils",
+  "model",
   "parse",
 );
 
@@ -533,6 +538,7 @@ const fileName = constantFrom(
   "notes.txt",
   "shared",
   "shared.ts",
+  "plugin.ts",
   "config.ts",
   "my-package.json",
 );
@@ -548,7 +554,7 @@ const directories = array(directory, { maxLength: 3 });
 
 /** @hime5 wism-rules.test.placement.written-arbitrary */
 const writtenTree = record({
-  choice: constantFrom<Choice[]>("everywhere", "elsewhere", "root", "libs", "excluding"),
+  choice: constantFrom<Choice[]>("everywhere", "whole", "root", "libs"),
   markers: uniqueArray(marked, {
     selector: ({ home: dir, kind }) => joined(dir, MARKERS[kind]),
     maxLength: 6,
@@ -750,7 +756,7 @@ interface WrittenLink {
 
 /** @hime5 wism-rules.test.modules.written */
 interface WrittenImports {
-  readonly dir: string;
+  readonly dir: TreeDirectory;
   readonly files: readonly WrittenFile[];
   readonly links: readonly WrittenLink[];
 }
@@ -758,7 +764,7 @@ interface WrittenImports {
 /** @hime5 wism-rules.test.modules.plan */
 interface ImportPlan {
   readonly language: Language;
-  readonly dir: string;
+  readonly dir: TreeDirectory;
   readonly files: readonly string[];
   readonly edges: readonly Edge[];
 }
@@ -804,7 +810,7 @@ const TREE_MARKERS: Readonly<Record<Language, string>> = {
 };
 
 /** @hime5 wism-rules.test.modules.kinds */
-const TREE_KINDS: Readonly<Record<Language, (dir: string) => readonly Kind[]>> = {
+const TREE_KINDS: Readonly<Record<Language, (dir: TreeDirectory) => readonly Kind[]>> = {
   typescript: (dir) => [moduleTree({ dir }), moduleTree({ language: "rust" }), skill()],
   rust: (dir) => [moduleTree({ dir, language: "rust" }), moduleTree(), skill()],
 };
@@ -816,7 +822,7 @@ const BETWEEN: Readonly<Record<Language, readonly string[]>> = {
 };
 
 /** @hime5 wism-rules.test.modules.dirs */
-const DIRS: Readonly<Record<Language, readonly string[]>> = {
+const DIRS: Readonly<Record<Language, readonly TreeDirectory[]>> = {
   typescript: ["src", "src", "src", ""],
   rust: ["src"],
 };

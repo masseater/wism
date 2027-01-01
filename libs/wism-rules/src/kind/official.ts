@@ -1,9 +1,8 @@
 import { SKILL_FILE } from "@r_masseater/glossary";
 import { Array as Arr, Struct, pipe } from "effect";
 
-import { SOURCE } from "./module-path.ts";
-import { CONFIG_FILES, MARKERS, SOURCE_EXTENSIONS } from "./types.ts";
-import type { Kind, Language, Placement } from "./types.ts";
+import { CONFIG_FILES, MARKERS, SOURCE, SOURCE_EXTENSIONS } from "./types.ts";
+import type { Kind, Language, Placement, TreeDirectory } from "./types.ts";
 
 /** @hime5 wism-rules.kind-official.kind-options */
 interface KindOptions {
@@ -13,51 +12,34 @@ interface KindOptions {
 /** @hime5 wism-rules.kind-official.module-tree-options */
 interface ModuleTreeOptions extends KindOptions {
   readonly language?: Language;
-  readonly dir?: string;
-  readonly rootFiles?: readonly string[];
-}
-
-/** @hime5 wism-rules.kind-official.source-layout */
-interface SourceLayout {
-  readonly allow: readonly string[];
-  readonly message: (rootFiles: string) => string;
+  readonly dir?: TreeDirectory;
 }
 
 /** @hime5 wism-rules.kind-official.source-layouts */
-const SOURCE_LAYOUTS: Readonly<Record<Language, SourceLayout>> = {
+const SOURCE_LAYOUTS: Readonly<Record<Language, Pick<Placement, "allow" | "message">>> = {
   typescript: {
-    allow: ["src/**", "bin/**", CONFIG_FILES, "alchemy.*.ts", "*.d.{ts,mts,cts}"],
-    message: (rootFiles) =>
-      `sits outside src/. Put every module of a workspace under src/ as a module; only ${rootFiles}bin/, *.config.ts, alchemy.*.ts and *.d.ts may stay at the workspace root.`,
+    allow: ["src/**", "bin/**", "plugin.ts", CONFIG_FILES, "alchemy.*.ts", "*.d.{ts,mts,cts}"],
+    message:
+      "sits outside src/. Put every module of a workspace under src/ as a module; only bin/, plugin.ts, *.config.ts, alchemy.*.ts and *.d.ts may stay at the workspace root.",
   },
   rust: {
     allow: ["src/**", "build.rs", "benches/**", "tests/**"],
-    message: (rootFiles) =>
-      `sits outside src/. Put every module of a crate under src/ as a module; only ${rootFiles}build.rs, benches/ and tests/ may stay outside.`,
+    message:
+      "sits outside src/. Put every module of a crate under src/ as a module; only build.rs, benches/ and tests/ may stay outside.",
   },
 };
 
-const sourcePlacement = (language: Language, rootFiles: readonly string[]): Placement => {
-  const { allow, message } = SOURCE_LAYOUTS[language];
-  const named = pipe(
-    rootFiles,
-    Arr.map((file) => `${file}, `),
-    Arr.join(""),
-  );
-  return {
-    files: pipe(
-      SOURCE_EXTENSIONS[language],
-      Arr.map((extension) => `**/*${extension}`),
-    ),
-    allow: [...allow, ...rootFiles],
-    message: message(named),
-  };
-};
+const sourcePlacement = (language: Language): Placement => ({
+  files: pipe(
+    SOURCE_EXTENSIONS[language],
+    Arr.map((extension) => `**/*${extension}`),
+  ),
+  ...SOURCE_LAYOUTS[language],
+});
 
 export const moduleTree = ({
   language = "typescript",
   dir = SOURCE,
-  rootFiles = [],
   ...options
 }: ModuleTreeOptions = {}): Kind => {
   const tree: Kind = {
@@ -67,7 +49,7 @@ export const moduleTree = ({
     tree: { language, dir },
   };
   if (dir === SOURCE) {
-    return { ...tree, placements: [sourcePlacement(language, rootFiles)] };
+    return { ...tree, placements: [sourcePlacement(language)] };
   }
   return tree;
 };

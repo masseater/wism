@@ -2,11 +2,10 @@ import { SCRIPT_EXTENSIONS } from "@r_masseater/glossary";
 import { baseName, below, parent, segments } from "@r_masseater/quinvaro";
 import { Array as Arr, Option, pipe } from "effect";
 
+import { SOURCE } from "./types.ts";
+
 /** @hime5 wism-rules.module-path.commands */
 const COMMANDS = "bin";
-
-/** @hime5 wism-rules.module-path.source */
-export const SOURCE = "src";
 
 /** @hime5 wism-rules.module-path.index-files */
 const INDEX_FILES: ReadonlySet<string> = new Set(
