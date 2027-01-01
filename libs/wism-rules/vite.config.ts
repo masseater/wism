@@ -9,7 +9,6 @@ export default defineConfig({
     tasks: {
       build: {
         command: "vp pack",
-        dependsOn: [{ task: "build", from: "dependencies" }],
         cache: lockedCache(),
       },
       test: {

@@ -34,19 +34,17 @@ const findingsOf = (
     ),
   );
 
-const reportsCase = ({ tree, expected }: Case): Effect.Effect<void, ToolError, ToolServices> =>
-  Effect.gen(function* reports() {
-    const found = yield* findingsOf(tree, BOTH);
+const reportsCase = Effect.fn(function* reportsCase({ tree, expected }: Case) {
+  const found = yield* findingsOf(tree, BOTH);
 
-    deepStrictEqual(found, expected);
-  });
+  deepStrictEqual(found, expected);
+});
 
-const acceptsWithout = ({ tree }: Case): Effect.Effect<void, ToolError, ToolServices> =>
-  Effect.gen(function* acceptsAlone() {
-    const found = yield* findingsOf(tree, STRUCTURE);
+const acceptsWithout = Effect.fn(function* acceptsWithout({ tree }: Case) {
+  const found = yield* findingsOf(tree, STRUCTURE);
 
-    deepStrictEqual(found, []);
-  });
+  deepStrictEqual(found, []);
+});
 
 /** @hime5 wism-rules.test.colocation.sizes */
 const SIZES = { most: 20, over: 21 };

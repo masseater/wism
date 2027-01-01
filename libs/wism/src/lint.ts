@@ -4,7 +4,7 @@ import { checkNative } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Effect, Schema, pipe } from "effect";
 
 import { collectGraph } from "#/native/index.ts";
-import type { Finding, Rule, ToolError } from "#/rule.ts";
+import type { Rule } from "#/rule.ts";
 
 import { runRules } from "./run-rules.ts";
 
@@ -29,20 +29,20 @@ const isNative = (active: Active): active is Active & Readonly<{ rule: NativeRul
 const isWritten = (active: Active): active is Active & Readonly<{ rule: Rule }> =>
   !isNativeRule(active.rule);
 
-const lintGroup =
-  ({ root, settings: { settings = {} } }: LintCall) =>
-  ({ files, rules }: LintGroup): Effect.Effect<readonly Finding[], ToolError> =>
-    Effect.gen(function* inGroup() {
-      const { edges, exports, tests, problems } = yield* collectGraph(root, files);
-      const graph = { files, edges, exports, tests, settings };
-      const written = yield* runRules(pipe(rules, Arr.filter(isWritten)))({ root, ...graph });
-      const checkRules = checkNative({ root, files: [], read: graph });
-      const native = yield* checkRules(pipe(rules, Arr.filter(isNative)));
-      return [...written, ...native.findings, ...problems];
-    });
+const lintGroup = Effect.fn(function* lintGroup(
+  { root, settings: { settings = {} } }: LintCall,
+  { files, rules }: LintGroup,
+) {
+  const { edges, exports, tests, problems } = yield* collectGraph(root, files);
+  const graph = { files, edges, exports, tests, settings };
+  const written = yield* runRules(pipe(rules, Arr.filter(isWritten)))({ root, ...graph });
+  const checkRules = checkNative({ root, files: [], read: graph });
+  const native = yield* checkRules(pipe(rules, Arr.filter(isNative)));
+  return [...written, ...native.findings, ...problems];
+});
 
 /** @stability experimental */
 export const lint: Lint = (call) =>
-  Effect.forEach(call.groups, lintGroup(call), { concurrency: 1 }).pipe(
+  Effect.forEach(call.groups, (group) => lintGroup(call, group), { concurrency: 1 }).pipe(
     Effect.map((findings) => ({ findings: Arr.flatten(findings) })),
   );
