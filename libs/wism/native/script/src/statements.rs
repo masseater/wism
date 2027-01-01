@@ -1,5 +1,5 @@
 use oxc_ast::ast::{
-    BindingIdentifier, Declaration, ExportDefaultDeclaration, ExportDefaultDeclarationKind,
+    BindingIdentifier, Class, Declaration, ExportDefaultDeclaration, ExportDefaultDeclarationKind,
     ExportSpecifier, ImportDeclaration, ImportDeclarationSpecifier, ModuleDeclaration, Program,
     StringLiteral, TSModuleReference,
 };
@@ -131,7 +131,11 @@ impl<'p, 'a> Statements<'p, 'a> {
             ExportDefaultDeclarationKind::TSInterfaceDeclaration(interface) => Some(&interface.id),
             _ => None,
         };
-        self.export_value(DEFAULT, export.span, name);
+        let span = match &export.declaration {
+            ExportDefaultDeclarationKind::ClassDeclaration(class) => decorated(export.span, class),
+            _ => export.span,
+        };
+        self.export_value(DEFAULT, span, name);
     }
 
     fn export_value(
@@ -163,12 +167,21 @@ impl<'p, 'a> Statements<'p, 'a> {
                 if matches!(import.module_reference, TSModuleReference::ExternalModuleReference(_))
         );
         if let Some(name) = declaration.id().filter(|_| !is_import) {
+            let span = match declaration {
+                Declaration::ClassDeclaration(class) => decorated(class.span, class),
+                _ => declaration.span(),
+            };
             self.declared.push(Declared {
-                span: declaration.span(),
+                span,
                 names: vec![name],
             });
         }
     }
+}
+
+fn decorated(span: Span, class: &Class<'_>) -> Span {
+    let decorators = class.decorators.iter();
+    decorators.fold(span, |span, decorator| span.merge(decorator.span))
 }
 
 fn names_of<'p>(specifier: &'p ExportSpecifier<'_>) -> (&'p str, &'p str) {
