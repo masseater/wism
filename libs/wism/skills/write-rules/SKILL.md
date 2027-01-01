@@ -185,7 +185,7 @@ The rule sits in a workspace of its own, here `libs/lint-rules`, because `struct
 
 A Rust rule implements `Rule` of the `wism` crate, whose `Read` is `Graph` with `files`, `edges`, `exports` and `settings`, and `plugin!` turns the rules into an addon that `nativePlugin(import.meta.url)` loads from the folder of its `Cargo.toml`. It appears in `plugins` and `rules` like a TypeScript rule.
 
-`Options` is the type that the options of the rule are read into, and `context.options()` gives it. Use `NoOptions` for a rule without options. Return `Err(Refused::new(message))` for a graph the rule cannot judge, and the check fails with that message and the name of the rule.
+`Options` is the type that the options of the rule are read into, and `context.options()` gives it. `context.root()` is the root of the repository. `context.files()` is always empty: take the paths from `files` of `Graph` and read a text yourself. Use `NoOptions` for a rule without options. Return `Err(Refused::new(message))` for a graph the rule cannot judge, and the check fails with that message and the name of the rule.
 
 The crate is not on crates.io. Take it from Git at the tag of the installed `@r_masseater/wism`:
 
