@@ -46,9 +46,6 @@ const MODULE = "export const value = 1;\n";
 /** @hime5 wism.test.lint.native-plugin */
 const NATIVE = new URL("../test-plugin/Cargo.toml", import.meta.url).href;
 
-/** @hime5 wism.test.lint.native-timeout */
-const NATIVE_TIMEOUT = 600_000;
-
 const idsOf = (findings: Findings): readonly string[] =>
   pipe(
     findings,
@@ -481,9 +478,6 @@ layer(fixtureLayer)("wism", (it) => {
   it.effect(
     "hands a rule written in Rust what it hands a rule written in TypeScript",
     () => runsRust,
-    {
-      timeout: NATIVE_TIMEOUT,
-    },
   );
 });
 
