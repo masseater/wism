@@ -1,6 +1,6 @@
 import { commandOf } from "@r_masseater/vpa/run";
 
-import { wism } from "./index.ts";
+import { wism } from "./wism.ts";
 
 /**
  * @hime5 wism.command
