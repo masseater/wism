@@ -55,7 +55,6 @@ type Findings<Name extends string> = Readonly<Record<Name, readonly Finding[]>>;
 /** @hime5 wism-rules.plugin.structure-options */
 interface StructureOptions {
   readonly kinds: readonly Kind[];
-  readonly ignores?: readonly string[];
 }
 
 /** @hime5 wism-rules.plugin.structure-settings */
@@ -162,13 +161,12 @@ const asErrors = (
     Rec.mapEntries((_description, rule) => [`${PLUGIN_NAME}/${rule}`, "error"] as const),
   );
 
-export const structure = ({ kinds, ...options }: StructureOptions): WismSettings => ({
+export const structure = ({ kinds }: StructureOptions): WismSettings => ({
   plugins: { [PLUGIN_NAME]: PLUGIN },
   settings: {
     [PLUGIN_NAME]: { kinds: Rec.fromIterableBy(kinds, (kind) => Formatter.format(kind)) },
   },
   rules: asErrors(STRUCTURE),
-  ...Struct.pick(options, ["ignores"]),
 });
 
 export const colocation = (): WismSettings => ({

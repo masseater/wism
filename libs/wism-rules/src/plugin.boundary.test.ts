@@ -169,9 +169,6 @@ const entries = Effect.gen(function* entries() {
   deepStrictEqual(diagnostics, [
     { ...AT_START, rule: "structure/placement", file: "libs/kit/kit.ts", message: SAYS.script },
   ]);
-  deepStrictEqual(structure({ kinds: [], ignores: ["libs/kit/kit.ts"] }).ignores, [
-    "libs/kit/kit.ts",
-  ]);
 });
 
 /** @hime5 wism-rules.test.plugin.trees */
@@ -582,20 +579,26 @@ const kinds = (): readonly Kind[] => [
   skill(),
 ];
 
-const correct = (): Settings => {
-  const layout = structure({ kinds: kinds(), ignores: ["**/fixtures/**"] });
-  return { extends: [layout], rules: { "structure/wildcard-export": "off" } };
-};
+/** @hime5 wism-rules.test.lint-structure.ignores */
+const IGNORES: readonly string[] = ["**/fixtures/**"];
 
-const replacedRules = (): Settings => {
-  const layout = structure({ kinds: kinds(), ignores: ["**/fixtures/**"] });
-  return { ...layout, rules: { "structure/wildcard-export": "off" } };
-};
+const correct = (): Settings => ({
+  extends: [structure({ kinds: kinds() })],
+  rules: { "structure/wildcard-export": "off" },
+  ignores: IGNORES,
+});
 
-const bareRuleName = (): Settings => {
-  const layout = structure({ kinds: kinds(), ignores: ["**/fixtures/**"] });
-  return { extends: [layout], rules: { "wildcard-export": "off" } };
-};
+const replacedRules = (): Settings => ({
+  ...structure({ kinds: kinds() }),
+  rules: { "structure/wildcard-export": "off" },
+  ignores: IGNORES,
+});
+
+const bareRuleName = (): Settings => ({
+  extends: [structure({ kinds: kinds() })],
+  rules: { "wildcard-export": "off" },
+  ignores: IGNORES,
+});
 
 const trailingSlash = (): Settings => {
   const layout = structure({
@@ -604,9 +607,8 @@ const trailingSlash = (): Settings => {
       moduleTree({ paths: ["libs/*/"], language: "rust" }),
       skill(),
     ],
-    ignores: ["**/fixtures/**"],
   });
-  return { extends: [layout], rules: { "structure/wildcard-export": "off" } };
+  return { extends: [layout], rules: { "structure/wildcard-export": "off" }, ignores: IGNORES };
 };
 
 /** @hime5 wism-rules.test.lint-structure.unmatched-paths */
@@ -667,7 +669,7 @@ layer(nodeServices)("structure", (it) => {
 
   it.effect("reports files outside the layout or outside every kind, and layers", () => reports);
 
-  it.effect("follows the entries set over structure() and keeps its ignores", () => entries);
+  it.effect("follows the entries set over structure()", () => entries);
 
   it.effect("fails the run when paths match no marker file", () => idlePaths);
 
