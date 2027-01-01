@@ -5,7 +5,6 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "moduleDetection": "force",
-    "jsx": "react-jsx",
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
@@ -33,13 +32,6 @@
           "@r_masseater/node-repo",
           "@r_masseater/vpa",
           "@r_masseater/vpa-lintframe"
-        ],
-        "allowedExperimentalApis": [
-          "@r_masseater/node-repo",
-          "@r_masseater/vpa",
-          "@r_masseater/vpa-lintframe",
-          "@r_masseater/wism",
-          "@r_masseater/wism-rules"
         ]
       }
     ]

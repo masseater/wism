@@ -5,22 +5,19 @@ import { defineConfig } from "vite-plus";
 export default defineConfig({
   msch: {
     oracles: true,
-    publish: { installSize: "5 MB" },
+    publish: { installSize: "0 B" },
   },
   run: {
     tasks: {
-      verify: { command: [], dependsOn: ["build"] },
       ...(await addonTasks({
         directory: import.meta.dirname,
         command: "build-addon",
-        crate: "wism",
       })),
       test: addonTest(),
     },
   },
   pack: await library({ directory: import.meta.dirname }),
   test: {
-    include: ["src/**/*.test.ts"],
     testTimeout: 600_000,
   },
 });

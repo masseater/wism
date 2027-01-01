@@ -1,6 +1,6 @@
 # @r_masseater/wism
 
-![Logo](https://raw.githubusercontent.com/masseater/wism/main/logo.svg)
+![Logo](https://raw.githubusercontent.com/masseater/wism/main/.github/logo.svg)
 
 A linter for the layout of the files git tracks and the dependencies between them, run from the `wism` key of the `vite.config.ts` of a [Vite+](https://viteplus.dev) repository. A Rust addon reads every import and Rust path of the tracked files into one graph, and the rules you enable check that graph.
 

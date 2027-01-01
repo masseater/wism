@@ -48,9 +48,7 @@
     "@effect/sql-sqlite-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@r_masseater/glossary": "catalog:",
-    "@r_masseater/node-repo": "catalog:",
     "@r_masseater/quinvaro": "catalog:",
-    "@r_masseater/vpa": "catalog:",
     "@r_masseater/vpa-lintframe": "catalog:",
     "@r_masseater/wism": "workspace:*",
     "@tanstack/oracles": "catalog:",
@@ -58,8 +56,6 @@
     "effect": "catalog:stack",
     "fast-check": "catalog:",
     "publint": "catalog:",
-    "string-width": "catalog:",
-    "vite": "catalog:",
     "vite-plus": "catalog:stack"
   },
   "peerDependencies": {

@@ -146,7 +146,7 @@ import { defineConfig } from "@r_masseater/vpa";
 import { definePlugin, wism } from "@r_masseater/wism";
 import { moduleTree, structure } from "@r_masseater/wism-rules";
 
-import { noTestSupport } from "./wism-rules.ts";
+import { noTestSupport } from "./libs/lint-rules/src/no-test-support/index.ts";
 
 export default defineConfig({
   wism: {
@@ -158,6 +158,8 @@ export default defineConfig({
 });
 ```
 
+The rule sits in a workspace of its own, here `libs/lint-rules`, because `structure` reports source files that belong to no kind, which a file next to `vite.config.ts` does not.
+
 `structure` is the official plugin's key; do not use it for your own plugin.
 
 ### Write the rule in Rust
@@ -165,6 +167,22 @@ export default defineConfig({
 A Rust rule implements `Rule` of the `wism` crate, whose `Read` is `Graph` with `files`, `edges`, `modules` and `settings`, and `plugin!` turns the rules into an addon that `nativePlugin(import.meta.url)` loads from the folder of its `Cargo.toml`. It appears in `plugins` and `rules` like a TypeScript rule.
 
 `Options` is the type that the options of the rule are read into, and `context.options()` gives it. Use `NoOptions` for a rule without options. Return `Err(Refused::new(message))` for a graph the rule cannot judge, and the check fails with that message and the name of the rule.
+
+The crate is not on crates.io. Take it from Git at the tag of the installed `@r_masseater/wism`:
+
+```toml
+[package]
+name = "local-rules"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wism = { git = "https://github.com/masseater/wism", tag = "wism-v<version of @r_masseater/wism>" }
+```
 
 ```rust
 use wism::{Context, Graph, NoOptions, Refused, Rule, plugin};
@@ -188,9 +206,17 @@ impl Rule for NoWildcard {
 plugin!(NoWildcard);
 ```
 
+Next to the `Cargo.toml`, an `index.ts` exports the plugin. A repository that uses `structure` covers the crate with `moduleTree({ language: "rust", paths: [...] })`.
+
+```ts
+import { nativePlugin } from "@r_masseater/wism";
+
+export const local = nativePlugin(import.meta.url);
+```
+
 ### Test the rule
 
-`lintFiles`, which every linter of the frame shares, writes the given files into a temporary Git repository, runs the key on it and gives the findings, as an Effect that needs Node.js services.
+`lintFiles`, which every linter of the frame shares, writes the given files into a temporary Git repository, runs the key on it and gives the findings, as an Effect that needs Node.js services. The test needs `effect` and `@effect/platform-node`.
 
 ```ts
 import { layer as nodeServices } from "@effect/platform-node/NodeServices";
@@ -199,7 +225,7 @@ import { definePlugin, wism } from "@r_masseater/wism";
 import { Effect } from "effect";
 import { expect, test } from "vite-plus/test";
 
-import { noTestSupport } from "./wism-rules.ts";
+import { noTestSupport } from "./index.ts";
 
 test("reports an import of a test support file", async () => {
   const findings = await Effect.runPromise(

@@ -14,7 +14,7 @@ catalog:
   "@effect/platform-node-shared": 4.2.3
   "@effect/platform-node": 4.2.3
   "@effect/vitest": 4.2.3
-  "@r_masseater/msch": 0.217.0
+  "@r_masseater/msch": 0.218.0
   "@r_masseater/glossary": 0.2.3
   "@r_masseater/node-repo": 0.21.3
   "@r_masseater/quinvaro": 0.5.5
@@ -24,7 +24,6 @@ catalog:
   "@types/node": 26.6.12
   fast-check: 4.11.1
   publint: 0.3.25
-  string-width: 9.0.0
   vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
 catalogs:
   stack:
