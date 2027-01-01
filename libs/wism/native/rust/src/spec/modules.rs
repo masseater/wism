@@ -271,7 +271,9 @@ fn lists_the_files_that_only_a_test_build_reads() {
         ("Cargo.toml", ""),
         ("src/lib.rs", "#[macro_use]\nmod macros;\nmod run;\n"),
         ("src/macros.rs", "macro_rules! twice { () => {} }\n"),
-        ("src/run.rs", "#[cfg(test)]\nmod tests;\n"),
+        ("src/run.rs", "#[cfg(test)]\nmod tests;\nmod marked;\n"),
+        ("src/run/marked.rs", "#![cfg(test)]\nmod inner;\n"),
+        ("src/run/marked/inner.rs", ""),
         ("src/run/tests.rs", "mod ends;\n"),
         ("src/run/tests/ends.rs", "#[test]\nfn ends() {}\n"),
         ("src/shared.rs", ""),
@@ -284,5 +286,13 @@ fn lists_the_files_that_only_a_test_build_reads() {
     let files = names(&entries);
     let tests = crate::read(&sources(&entries)).tests.into_iter();
     let tests: Vec<&str> = tests.map(|file| files[file.index()].as_str()).collect();
-    assert_eq!(tests, ["src/run/tests.rs", "src/run/tests/ends.rs"]);
+    assert_eq!(
+        tests,
+        [
+            "src/run/marked.rs",
+            "src/run/marked/inner.rs",
+            "src/run/tests.rs",
+            "src/run/tests/ends.rs"
+        ]
+    );
 }

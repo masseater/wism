@@ -54,16 +54,16 @@ A rule runs only when `rules` names it as `<plugin key>/<rule key>` with `"error
 
 `check` receives:
 
-| Field      | Value                                                                                                                                                    |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `root`     | Absolute path of the repository                                                                                                                          |
-| `files`    | Every linted file, relative to `root`, with `/` separators, also when `wism` was given a few of them                                                     |
-| `edges`    | One edge per resolved import, Rust path, entry of a `package.json` or public module of a `Cargo.toml`                                                    |
-| `exports`  | The symbols that each file declares itself and exports: `{ "src/run.ts": { run: 0, stop: 1 } }`                                                          |
-| `tests`    | The Rust files of a crate that only its test build reads: what `#[cfg(test)] mod …;` declares, and the modules below it, but not the targets in `tests/` |
-| `options`  | The options of the rule's entry, decoded with the schema that the rule declares                                                                          |
-| `settings` | The `settings` of the key, where the rules of a plugin share values                                                                                      |
-| `report`   | Records a finding: `{ file, message, line?, column?, fix? }`, where `file` is relative to `root`                                                         |
+| Field      | Value                                                                                                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `root`     | Absolute path of the repository                                                                                                                                                            |
+| `files`    | Every linted file, relative to `root`, with `/` separators, also when `wism` was given a few of them                                                                                       |
+| `edges`    | One edge per resolved import, Rust path, entry of a `package.json` or public module of a `Cargo.toml`                                                                                      |
+| `exports`  | The symbols that each file declares itself and exports: `{ "src/run.ts": { run: 0, stop: 1 } }`                                                                                            |
+| `tests`    | The Rust files of a crate that only its test build reads: what `#[cfg(test)] mod …;` declares, what starts with `#![cfg(test)]`, and the modules below it, but not the targets in `tests/` |
+| `options`  | The options of the rule's entry, decoded with the schema that the rule declares                                                                                                            |
+| `settings` | The `settings` of the key, where the rules of a plugin share values                                                                                                                        |
+| `report`   | Records a finding: `{ file, message, line?, column?, fix? }`, where `file` is relative to `root`                                                                                           |
 
 An edge has `from` (the file that imports, or the `package.json` or `Cargo.toml`), `specifier` (what the source names, in Rust the whole path also for a name in a group: `crate::a::b` for `use crate::a::{b}`), `target`, `line`, `column`, `names` and `isTest`. `line` and `column` start at 1, and `column` counts UTF-16 units.
 

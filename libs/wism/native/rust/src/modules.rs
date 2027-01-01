@@ -466,7 +466,7 @@ impl<'t> Modules<'t> {
         self.slots += code.import_count();
         let in_scope = |scope| Some(Code { file, scope, slots });
         let first = self.add(parent, kind, in_scope(ScopeId::FILE));
-        self.nodes[first.0].is_test |= is_test;
+        self.nodes[first.0].is_test |= is_test || code.is_test();
         self.nodes[first.0].folders.push(Folder {
             by_name: Cow::Borrowed(folder),
             by_attribute: Cow::Borrowed(crate::path::parent(source.path())),

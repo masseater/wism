@@ -1,6 +1,7 @@
 use ra_ap_parser::SyntaxKind::{FRONTMATTER, SHEBANG};
 use wism_graph::{Problem, Source};
 
+use super::attributes::{self, Side};
 use super::file::{Draft, RustFile};
 use super::items;
 use super::refusal::{Refusal, accept};
@@ -15,7 +16,9 @@ fn file_of(text: &str) -> Result<RustFile<'_>, Refusal> {
     if tokens.has_errors() {
         accept(&tokens, all.clone())?;
     }
-    let mut draft = Draft::new();
+    let is_test = attributes::metas(&tokens, first, Side::Inner)
+        .any(|meta| attributes::is_test(&tokens, meta));
+    let mut draft = Draft::new(is_test);
     if let Some(refused) = items::read(&tokens, &tokens.parsed(all.clone()), first, &mut draft) {
         accept(&tokens, all)?;
         return Err(refused);
