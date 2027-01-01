@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use wism_graph::{Problem, Source};
+use wism_graph::{FileId, Problem, Source};
 
 use crate::path::{EXTENSION, INDEX, inside, join, normalize, parent};
 
@@ -26,7 +26,7 @@ struct Manifest {
     test: Vec<Entry>,
     bench: Vec<Entry>,
     example: Vec<Entry>,
-    package: Settings,
+    package: Option<Settings>,
 }
 
 #[derive(Default, Deserialize)]
@@ -37,7 +37,9 @@ struct Settings {
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Package {
+    file: FileId,
     dir: String,
+    has_targets: bool,
     library: String,
     named: Vec<String>,
 }
@@ -52,9 +54,11 @@ fn is_entry(rest: &str) -> bool {
 }
 
 impl Package {
-    fn without_targets(dir: &str) -> Self {
+    fn without_targets(file: FileId, dir: &str) -> Self {
         Self {
+            file,
             dir: dir.to_owned(),
+            has_targets: false,
             library: join(dir, LIBRARY),
             named: Vec::new(),
         }
@@ -63,18 +67,19 @@ impl Package {
     pub fn read(source: &Source) -> (Self, Option<Problem>) {
         let dir = parent(source.path());
         match toml::from_str(source.text()) {
-            Ok(manifest) => (Self::of(dir, manifest), None),
+            Ok(manifest) => (Self::of(source.file(), dir, manifest), None),
             Err(error) => {
                 let offset = error.span().map_or(0, |span| span.start);
                 let problem = source.syntax(offset, error.message());
-                (Self::without_targets(dir), Some(problem))
+                (Self::without_targets(source.file(), dir), Some(problem))
             }
         }
     }
 
-    fn of(dir: &str, manifest: Manifest) -> Self {
+    fn of(file: FileId, dir: &str, manifest: Manifest) -> Self {
         let place = |path: String| normalize(&join(dir, &path));
-        let build = manifest.package.build.as_ref();
+        let build = manifest.package.as_ref();
+        let build = build.and_then(|package| package.build.as_ref());
         let named = [
             manifest.bin,
             manifest.test,
@@ -88,7 +93,9 @@ impl Package {
         .filter_map(place)
         .collect();
         Self {
+            file,
             dir: dir.to_owned(),
+            has_targets: manifest.package.is_some(),
             library: manifest
                 .lib
                 .path
@@ -96,6 +103,14 @@ impl Package {
                 .unwrap_or_else(|| join(dir, LIBRARY)),
             named,
         }
+    }
+
+    pub const fn file(&self) -> FileId {
+        self.file
+    }
+
+    pub const fn has_targets(&self) -> bool {
+        self.has_targets
     }
 
     pub fn dir(&self) -> &str {

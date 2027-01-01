@@ -3,6 +3,8 @@ use std::ops::Range;
 
 use crate::path::SEPARATOR;
 
+use super::use_tree::Usage;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ScopeId(usize);
 
@@ -44,6 +46,7 @@ pub struct Item<'t> {
     pub name: Option<&'t str>,
     pub kind: ItemKind,
     pub is_public: bool,
+    pub is_open: bool,
     pub is_test: bool,
 }
 
@@ -106,6 +109,7 @@ pub enum ImportKind<'t> {
 pub struct Import<'t> {
     pub written: Written,
     pub is_public: bool,
+    pub is_open: bool,
     pub is_glob: bool,
     pub bound: Option<&'t str>,
 }
@@ -149,6 +153,7 @@ pub struct ChildFile<'t> {
     pub name: &'t str,
     pub candidates: Vec<Candidate<'t>>,
     pub is_private: bool,
+    pub is_open: bool,
     pub is_test: bool,
 }
 
@@ -159,6 +164,7 @@ pub enum ScopeKind<'t> {
         name: &'t str,
         candidates: Vec<Candidate<'t>>,
         is_private: bool,
+        is_open: bool,
     },
     Block,
 }
@@ -453,14 +459,16 @@ impl<'t> Draft<'t> {
             name: None,
             kind,
             is_public,
+            is_open: is_public,
             is_test: self.place.is_test,
         });
     }
 
-    pub fn name_item(&mut self, name: &'t str, is_public: bool) {
+    pub fn name_item(&mut self, name: &'t str, is_public: bool, is_open: bool) {
         if let Some(item) = self.place.item.map(|item| &mut self.file.items[item.0]) {
             item.name = Some(plain(name));
             item.is_public |= is_public;
+            item.is_open |= is_open;
         }
     }
 
@@ -489,13 +497,14 @@ impl<'t> Draft<'t> {
     pub fn import(
         &mut self,
         path: Path<impl IntoIterator<Item = &'t str>>,
-        is_public: bool,
+        usage: Usage,
         kind: ImportKind<'t>,
     ) -> ImportId {
         let written = self.write(path);
         self.file.imports.push(Import {
             written,
-            is_public,
+            is_public: usage.is_public,
+            is_open: usage.is_open,
             is_glob: matches!(kind, ImportKind::Glob),
             bound: match kind {
                 ImportKind::Named(name) if name != "_" => Some(plain(name)),
@@ -520,13 +529,20 @@ impl<'t> Draft<'t> {
         self.file.globs.push((self.scope, import));
     }
 
-    pub fn declare(&mut self, name: &'t str, candidates: Vec<Candidate<'t>>, is_private: bool) {
+    pub fn declare(
+        &mut self,
+        name: &'t str,
+        candidates: Vec<Candidate<'t>>,
+        is_private: bool,
+        is_open: bool,
+    ) {
         self.holds_names[self.scope.0] = true;
         self.file.children.push(ChildFile {
             scope: self.scope,
             name: plain(name),
             candidates,
             is_private,
+            is_open,
             is_test: self.place.is_test,
         });
     }

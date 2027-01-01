@@ -33,8 +33,14 @@ pub enum Access {
 
 #[derive(Clone, Copy)]
 enum NodeKind<'t> {
-    Root { file: &'t str },
-    Module { name: &'t str, is_private: bool },
+    Root {
+        file: &'t str,
+    },
+    Module {
+        name: &'t str,
+        is_private: bool,
+        is_open: bool,
+    },
     Block,
 }
 
@@ -159,6 +165,36 @@ impl<'t> Modules<'t> {
 
     pub fn is_test(&self, node: ModuleNode) -> bool {
         self.node(node).is_test
+    }
+
+    pub fn scopes_of(&self, file: ModuleNode) -> impl Iterator<Item = ModuleNode> + use<'t> {
+        let inner = self.code(file).map(|(code, _)| code.inner_scopes());
+        let inner = inner.into_iter().flatten();
+        std::iter::once(file).chain(inner.map(move |(id, _)| ModuleNode(file.0 + id.index())))
+    }
+
+    pub fn open_children(&self, node: ModuleNode) -> impl Iterator<Item = ModuleNode> + '_ {
+        let children = self.node(node).children.values().flatten().copied();
+        children.filter(|child| {
+            matches!(
+                self.node(*child).kind,
+                NodeKind::Module { is_open: true, .. }
+            )
+        })
+    }
+
+    pub fn open_imports(
+        &self,
+        node: ModuleNode,
+    ) -> impl Iterator<Item = (ImportSite, &'t Import<'t>)> + use<'t> {
+        let code = self.code(node).into_iter();
+        code.flat_map(move |(code, scope)| {
+            let open = code.imports().filter(move |(_, import)| {
+                let written = &import.written;
+                import.is_open && written.scope == scope && !written.is_test
+            });
+            open.map(move |(id, import)| (ImportSite { node, import: id }, import))
+        })
     }
 
     pub fn place(&self, node: ModuleNode) -> Option<(usize, ScopeId)> {
@@ -345,6 +381,7 @@ impl<'t> Modules<'t> {
         let named = |name| NodeKind::Module {
             name,
             is_private: false,
+            is_open: false,
         };
         let holder = above.iter().fold(trunk, |node, name| {
             let known = self.children(node, name).first().copied();
@@ -424,11 +461,13 @@ impl<'t> Modules<'t> {
                     name,
                     candidates,
                     is_private,
+                    is_open,
                 } => {
                     let folders = self.folders(outer, name, candidates);
                     let kind = NodeKind::Module {
                         name,
                         is_private: *is_private,
+                        is_open: *is_open,
                     };
                     let node = self.add(Some(outer), kind, in_scope(id));
                     self.nodes[node.0].folders = folders;
@@ -443,6 +482,7 @@ impl<'t> Modules<'t> {
             let kind = NodeKind::Module {
                 name: child.name,
                 is_private: child.is_private,
+                is_open: child.is_open,
             };
             let files = self.files_of(holder, child);
             if files.is_empty() {

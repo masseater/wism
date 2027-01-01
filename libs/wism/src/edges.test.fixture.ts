@@ -23,6 +23,8 @@ export const EDGES: readonly Case[] = [
       "kit/src/parse/lex.rs": "pub struct Token;\npub fn run() {}\n",
     },
     expected: [
+      "kit/Cargo.toml:1:1  [run] [*]",
+      "kit/Cargo.toml:1:1 parse::lex [Token] [run]",
       "kit/src/lib.rs:2:9 parse [* as *]",
       "kit/src/lib.rs:3:5 parse::lex::Token [Token]",
       "kit/src/lib.rs:4:16 parse::lex::run [run]",

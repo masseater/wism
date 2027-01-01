@@ -25,8 +25,11 @@ export interface Source {
 
 type Standing = Pick<Source, "place" | "isEntry" | "isCrateRoot">;
 
+/** @hime5 wism-rules.sources.library */
+export const LIBRARY = "lib.rs";
+
 /** @hime5 wism-rules.sources.crate-roots */
-const CRATE_ROOTS: readonly string[] = ["lib.rs", "main.rs"];
+const CRATE_ROOTS: readonly string[] = [LIBRARY, "main.rs"];
 
 const isBinary = Str.startsWith("bin/");
 

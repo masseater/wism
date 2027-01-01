@@ -7,6 +7,7 @@ use super::tokens::{Tokens, is_segment};
 #[derive(Clone, Copy)]
 pub struct Usage {
     pub is_public: bool,
+    pub is_open: bool,
     pub is_bound: bool,
 }
 
@@ -115,6 +116,6 @@ impl<'t> UseTree<'_, 't> {
             names: self.trail.iter().copied(),
             offset: self.tokens.start(start),
         };
-        self.draft.import(path, self.usage.is_public, kind)
+        self.draft.import(path, self.usage, kind)
     }
 }

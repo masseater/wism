@@ -42,6 +42,7 @@ struct OpenPath {
 struct Head {
     keyword: usize,
     is_private: bool,
+    is_open: bool,
 }
 
 struct Walk<'r, 't, S> {
@@ -54,6 +55,7 @@ struct Walk<'r, 't, S> {
     trail: Vec<&'t str>,
     marks: Marks<'t>,
     is_shown: bool,
+    is_open: bool,
     is_unnamed: bool,
     refused: Option<(usize, String)>,
 }
@@ -107,6 +109,7 @@ pub fn read<'t>(
         trail: Vec::new(),
         marks: Marks::default(),
         is_shown: false,
+        is_open: false,
         is_unnamed: false,
         refused: None,
     };
@@ -203,9 +206,10 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
                 Frame::Module { start: self.at }
             }
             VISIBILITY => {
-                let is_own = self.tokens.kind(self.at + 1) == T!['(']
-                    && self.tokens.kind(self.at + 2) == T![self];
+                let is_restricted = self.tokens.kind(self.at + 1) == T!['('];
+                let is_own = is_restricted && self.tokens.kind(self.at + 2) == T![self];
                 self.is_shown |= !is_own;
+                self.is_open |= !is_restricted;
                 return self.skip();
             }
             USE_TREE => return self.skip(),
@@ -277,6 +281,7 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
 
     fn start_listed(&mut self, kind: SyntaxKind, depth: usize) {
         self.is_shown = false;
+        self.is_open = false;
         self.is_unnamed = false;
         let (mut is_test, mut is_exported) = (false, false);
         for meta in attributes::metas(self.tokens, self.at, attributes::Side::Outer) {
@@ -311,7 +316,7 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
                 self.draft.bind(name, meaning, self.is_shown);
             }
             if self.is_unnamed {
-                self.draft.name_item(name, self.is_shown);
+                self.draft.name_item(name, self.is_shown, self.is_open);
             }
             self.is_unnamed = false;
         }
@@ -360,6 +365,7 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
         Head {
             keyword,
             is_private: keyword == visibility,
+            is_open: keyword == visibility + 1,
         }
     }
 
@@ -372,24 +378,22 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
         }
     }
 
-    fn declared_file(&self) -> Option<(usize, bool)> {
-        let Head {
-            keyword,
-            is_private,
-        } = self.head(self.at);
-        let is_unsafe = self.tokens.kind(keyword) == T![unsafe];
-        let name = keyword + if is_unsafe { 2 } else { 1 };
-        (self.tokens.kind(name + 1) != T!['{']).then_some((name, is_private))
+    fn declared_file(&self) -> Option<(usize, Head)> {
+        let head = self.head(self.at);
+        let is_unsafe = self.tokens.kind(head.keyword) == T![unsafe];
+        let name = head.keyword + if is_unsafe { 2 } else { 1 };
+        (self.tokens.kind(name + 1) != T!['{']).then_some((name, head))
     }
 
     fn module(&mut self) {
-        let Some((name, is_private)) = self.declared_file() else {
+        let Some((name, head)) = self.declared_file() else {
             return;
         };
         let metas = attributes::metas(self.tokens, self.at, attributes::Side::Outer);
         let candidates = attributes::candidates(self.tokens, metas);
+        let name = self.tokens.text(name);
         self.draft
-            .declare(self.tokens.text(name), candidates, is_private);
+            .declare(name, candidates, head.is_private, head.is_open);
     }
 
     fn inline_module(&mut self) -> ScopeId {
@@ -399,10 +403,12 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
         };
         let outer = attributes::metas(self.tokens, start, attributes::Side::Outer);
         let inner = attributes::metas(self.tokens, self.at + 1, attributes::Side::Inner);
+        let head = self.head(start);
         let kind = ScopeKind::Inline {
             name: plain(self.tokens.text(self.at - 1)),
             candidates: attributes::candidates(self.tokens, outer.chain(inner)),
-            is_private: self.head(start).is_private,
+            is_private: head.is_private,
+            is_open: head.is_open,
         };
         self.draft.enter(kind)
     }
@@ -423,10 +429,12 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
         let Head {
             keyword,
             is_private,
+            is_open,
         } = self.head(self.at);
         if use_tree::end(self.tokens, keyword).is_some() {
             let usage = use_tree::Usage {
                 is_public: !is_private,
+                is_open,
                 is_bound: true,
             };
             use_tree::read(self.tokens, keyword, usage, self.draft);

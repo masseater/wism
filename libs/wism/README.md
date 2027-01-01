@@ -8,7 +8,7 @@ The package holds no rule, so a run fails until you enable one. The official rul
 
 ## Core Concepts
 
-- **Graph**: every tracked file with its imports and the paths of its Rust code into its own crate. An import leads to the file that TypeScript resolves it to. A `package.json` leads to the files that its `exports` and `bin` name, so the graph also says what leaves a workspace.
+- **Graph**: every tracked file with its imports and the paths of its Rust code into its own crate. An import leads to the file that TypeScript resolves it to. A `package.json` leads to the files that its `exports` and `bin` name, and a `Cargo.toml` to the modules of its library that other crates can name, so the graph also says what leaves a workspace.
 - **Rule**: a check over that graph. The package has none, so they come from `extends` or your own plugins.
 - **Whole-repository run**: all files are checked at once, so there are no `overrides`. `wism <path>...` reads the same graph and prints only the findings in the given files.
 

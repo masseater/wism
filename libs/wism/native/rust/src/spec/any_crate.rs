@@ -172,7 +172,7 @@ fn leads_every_path_to_the_file_of_its_module() {
             .iter()
             .map(|source| (source.path.as_str(), source.text.as_str()))
             .collect();
-        entries.push(("Cargo.toml", "[package]\nname = \"kit\"\n"));
+        entries.push(("Cargo.toml", ""));
         let found = edges(&entries);
         let expected: Vec<String> = files
             .iter()

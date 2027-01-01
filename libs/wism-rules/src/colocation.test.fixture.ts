@@ -32,6 +32,43 @@ const DECLARING =
 /** @hime5 wism-rules.test.colocation.cases */
 export const CASES: readonly Case[] = [
   {
+    name: "counts what a crate opens to other crates as used from outside",
+    tree: {
+      "crates/core/Cargo.toml": CRATE,
+      "crates/core/src/lib.rs":
+        "pub mod wide;\npub mod open;\npub(crate) mod half;\npub mod prelude { pub use crate::names::Name; }\nmod names;\nmod run;\npub use run::go;\npub(crate) use names::Inner;\n",
+      "crates/core/src/wide.rs": "pub fn open() {}\npub(crate) fn close() {}\n",
+      "crates/core/src/half.rs": "pub fn cut() {}\n",
+      "crates/core/src/names.rs": "pub struct Name;\npub struct Inner;\n",
+      "crates/core/src/open/mod.rs": "pub mod deep;\nmod read;\npub use read::read;\n",
+      "crates/core/src/open/read.rs": "pub fn read() {}\n",
+      "crates/core/src/open/deep.rs": "pub fn write() {}\n",
+      "crates/core/src/run/mod.rs": "mod go;\npub use go::go;\n",
+      "crates/core/src/run/go.rs":
+        "use crate::half::cut;\nuse crate::names::{Inner, Name};\nuse crate::open::read;\nuse crate::wide::{close, open};\npub fn go(_: Inner, _: Name) { cut(); read(); close(); open(); }\n",
+    },
+    expected: [
+      {
+        rule: "structure/symbol-lca",
+        file: "crates/core/src/half.rs",
+        line: 1,
+        message: "declares cut, used only inside crates/core/src/run. Move that code there.",
+      },
+      {
+        rule: "structure/symbol-lca",
+        file: "crates/core/src/names.rs",
+        line: 1,
+        message: "declares Inner, used only inside crates/core/src/run. Move that code there.",
+      },
+      {
+        rule: "structure/symbol-lca",
+        file: "crates/core/src/wide.rs",
+        line: 1,
+        message: "declares close, used only inside crates/core/src/run. Move that code there.",
+      },
+    ],
+  },
+  {
     name: "counts what package.json exports as used from outside",
     tree: {
       "libs/kit/package.json": `{ "name": "kit", "bin": "./src/start.ts", "exports": { "./parse": "./src/parse/index.ts", "./text": "./src/text.ts" }, "imports": { "#/*": "./src/*" } }\n`,

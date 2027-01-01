@@ -161,12 +161,15 @@ impl Group<'_, '_> {
             return None;
         }
         let before = keyword - 1;
-        let is_public = self.tokens.kind(before) == T![pub]
+        let is_bound = self.how == How::Code;
+        let is_plain = self.tokens.kind(before) == T![pub];
+        let is_public = is_plain
             || (self.tokens.kind(before) == T![')']
                 && self.tokens.kind(self.tokens.pair(before) - 1) == T![pub]);
         let usage = use_tree::Usage {
             is_public,
-            is_bound: self.how == How::Code,
+            is_open: is_plain && is_bound,
+            is_bound,
         };
         use_tree::read(self.tokens, keyword, usage, self.draft);
         Some(semicolon + 1)

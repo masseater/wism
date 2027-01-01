@@ -1,8 +1,9 @@
+import { baseName } from "@r_masseater/quinvaro";
 import { Array as Arr, Option, Predicate, Record as Rec, pipe } from "effect";
 
 import type { Edge, Graph } from "#/graph.ts";
 
-import { targetFile } from "./sources.ts";
+import { LIBRARY, targetFile } from "./sources.ts";
 import type { Source } from "./sources.ts";
 
 /** @hime5 wism-rules.uses.everything */
@@ -49,7 +50,8 @@ const usesOfWhole = (file: string, by: string): readonly Use[] =>
     Arr.map((name) => ({ used: keyOf({ file, name }), by })),
   );
 
-const isRootEntry = ({ isEntry, place, tree }: Source): boolean => isEntry && place === tree.root;
+const isRootEntry = ({ file, isEntry, place, tree }: Source): boolean =>
+  isEntry && place === tree.root && baseName(file) !== LIBRARY;
 
 const usesFromOutside = (sources: ReadonlyMap<string, Source>): readonly Use[] =>
   pipe(

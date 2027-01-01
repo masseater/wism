@@ -15,7 +15,7 @@ struct Found<'t> {
 
 struct Reader<'t> {
     modules: &'t Modules<'t>,
-    names: Names<'t>,
+    names: &'t Names<'t>,
 }
 
 fn name_of(import: Option<&Import<'_>>, item: &[&str]) -> Option<Name> {
@@ -105,7 +105,7 @@ impl<'t> Reader<'t> {
                 None => symbols.reach(written, reached),
             }
         }
-        symbols.use_names(&self.names);
+        symbols.use_names(self.names);
         symbols.exports(read.source.file())
     }
 
@@ -133,12 +133,10 @@ impl<'t> Reader<'t> {
 
 pub fn read<'t>(
     modules: &'t Modules<'t>,
+    names: &'t Names<'t>,
     files: &'t [CodeFile<'t>],
 ) -> Vec<(Vec<Edge>, Vec<Export>)> {
-    let reader = Reader {
-        modules,
-        names: Names::new(modules, files),
-    };
+    let reader = Reader { modules, names };
     files
         .par_iter()
         .enumerate()

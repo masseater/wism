@@ -8,6 +8,7 @@ mod macros;
 mod modules;
 mod packages;
 mod paths;
+mod public;
 
 use wism_fixture::{names, shown, sources};
 use wism_graph::{FileId, Source, Target};
