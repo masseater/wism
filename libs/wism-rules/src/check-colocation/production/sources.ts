@@ -69,36 +69,29 @@ export const targetFile = ({ target }: Edge): string => {
   return target.file ?? "";
 };
 
-export const isInLanguageOfTarget = (edge: Edge): boolean => {
-  const isRust = pipe(
-    edge,
-    targetFile,
-    languageOf,
-    Option.exists((language) => language === "rust"),
-  );
-  return (edge.target.type === "module") === isRust;
-};
+const isRust = (file: string): boolean => Option.contains(languageOf(file), "rust");
 
-const inTestsOnly = ({ edges, exports }: Pick<Graph, "edges" | "exports">): ReadonlySet<string> => {
-  const inTests = new Set<string>();
-  const inProduction = new Set(Rec.keys(exports));
-  for (const edge of edges) {
-    const { from, isTest } = edge;
-    const file = targetFile(edge);
-    if (isTest) {
-      inTests.add(from).add(file);
-    } else {
-      inProduction.add(from).add(file);
-    }
-  }
-  return inTests.difference(inProduction);
+export const isInLanguageOfTarget = (edge: Edge): boolean =>
+  (edge.target.type === "module") === isRust(targetFile(edge));
+
+const inProduction = ({
+  edges,
+  exports,
+}: Pick<Graph, "edges" | "exports">): ReadonlySet<string> => {
+  const reading = pipe(
+    edges,
+    Arr.filter(({ isTest }) => !isTest),
+    Arr.flatMap((edge) => [edge.from, targetFile(edge)]),
+  );
+  return new Set([...Rec.keys(exports), ...reading]);
 };
 
 export const sourcesOf =
   (graph: Pick<Graph, "edges" | "exports">) =>
   ({ files, treesIn }: Layout): ReadonlyMap<string, Source> => {
-    const inTests = inTestsOnly(graph);
-    const isInTests = (file: string): boolean => isNamedTest(file) || inTests.has(file);
+    const producers = inProduction(graph);
+    const isInTests = (file: string): boolean =>
+      isNamedTest(file) || (isRust(file) && !producers.has(file));
     const producing = pipe(
       files,
       Arr.filter((file) => Option.isSome(languageOf(file)) && !isInTests(file)),

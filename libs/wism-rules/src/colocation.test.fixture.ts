@@ -135,6 +135,23 @@ export const CASES: readonly Case[] = [
     ],
   },
   {
+    name: "takes a Rust file of tests that names no code of the crate for a test",
+    tree: {
+      "crates/core/Cargo.toml": CRATE,
+      "crates/core/src/lib.rs":
+        "mod emit;\nmod limits;\npub use emit::write;\npub use limits::MOST;\n",
+      "crates/core/src/emit.rs": "pub fn write() -> u8 { 1 }\n\n#[cfg(test)]\nmod tests;\n",
+      "crates/core/src/emit/tests.rs": "mod ends;\nmod starts;\n",
+      "crates/core/src/emit/tests/ends.rs":
+        "use crate::emit::write;\n#[test]\nfn ends() { write(); }\n",
+      "crates/core/src/emit/tests/starts.rs":
+        "use crate::emit::write;\n#[test]\nfn starts() { write(); }\n",
+      "crates/core/src/limits.rs": "pub const MOST: u8 = 2;\n\n#[cfg(test)]\nmod tests;\n",
+      "crates/core/src/limits/tests.rs": "#[test]\nfn counts() { assert_eq!(1 + 1, 2); }\n",
+    },
+    expected: [],
+  },
+  {
     name: "counts what package.json exports as used from outside",
     tree: {
       "libs/kit/package.json": `{ "name": "kit", "bin": "./src/start.ts", "exports": { "./parse": "./src/parse/index.ts", "./text": "./src/text.ts" }, "imports": { "#/*": "./src/*" } }\n`,
