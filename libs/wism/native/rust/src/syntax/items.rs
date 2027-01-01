@@ -7,11 +7,12 @@ use ra_ap_parser::SyntaxKind::{
 };
 use ra_ap_parser::{Output, Step, SyntaxKind, T};
 
-use super::file::{Draft, End, ItemKind, Meaning, Path, ScopeId, ScopeKind, UseKind, plain};
+use super::file::{Draft, End, ItemKind, Meaning, Path, ScopeId, ScopeKind, Usage, UseKind, plain};
 use super::macros::Items;
 use super::marks::{Extent, Marks};
+use super::refusal::Refusal;
 use super::tokens::Tokens;
-use super::{Refusal, attributes, macros, use_tree};
+use super::{attributes, macros, use_tree};
 
 #[derive(Clone, Copy)]
 enum Frame {
@@ -432,7 +433,7 @@ impl<'o, S: Iterator<Item = Step<'o>>> Walk<'_, '_, S> {
             is_open,
         } = self.head(self.at);
         if use_tree::end(self.tokens, keyword).is_some() {
-            let usage = use_tree::Usage {
+            let usage = Usage {
                 is_public: !is_private,
                 is_open,
                 is_bound: true,

@@ -3,8 +3,9 @@ import { Array as Arr, Option, String as Str, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
 import type { Graph } from "#/graph.ts";
-import { commonDirectory, linksIn } from "#/production/index.ts";
-import type { Link, Production, Source } from "#/production/index.ts";
+
+import { commonDirectory, linksIn } from "./production/index.ts";
+import type { Link, Production, Source } from "./production/index.ts";
 
 const isTest = endsWithAny([".test.ts", ".test.tsx"]);
 

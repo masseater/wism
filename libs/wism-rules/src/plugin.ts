@@ -14,15 +14,15 @@ import {
   pipe,
 } from "effect";
 
-import { checkColocation } from "#/check-colocation/index.ts";
-import { checkModules } from "#/check-modules/index.ts";
-import { checkPlacement } from "#/check-placement/index.ts";
-import type { Finding } from "#/finding.ts";
-import { distinct } from "#/finding.ts";
-import type { Graph } from "#/graph.ts";
-import { KindSchema } from "#/kind/index.ts";
-import type { Kind } from "#/kind/index.ts";
-import { makeLayout } from "#/layout/index.ts";
+import { checkColocation } from "./check-colocation/index.ts";
+import { checkModules } from "./check-modules/index.ts";
+import { checkPlacement } from "./check-placement/index.ts";
+import type { Finding } from "./finding.ts";
+import { distinct } from "./finding.ts";
+import type { Graph } from "./graph.ts";
+import { KindSchema } from "./kind/index.ts";
+import type { Kind } from "./kind/index.ts";
+import { makeLayout } from "./layout/index.ts";
 
 type WismSettings = ReturnType<typeof wism>["settings"]["Type"];
 

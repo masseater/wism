@@ -1294,7 +1294,7 @@ const cycle = (name: string) => (): WrittenImports => ({
 
 oracleProperty({
   id: "wism-rules.modules.script-entries",
-  owns: ["src/check-modules/index.ts#checkModules"],
+  owns: ["src/check-modules/modules.ts#checkModules"],
   law: {
     statement:
       "An import of a script in the same workspace passes when the script sits in a folder around the importing file or is the index file of a folder there, and is reported otherwise. A file outside the tree counts as sitting at its top, and a skill or a crate inside the workspace changes nothing.",
@@ -1324,7 +1324,7 @@ oracleProperty({
 
 oracleProperty({
   id: "wism-rules.modules.script-wildcards",
-  owns: ["src/check-modules/index.ts#checkModules"],
+  owns: ["src/check-modules/modules.ts#checkModules"],
   law: {
     statement:
       "A wildcard re-export of a script in the same workspace is reported exactly when an index file inside the tree writes it.",
@@ -1350,7 +1350,7 @@ oracleProperty({
 
 oracleProperty({
   id: "wism-rules.modules.script-cycles",
-  owns: ["src/check-modules/index.ts#checkModules"],
+  owns: ["src/check-modules/modules.ts#checkModules"],
   law: {
     statement:
       "An import is reported exactly when the two modules that it joins below their shared folder lead back to each other, and the message names every module that both lead to and come from.",
@@ -1417,7 +1417,7 @@ const namesOfChain = (chain: Chain): string =>
 
 oracleProperty({
   id: "wism-rules.modules.long-chains",
-  owns: ["src/check-modules/index.ts#checkModules"],
+  owns: ["src/check-modules/modules.ts#checkModules"],
   law: {
     statement:
       "A chain of thousands of modules that each import the next one is no cycle, and is one cycle of all of them when the last one imports the first.",
@@ -1455,7 +1455,7 @@ oracleProperty({
 
 oracleProperty({
   id: "wism-rules.modules.rust",
-  owns: ["src/check-modules/index.ts#checkModules"],
+  owns: ["src/check-modules/modules.ts#checkModules"],
   law: {
     statement:
       "In a crate, a path passes when its module is around the module that writes it or directly below one that is, every wildcard re-export is reported, and the cycles are found as in TypeScript. Files of src/bin and outside src are not checked, and a skill or a workspace inside the crate changes nothing.",
@@ -1622,7 +1622,7 @@ const cratesEdges = ({ paths }: Crates): readonly Edge[] => pipe(paths, Arr.map(
 
 oracleProperty({
   id: "wism-rules.modules.crates",
-  owns: ["src/check-modules/index.ts#checkModules"],
+  owns: ["src/check-modules/modules.ts#checkModules"],
   law: {
     statement:
       "A cycle is one of modules of one crate. The crates of a package that share a directory are apart, and a file that is several modules stands for each of them by itself.",

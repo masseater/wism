@@ -1,15 +1,8 @@
 use ra_ap_parser::SyntaxKind::IDENT;
 use ra_ap_parser::T;
 
-use super::file::{Draft, ImportId, ImportKind, Meaning, Path};
+use super::file::{Draft, ImportId, ImportKind, Meaning, Path, Usage};
 use super::tokens::{Tokens, is_segment};
-
-#[derive(Clone, Copy)]
-pub struct Usage {
-    pub is_public: bool,
-    pub is_open: bool,
-    pub is_bound: bool,
-}
 
 struct UseTree<'r, 't> {
     tokens: &'r Tokens<'t>,

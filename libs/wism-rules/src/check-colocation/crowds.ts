@@ -2,7 +2,8 @@ import { parent } from "@r_masseater/quinvaro";
 import { Array as Arr, Option, Record as Rec, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
-import type { Production, Source } from "#/production/index.ts";
+
+import type { Production, Source } from "./production/index.ts";
 
 /** @hime5 wism-rules.crowds.most-files */
 const MOST_FILES = 20;

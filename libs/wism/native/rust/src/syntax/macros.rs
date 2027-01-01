@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use ra_ap_parser::SyntaxKind::{INNER_DOC_COMMENT, OUTER_DOC_COMMENT, STRING, TOMBSTONE};
 use ra_ap_parser::{Output, SyntaxKind, T, TopEntryPoint};
 
-use super::file::{Draft, End, Path, UseKind};
+use super::file::{Draft, End, Path, Usage, UseKind};
 use super::tokens::{Tokens, is_segment, is_whole, value_of};
 use super::use_tree;
 
@@ -166,7 +166,7 @@ impl Group<'_, '_> {
         let is_public = is_plain
             || (self.tokens.kind(before) == T![')']
                 && self.tokens.kind(self.tokens.pair(before) - 1) == T![pub]);
-        let usage = use_tree::Usage {
+        let usage = Usage {
             is_public,
             is_open: is_plain && is_bound,
             is_bound,

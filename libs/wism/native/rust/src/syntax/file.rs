@@ -3,8 +3,6 @@ use std::ops::Range;
 
 use crate::path::SEPARATOR;
 
-use super::use_tree::Usage;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ScopeId(usize);
 
@@ -103,6 +101,13 @@ pub struct Written {
 pub enum ImportKind<'t> {
     Named(&'t str),
     Glob,
+}
+
+#[derive(Clone, Copy)]
+pub struct Usage {
+    pub is_public: bool,
+    pub is_open: bool,
+    pub is_bound: bool,
 }
 
 #[derive(Debug)]

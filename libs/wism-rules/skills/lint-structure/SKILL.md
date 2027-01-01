@@ -122,7 +122,7 @@ Before fixing public-api, wildcard-export or module-cycle findings, or when deci
 
 ### HIGH: Naming a rule without its plugin
 
-`"placement": "off"` fails the whole run before any file is read, because no plugin has a rule of that id. Write `"structure/placement"` ([plugin.ts](../../src/structure/plugin.ts)).
+`"placement": "off"` fails the whole run before any file is read, because no plugin has a rule of that id. Write `"structure/placement"` ([plugin.ts](../../src/plugin.ts)).
 
 ### HIGH: `"warn"` in `rules`
 
@@ -144,7 +144,7 @@ The code then passes without a check of its place or its imports. Add a kind for
 ## 出典
 
 - [README](../../README.md)
-- [plugin.ts](../../src/structure/plugin.ts)
+- [plugin.ts](../../src/plugin.ts)
 - [official kinds](../../src/kind/official.ts)
 - [layout.ts](../../src/layout/layout.ts)
 - [placement.ts](../../src/check-placement/placement.ts)
@@ -152,4 +152,4 @@ The code then passes without a check of its place or its imports. Add a kind for
 - [entries.ts](../../src/check-modules/entries.ts)
 - [cycles.ts](../../src/check-modules/cycles.ts)
 - [gravity.ts](../../src/check-colocation/gravity.ts)
-- [plugin.boundary.test.ts](../../src/structure/plugin.boundary.test.ts)
+- [plugin.boundary.test.ts](../../src/plugin.boundary.test.ts)

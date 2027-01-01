@@ -15,7 +15,7 @@ description: Use when a repository that lints with @r_masseater/wism needs a str
 - [lint.ts](../../src/lint.ts)
 - [lint.boundary.test.ts](../../src/lint.boundary.test.ts)
 - [script imports](../../native/script/src/reader.rs)
-- [Rust paths](../../native/rust/src/syntax/mod.rs) and [where they lead](../../native/rust/src/paths.rs)
+- [Rust paths](../../native/rust/src/syntax/read.rs) and [where they lead](../../native/rust/src/paths.rs)
 
 A wism rule is an object with `meta.description` and a `check`. wism calls `check` once per run with the whole graph, runs the Effect that it returns, if any, and turns each `report` into a finding named `plugin/rule`.
 

@@ -1,10 +1,10 @@
 import { Array as Arr, Option, Order, Record as Rec, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
-import type { Production, Symbols } from "#/production/index.ts";
 
 import { stayingSymbols } from "./gravity.ts";
 import { listed } from "./listed.ts";
+import type { Production, Symbols } from "./production/index.ts";
 
 /** @hime5 wism-rules.groups.group */
 interface Group {

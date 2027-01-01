@@ -2,10 +2,10 @@ import { ancestors, isInside, isWithin } from "@r_masseater/quinvaro";
 import { Array as Arr, Predicate, Record as Rec, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
-import { commonDirectory } from "#/production/index.ts";
-import type { Production, Source, Symbols } from "#/production/index.ts";
 
 import { listed } from "./listed.ts";
+import { commonDirectory } from "./production/index.ts";
+import type { Production, Source, Symbols } from "./production/index.ts";
 
 const isPulledDown = ({ source: { isEntry, place }, home }: Symbols): boolean =>
   !isEntry && isInside(place)(home);

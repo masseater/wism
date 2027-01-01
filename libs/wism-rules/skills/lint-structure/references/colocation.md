@@ -19,7 +19,7 @@ Take the deepest directory that holds every file that uses a declaration. When i
 
 ## module-lca
 
-The same for a whole directory with an entry file: when every user outside it sits inside one directory that does not hold the module, the module belongs in there. So `src/parse/`, which only `src/run/run.ts` uses, becomes `src/run/parse/`. When a module around it is reported too and that move brings both to the right place, only the outer one is reported. After a move, run the lint again: what the moved module alone used may follow it.
+The same for a whole directory with an entry file: when every user outside it sits inside one directory that does not hold the module, the module belongs in there. So `src/parse/`, which only `src/run/run.ts` uses, becomes `src/run/parse/`. When a module around it is reported too and that move brings both to the right place, only the outer one is reported. After a move, run the lint again: what the moved module alone used may follow it. When the directory to move into holds only the file that uses the module, move that file up and drop its directory instead: with `src/run/run.ts` as `src/run.ts`, `src/parse/` stays where it is.
 
 ## cohesive-exports
 

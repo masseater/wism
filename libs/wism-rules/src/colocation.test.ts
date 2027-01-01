@@ -648,8 +648,8 @@ const usedApart = (components: readonly number[]) => (): Plan => ({
 oracleProperty({
   id: "wism-rules.colocation.symbols",
   owns: [
-    "src/check-colocation/index.ts#checkColocation",
-    "src/production/production.ts#productionOf",
+    "src/check-colocation/colocation.ts#checkColocation",
+    "src/check-colocation/production/production.ts#productionOf",
   ],
   law: {
     statement:
@@ -677,7 +677,7 @@ oracleProperty({
 
 oracleProperty({
   id: "wism-rules.colocation.modules",
-  owns: ["src/check-colocation/index.ts#checkColocation"],
+  owns: ["src/check-colocation/colocation.ts#checkColocation"],
   law: {
     statement:
       "A module is reported when all production files outside it that use its declarations sit below one directory that does not hold the module, unless moving a reported module around it brings it there.",
@@ -704,7 +704,7 @@ oracleProperty({
 
 oracleProperty({
   id: "wism-rules.colocation.groups",
-  owns: ["src/check-colocation/index.ts#checkColocation"],
+  owns: ["src/check-colocation/colocation.ts#checkColocation"],
   law: {
     statement:
       "A file that is no entry file is reported when the declarations that stay in it fall into groups that share neither code nor, directly or through others, a file that uses them.",
@@ -783,7 +783,7 @@ const chained = ({ names, isClosed }: Chain): Repository => {
 
 oracleProperty({
   id: "wism-rules.colocation.long-chains",
-  owns: ["src/check-colocation/index.ts#checkColocation"],
+  owns: ["src/check-colocation/colocation.ts#checkColocation"],
   law: {
     statement:
       "A declaration is used by the file at the end of thousands of re-exports, whether they name it or not and whether or not they close a cycle.",
