@@ -6,7 +6,7 @@ use wism_graph::Source;
 use crate::manifest::Package;
 use crate::path::{EXTENSION, INDEX, SEPARATOR, ancestors, join, normalize, parent};
 use crate::syntax::{
-    Candidate, ChildFile, Import, ImportId, Meaning, RustFile, ScopeId, ScopeKind,
+    Candidate, ChildFile, Import, ImportId, ImportKind, Meaning, RustFile, ScopeId, ScopeKind,
 };
 
 #[derive(Debug)]
@@ -274,7 +274,8 @@ impl<'t> Modules<'t> {
     }
 
     pub fn is_glob(&self, site: ImportSite) -> bool {
-        self.import(site).is_some_and(|import| import.is_glob)
+        self.import(site)
+            .is_some_and(|import| matches!(import.kind, ImportKind::Glob))
     }
 
     pub fn access(&self, site: ImportSite, from: ModuleNode) -> Access {
