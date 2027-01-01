@@ -315,6 +315,22 @@ fn hides_the_name_of_a_glob_behind_an_item_of_the_same_kind() {
 }
 
 #[test]
+fn keeps_the_module_of_a_glob_beside_an_import_of_a_value() {
+    for value in ["fn go() {}", "const go: u8 = 1;", "static go: u8 = 1;"] {
+        assert_user(&[(
+            &format!(
+                "mod x {{ pub {value} }}\nuse x::go as run;\nuse crate::a::*;\nfn f() {{ run::go(); }}\n"
+            ),
+            &[
+                "2:5 user::x::go @ src/user.rs",
+                "3:5 a @ src/a.rs",
+                "4:10 a::run::go @ src/a/run.rs",
+            ],
+        )]);
+    }
+}
+
+#[test]
 fn passes_a_glob_only_the_names_that_it_may_see() {
     assert_user(&[
         (

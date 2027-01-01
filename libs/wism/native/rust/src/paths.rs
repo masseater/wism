@@ -428,7 +428,11 @@ impl<'t> Names<'t> {
             Looked::Found(found) => Looked::of(
                 found
                     .iter()
-                    .filter(|reached| sought.wanted != Wanted::Item || !reached.rest.is_empty())
+                    .filter(|reached| match sought.wanted {
+                        Wanted::Item => !reached.rest.is_empty(),
+                        Wanted::Holder => !self.is_value(reached),
+                        Wanted::Anything => true,
+                    })
                     .map(|reached| Destination {
                         entered: reached.node,
                         ..reached.clone()
@@ -438,6 +442,14 @@ impl<'t> Names<'t> {
             Looked::Waiting => Looked::Waiting,
             Looked::Outside | Looked::Missing => Looked::Outside,
         }
+    }
+
+    fn is_value(&self, reached: &Destination<'t>) -> bool {
+        let [name] = reached.rest[..] else {
+            return false;
+        };
+        let mut meanings = self.modules.meanings(reached.node, name).peekable();
+        meanings.peek().is_some() && meanings.all(|meaning| meaning == Meaning::Value)
     }
 
     fn through_globs(&self, node: ModuleNode, sought: Sought<'t>) -> Looked<'t> {
