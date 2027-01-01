@@ -15,7 +15,20 @@ export type ToolError = Effect.Error<typeof installAll>;
 /** @hime5 wism.types.import-target */
 export type ImportTarget =
   | { readonly type: "file"; readonly value: string }
-  | { readonly type: "module"; readonly value: readonly string[]; readonly file?: string };
+  | {
+      readonly type: "module";
+      readonly crate: string;
+      readonly from: readonly string[];
+      readonly module: readonly string[];
+      readonly item: readonly string[];
+      readonly file?: string;
+    };
+
+/** @hime5 wism.types.imported-name */
+export interface ImportedName {
+  readonly name: string;
+  readonly as?: string;
+}
 
 /** @hime5 wism.types.graph-edge */
 export interface GraphEdge {
@@ -24,7 +37,8 @@ export interface GraphEdge {
   readonly target: ImportTarget;
   readonly line: number;
   readonly column: number;
-  readonly wildcard: boolean;
+  readonly names: readonly ImportedName[];
+  readonly isTest: boolean;
 }
 
 /**
@@ -39,7 +53,7 @@ export interface Graph {
   readonly root: string;
   readonly files: readonly string[];
   readonly edges: readonly GraphEdge[];
-  readonly modules: Readonly<Record<string, readonly string[]>>;
+  readonly exports: Readonly<Record<string, Readonly<Record<string, number>>>>;
   readonly settings: Readonly<Record<string, unknown>>;
 }
 

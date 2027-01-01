@@ -1,0 +1,24 @@
+[package]
+name = "wism-rust"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+proc-macro2 = { version = "=1.0.113", features = ["span-locations"] }
+ra_ap_parser = "=0.0.374"
+rayon.workspace = true
+serde.workspace = true
+syn = { version = "=3.0.15", features = ["full", "visit"] }
+toml = { version = "=1.2.3", default-features = false, features = ["parse", "serde", "std"] }
+tracing.workspace = true
+wism-graph.workspace = true
+
+[dev-dependencies]
+wism-fixture.workspace = true
+
+[lints]
+workspace = true

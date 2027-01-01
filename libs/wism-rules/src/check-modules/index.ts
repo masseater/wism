@@ -7,11 +7,11 @@ import { moduleCycles } from "./cycles.ts";
 import { deepImports, wildcardExports } from "./entries.ts";
 
 export const checkModules =
-  (graph: Pick<Graph, "edges" | "modules">) =>
+  ({ edges }: Pick<Graph, "edges">) =>
   (
     layout: Layout,
   ): Readonly<Record<"public-api" | "wildcard-export" | "module-cycle", readonly Finding[]>> => {
-    const crossings = crossingsOf(graph)(layout);
+    const crossings = crossingsOf(edges)(layout);
     return {
       "public-api": deepImports(crossings),
       "wildcard-export": wildcardExports(crossings),

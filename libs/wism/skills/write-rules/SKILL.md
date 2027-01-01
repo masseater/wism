@@ -14,8 +14,8 @@ description: Use when a repository that lints with @r_masseater/wism needs a str
 - [run-rules.ts](../../src/run-rules.ts)
 - [lint.ts](../../src/lint.ts)
 - [lint.boundary.test.ts](../../src/lint.boundary.test.ts)
-- [script imports](../../native/core/src/collect_imports/script.rs)
-- [Rust paths](../../native/core/src/read_rust/mod.rs) and [where they lead](../../native/core/src/resolve_paths/mod.rs)
+- [script imports](../../native/script/src/reader.rs)
+- [Rust paths](../../native/rust/src/syntax/mod.rs) and [where they lead](../../native/rust/src/paths.rs)
 
 A wism rule is an object with `meta.description` and a `check`. wism calls `check` once per run with the whole graph, runs the Effect that it returns, if any, and turns each `report` into a finding named `plugin/rule`.
 
@@ -64,16 +64,34 @@ A rule runs only when `rules` names it as `<plugin key>/<rule key>` with `"error
 | ---------- | ---------------------------------------------------------------------------------------------------- |
 | `root`     | Absolute path of the repository                                                                      |
 | `files`    | Every linted file, relative to `root`, with `/` separators, also when `wism` was given a few of them |
-| `edges`    | One edge per resolved import or Rust path                                                            |
-| `modules`  | The module path of each Rust file from its crate root: `{ "src/parse/lex.rs": ["parse", "lex"] }`    |
+| `edges`    | One edge per resolved import, Rust path or entry of a `package.json`                                 |
+| `exports`  | The symbols that each file declares itself and exports: `{ "src/run.ts": { run: 0, stop: 1 } }`      |
 | `options`  | The options of the rule's entry, decoded with the schema that the rule declares                      |
 | `settings` | The `settings` of the key, where the rules of a plugin share values                                  |
 | `report`   | Records a finding: `{ file, message, line?, column?, fix? }`, where `file` is relative to `root`     |
 
-An edge has `from` (the file that imports), `specifier` (the text written in the source), `target`, `line`, `column` and `wildcard` (`export *`, `export * as`, or Rust `pub use ...::*`). `line` and `column` start at 1, and `column` counts UTF-16 units.
+An edge has `from` (the file that imports, or the `package.json`), `specifier` (the text written in the source), `target`, `line`, `column`, `names` and `isTest`. `line` and `column` start at 1, and `column` counts UTF-16 units.
+
+`names` lists what the edge takes from its target. `name` is the exported name, `default`, or `*` for all of them, and `as` is the name under which the file exports it again:
+
+| Source                                                         | `names`                    |
+| -------------------------------------------------------------- | -------------------------- |
+| `import { a as b } from`, `use crate::m::a as b`               | `[{ name: "a" }]`          |
+| `export { a as b } from`, `pub use crate::m::a as b`           | `[{ name: "a", as: "b" }]` |
+| `export * from`, `pub use crate::m::*`                         | `[{ name: "*", as: "*" }]` |
+| `export * as m from`, `import * as m from` with `export { m }` | `[{ name: "*", as: "m" }]` |
+| `import * as m from` of which the file reads only `m.a`        | `[{ name: "a" }]`          |
+| any other `import * as m`, `import()`, `require()`, `use …::*` | `[{ name: "*" }]`          |
+| `exports` and `bin` of a `package.json`                        | `[{ name: "*" }]`          |
+| `import "./m.ts"`, a Rust path that ends at a module           | `[]`                       |
+
+`isTest` is true for a Rust path that only a test build reads, below `#[cfg(test)]` or in a `#[test]` function. It is false for TypeScript, where the name of a file says that it is a test.
+
+The number of a symbol in `exports` names the group of its declaration. Two top-level declarations of a file are in one group when one refers to the other, also through declarations that the file does not export, so `{ run: 0, stop: 1 }` says that `run` and `stop` share nothing in the file. A symbol of another file that the file exports again is not in `exports`, and neither is a Rust item that only a test build has. In Rust every item that is not private counts as exported.
 
 - In TypeScript and JavaScript, `import`, `export … from`, `import()`, `require()`, `import x = require()` and `import()` types are edges when they resolve to a file of the repository outside `node_modules`. The `target` is `{ type: "file", value: "<path from root>" }`, after relative paths, `tsconfig.json` path aliases and `package.json` `imports` such as `#/*` are resolved. An import of another workspace by its package name is an edge to the file that its `exports` names. Installed packages, `node:` modules and imports of missing files are not edges, and neither are `declare module`, `/// <reference>`, `require.resolve()`, `import.meta.resolve()`, `new URL()`, `vi.mock()` and JSDoc types.
-- In Rust, each name of a `use` and each path in the code that leads into the own crate is an edge to `{ type: "module", value: ["parse", "lex", "Token"], file: "src/parse/lex.rs" }`. `value` is the path from the crate root with items included, and `file` holds the last module on it. A path that begins with a name from a `use` is an edge only when it goes on into another module, because the `use` already is one. A name that another file re-exports leads to that file, also when a private module there has the same name. Other crates are not edges, even those of the same workspace.
+- In a `package.json`, each local target of `exports`, in any condition, array or subpath, and each file of `bin` is an edge from the `package.json` to `{ type: "file", value: "<path from root>" }` when it names a linted file, with the written target as `specifier` and `[{ name: "*" }]` as `names`. A target with `*` below a subpath with `*` gives one edge for each file that Node.js reaches through it, without those that a nearer subpath such as `"./internal/*": null` takes. A file that is not linted, such as a build output, is not an edge, and `publishConfig`, `main`, `module`, `types` and `imports` are not read.
+- In Rust, each name of a `use` and each path in the code that leads into the own crate is an edge to `{ type: "module", crate: "src/lib.rs", from: ["run"], module: ["parse", "lex"], item: ["Token"], file: "src/parse/lex.rs" }`. `crate` is the file that the crate starts at, `from` the module of the file that writes the path, `module` the last module on the path that has a file of its own, `item` the names after it, and `file` the file of that module. `from` and `module` count from the root of the crate. An inline module is an item of its file, so `crate::parse::names::MAX` with `pub mod names { … }` in `src/parse.rs` has the `item` `["names", "MAX"]`, and `names` is its symbol in `exports`. `file` is missing for a module that is declared as `mod x;` and whose file is not there. A file that is several modules, or is in several crates of its package, has an edge for each of them, so the same place in the source can give several edges. A path that begins with a name from a `use` is an edge only when it goes on into another module, because the `use` already is one. A name that another file re-exports leads to that file, also when a private module there has the same name. Other crates are not edges, even those of the same workspace.
 
 Match on `edge.target`, not on `edge.specifier`: an alias such as `@test/helpers.ts` names no folder of the file it reaches.
 
@@ -164,7 +182,7 @@ The rule sits in a workspace of its own, here `libs/lint-rules`, because `struct
 
 ### Write the rule in Rust
 
-A Rust rule implements `Rule` of the `wism` crate, whose `Read` is `Graph` with `files`, `edges`, `modules` and `settings`, and `plugin!` turns the rules into an addon that `nativePlugin(import.meta.url)` loads from the folder of its `Cargo.toml`. It appears in `plugins` and `rules` like a TypeScript rule.
+A Rust rule implements `Rule` of the `wism` crate, whose `Read` is `Graph` with `files`, `edges`, `exports` and `settings`, and `plugin!` turns the rules into an addon that `nativePlugin(import.meta.url)` loads from the folder of its `Cargo.toml`. It appears in `plugins` and `rules` like a TypeScript rule.
 
 `Options` is the type that the options of the rule are read into, and `context.options()` gives it. Use `NoOptions` for a rule without options. Return `Err(Refused::new(message))` for a graph the rule cannot judge, and the check fails with that message and the name of the rule.
 
@@ -196,8 +214,11 @@ impl Rule for NoWildcard {
     const DESCRIPTION: &'static str = "Leaves no wildcard re-export";
 
     fn check(&self, context: &mut Context<'_, Self>) -> Result<(), Refused> {
-        for edge in context.read().edges.iter().filter(|edge| edge.wildcard) {
-            context.report(edge.finding("re-exports with a wildcard"));
+        for edge in &context.read().edges {
+            let mut names = edge.names.iter();
+            if names.any(|name| name.name == "*" && name.exported.is_some()) {
+                context.report(edge.finding("re-exports with a wildcard"));
+            }
         }
         Ok(())
     }
@@ -256,7 +277,7 @@ test("reports an import of a test support file", async () => {
 
 ### HIGH: Matching on the written specifier
 
-`edge.specifier.includes("/testing/")` misses `import { seed } from "@test/seed.ts"` resolved through a `tsconfig.json` path, and matches unrelated text. Compare `edge.target.value`, which is the path of the file reached ([script imports](../../native/core/src/collect_imports/script.rs)).
+`edge.specifier.includes("/testing/")` misses `import { seed } from "@test/seed.ts"` resolved through a `tsconfig.json` path, and matches unrelated text. Compare `edge.target.value`, which is the path of the file reached ([script imports](../../native/script/src/reader.rs)).
 
 ### HIGH: `"warn"` in `rules`
 

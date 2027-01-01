@@ -1,15 +1,18 @@
 use std::collections::HashMap;
 
-use crate::import::{Collected, Edge, FileModule, Problem, Target};
+use wism_graph::{Edge, Export, FileId, Name, Problem, Target};
 
-pub const HEADER_WORDS: usize = 4;
-pub const EDGE_WORDS: usize = 8;
-pub const MODULE_WORDS: usize = 2;
+use crate::collect::Collected;
+
+pub const HEADER_WORDS: usize = 5;
+pub const EDGE_WORDS: usize = 13;
+pub const NAME_WORDS: usize = 2;
+pub const EXPORT_WORDS: usize = 3;
 pub const PROBLEM_WORDS: usize = 5;
 const WORD: usize = 4;
 const FILE: u32 = 0;
 const MODULE: u32 = 1;
-const NOWHERE: u32 = u32::MAX;
+const NONE: u32 = u32::MAX;
 
 #[derive(Default)]
 struct Strings<'t> {
@@ -20,6 +23,10 @@ struct Strings<'t> {
 
 fn word(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+fn id(file: FileId) -> u32 {
+    word(file.index())
 }
 
 impl<'t> Strings<'t> {
@@ -35,25 +42,55 @@ impl<'t> Strings<'t> {
         index
     }
 
-    fn edge(&mut self, edge: &'t Edge) -> [u32; EDGE_WORDS] {
-        let (kind, target, file) = match &edge.target {
-            Target::File(path) => (FILE, path, NOWHERE),
-            Target::Module { path, file } => (MODULE, path, file.map_or(NOWHERE, word)),
+    fn edge(&mut self, edge: &'t Edge, names: usize) -> [u32; EDGE_WORDS] {
+        let [kind, target, crate_file, from, item, file] = match &edge.target {
+            Target::File(path) => [FILE, self.add(path), NONE, NONE, NONE, NONE],
+            Target::Module {
+                crate_file,
+                from,
+                module,
+                item,
+                file,
+            } => [
+                MODULE,
+                self.add(module),
+                self.add(crate_file),
+                self.add(from),
+                self.add(item),
+                file.map_or(NONE, id),
+            ],
         };
         [
-            word(edge.from),
+            id(edge.from),
             kind,
-            self.add(target),
+            target,
+            crate_file,
+            from,
+            item,
             file,
             self.add(&edge.specifier),
             edge.at.line,
             edge.at.column,
-            u32::from(edge.wildcard),
+            u32::from(edge.is_test),
+            word(names),
+            word(edge.names.len()),
         ]
     }
 
-    fn module(&mut self, module: &'t FileModule) -> [u32; MODULE_WORDS] {
-        [word(module.file), self.add(&module.path)]
+    fn name(&mut self, name: &'t Name) -> [u32; NAME_WORDS] {
+        let exported = name.exported.as_deref();
+        [
+            self.add(&name.name),
+            exported.map_or(NONE, |exported| self.add(exported)),
+        ]
+    }
+
+    fn export(&mut self, export: &'t Export) -> [u32; EXPORT_WORDS] {
+        [
+            id(export.file),
+            self.add(&export.name),
+            word(export.component),
+        ]
     }
 
     fn problem(&mut self, problem: &'t Problem) -> [u32; PROBLEM_WORDS] {
@@ -71,27 +108,35 @@ impl<'t> Strings<'t> {
 pub fn encode(collected: &Collected) -> Vec<u32> {
     let Collected {
         edges,
-        modules,
+        exports,
         problems,
     } = collected;
+    let names: usize = edges.iter().map(|edge| edge.names.len()).sum();
     let mut strings = Strings::default();
     let mut out = Vec::with_capacity(
         HEADER_WORDS
             + edges.len() * EDGE_WORDS
-            + modules.len() * MODULE_WORDS
+            + names * NAME_WORDS
+            + exports.len() * EXPORT_WORDS
             + problems.len() * PROBLEM_WORDS,
     );
     out.extend_from_slice(&[
         word(edges.len()),
-        word(modules.len()),
+        word(names),
+        word(exports.len()),
         word(problems.len()),
         0,
     ]);
+    let mut before = 0;
     for edge in edges {
-        out.extend_from_slice(&strings.edge(edge));
+        out.extend_from_slice(&strings.edge(edge, before));
+        before += edge.names.len();
     }
-    for module in modules {
-        out.extend_from_slice(&strings.module(module));
+    for name in edges.iter().flat_map(|edge| &edge.names) {
+        out.extend_from_slice(&strings.name(name));
+    }
+    for export in exports {
+        out.extend_from_slice(&strings.export(export));
     }
     for problem in problems {
         out.extend_from_slice(&strings.problem(problem));
@@ -113,17 +158,18 @@ pub fn encode(collected: &Collected) -> Vec<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{EDGE_WORDS, HEADER_WORDS, MODULE_WORDS, NOWHERE, PROBLEM_WORDS, encode};
-    use crate::import::{Collected, Edge, FileModule, Problem, Target};
-    use crate::text::Position;
+    use super::{EDGE_WORDS, EXPORT_WORDS, HEADER_WORDS, NAME_WORDS, NONE, PROBLEM_WORDS, encode};
+    use crate::collect::Collected;
+    use wism_graph::{Edge, Export, FileId, Name, Position, Problem, Target};
 
     fn text(buffer: &[u32], index: u32) -> String {
-        let [edges, modules, problems, count] = *buffer
+        let [edges, names, exports, problems, count] = *buffer
             .first_chunk::<HEADER_WORDS>()
             .expect("the buffer has a header");
         let spans = HEADER_WORDS
             + edges as usize * EDGE_WORDS
-            + modules as usize * MODULE_WORDS
+            + names as usize * NAME_WORDS
+            + exports as usize * EXPORT_WORDS
             + problems as usize * PROBLEM_WORDS;
         let blob: Vec<u8> = buffer[spans + count as usize * 2..]
             .iter()
@@ -135,31 +181,37 @@ mod tests {
     }
 
     #[test]
-    fn writes_edges_modules_problems_and_a_shared_string_table() {
+    fn writes_every_part_of_the_graph_and_a_shared_string_table() {
         let edges = vec![
             Edge {
-                from: 1,
+                from: FileId::new(1),
                 specifier: "./ä.ts".to_owned(),
                 target: Target::File("ä.ts".to_owned()),
                 at: Position { line: 2, column: 9 },
-                wildcard: true,
+                names: vec![Name::used("a"), Name::exported("a", "b")],
+                is_test: false,
             },
             Edge {
-                from: 3,
-                specifier: "crate::app".to_owned(),
+                from: FileId::new(3),
+                specifier: "crate::app::K".to_owned(),
                 target: Target::Module {
-                    path: "app".to_owned(),
-                    file: Some(2),
+                    crate_file: "src/lib.rs".to_owned(),
+                    from: "x::y".to_owned(),
+                    module: "app".to_owned(),
+                    item: "K".to_owned(),
+                    file: Some(FileId::new(2)),
                 },
                 at: Position { line: 1, column: 5 },
-                wildcard: false,
+                names: vec![Name::used("K")],
+                is_test: true,
             },
         ];
         let buffer = encode(&Collected {
             edges,
-            modules: vec![FileModule {
-                file: 3,
-                path: "x::y".to_owned(),
+            exports: vec![Export {
+                file: FileId::new(3),
+                name: "K".to_owned(),
+                component: 4,
             }],
             problems: vec![Problem::syntax(
                 "a.ts",
@@ -167,27 +219,57 @@ mod tests {
                 "expected `;`",
             )],
         });
-        assert_eq!(buffer[..4], [2, 1, 1, 8]);
+        assert_eq!(buffer[..4], [2, 3, 1, 1]);
+        let word = |index: u32| text(&buffer, index);
         let (records, _) = buffer[HEADER_WORDS..].as_chunks::<EDGE_WORDS>();
-        let [from, kind, target, file, specifier, line, column, wildcard] = records[0];
+        let [
+            from,
+            kind,
+            target,
+            outer,
+            own,
+            item,
+            file,
+            specifier,
+            place @ ..,
+        ] = records[0];
         assert_eq!(
-            [from, kind, file, line, column, wildcard],
-            [1, 0, NOWHERE, 2, 9, 1]
+            [from, kind, outer, own, item, file],
+            [1, 0, NONE, NONE, NONE, NONE]
         );
-        assert_eq!(text(&buffer, target), "ä.ts");
-        assert_eq!(text(&buffer, specifier), "./ä.ts");
-        let [from, kind, target, file, specifier, _, _, wildcard] = records[1];
-        assert_eq!([from, kind, file, wildcard], [3, 1, 2, 0]);
-        assert_eq!(text(&buffer, target), "app");
-        assert_eq!(text(&buffer, specifier), "crate::app");
-        let modules = HEADER_WORDS + 2 * EDGE_WORDS;
-        assert_eq!(buffer[modules], 3);
-        assert_eq!(text(&buffer, buffer[modules + 1]), "x::y");
-        let problems = modules + MODULE_WORDS;
-        assert_eq!(text(&buffer, buffer[problems]), "a.ts");
-        assert_eq!(text(&buffer, buffer[problems + 1]), "syntax");
+        assert_eq!(place, [2, 9, 0, 0, 2]);
+        assert_eq!([target, specifier].map(word), ["ä.ts", "./ä.ts"]);
+        let [
+            from,
+            kind,
+            target,
+            outer,
+            own,
+            item,
+            file,
+            specifier,
+            place @ ..,
+        ] = records[1];
+        assert_eq!([from, kind, file], [3, 1, 2]);
+        assert_eq!(place, [1, 5, 1, 2, 1]);
+        assert_eq!(
+            [target, outer, own, item, specifier].map(word),
+            ["app", "src/lib.rs", "x::y", "K", "crate::app::K"]
+        );
+        let names = HEADER_WORDS + 2 * EDGE_WORDS;
+        let exports = names + 3 * NAME_WORDS;
+        let problems = exports + EXPORT_WORDS;
+        let [first, unnamed, again, other, last, none] = buffer[names..exports] else {
+            panic!("every name has two words");
+        };
+        assert_eq!([unnamed, none], [NONE, NONE]);
+        assert_eq!([first, again, other, last].map(word), ["a", "a", "b", "K"]);
+        assert_eq!([buffer[exports], buffer[exports + 2]], [3, 4]);
+        assert_eq!(word(buffer[exports + 1]), "K");
+        assert_eq!(word(buffer[problems]), "a.ts");
+        assert_eq!(word(buffer[problems + 1]), "syntax");
         assert_eq!(buffer[problems + 2..problems + 4], [3, 4]);
-        assert!(text(&buffer, buffer[problems + 4]).ends_with("expected `;`"));
+        assert!(word(buffer[problems + 4]).ends_with("expected `;`"));
     }
 
     #[test]

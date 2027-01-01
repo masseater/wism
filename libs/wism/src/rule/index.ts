@@ -5,6 +5,7 @@ export type {
   Graph,
   GraphEdge,
   ImportTarget,
+  ImportedName,
   Report,
   Rule,
   RuleContext,

@@ -23,9 +23,9 @@ export const EDGES: readonly Case[] = [
       "kit/src/parse/lex.rs": "pub struct Token;\npub fn run() {}\n",
     },
     expected: [
-      "kit/src/lib.rs:2:9 parse *",
-      "kit/src/lib.rs:3:5 parse::lex::Token",
-      "kit/src/lib.rs:4:16 parse::lex::run",
+      "kit/src/lib.rs:2:9 parse [* as *]",
+      "kit/src/lib.rs:3:5 parse::lex::Token [Token]",
+      "kit/src/lib.rs:4:16 parse::lex::run [run]",
     ],
   },
   {
@@ -38,9 +38,9 @@ export const EDGES: readonly Case[] = [
       "kit/src/odd/place.rs": "pub struct U;\nuse super::r#type::T;\n",
     },
     expected: [
-      "kit/src/lib.rs:4:5 type::T",
-      "kit/src/lib.rs:5:5 renamed::U",
-      "kit/src/odd/place.rs:2:5 type::T",
+      "kit/src/lib.rs:4:5 type::T [T]",
+      "kit/src/lib.rs:5:5 renamed::U [U]",
+      "kit/src/odd/place.rs:2:5 type::T [T]",
     ],
   },
   {
@@ -55,11 +55,11 @@ export const EDGES: readonly Case[] = [
         'export type A = import("./a.ts").A;\nimport b = require("./b.ts");\nconst c = require("./c.ts");\nconst g = import("./\\u0067.ts");\nconst h = import(`./h.ts`);\nexport { b, c, g, h };\n',
     },
     expected: [
-      "src/index.ts:1:24 src/a.ts",
-      "src/index.ts:2:20 src/b.ts",
-      "src/index.ts:3:19 src/c.ts",
-      "src/index.ts:4:18 src/g.ts",
-      "src/index.ts:5:18 src/h.ts",
+      "src/index.ts:1:24 src/a.ts [A]",
+      "src/index.ts:2:20 src/b.ts [*]",
+      "src/index.ts:3:19 src/c.ts [*]",
+      "src/index.ts:4:18 src/g.ts [*]",
+      "src/index.ts:5:18 src/h.ts [*]",
     ],
   },
   {
@@ -91,7 +91,7 @@ export const EDGES: readonly Case[] = [
       "kit/src/lib.rs": '\uFEFFmod a; const X: &str = "😀日"; use crate::a::B;\n',
       "kit/src/a.rs": "pub struct B;\n",
     },
-    expected: ["kit/src/lib.rs:1:35 a::B", "src/index.ts:1:25 src/j.ts"],
+    expected: ["kit/src/lib.rs:1:35 a::B [B]", "src/index.ts:1:25 src/j.ts"],
   },
   {
     name: "keeps file and module names that are not ASCII",
@@ -102,7 +102,7 @@ export const EDGES: readonly Case[] = [
       "kit/src/lib.rs": "mod 読み;\nuse crate::読み::書き;\n",
       "kit/src/読み.rs": "pub struct 書き;\n",
     },
-    expected: ["kit/src/lib.rs:2:5 読み::書き", "src/index.ts:1:8 src/読み.ts"],
+    expected: ["kit/src/lib.rs:2:5 読み::書き [書き]", "src/index.ts:1:8 src/読み.ts"],
   },
 ];
 

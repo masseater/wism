@@ -11,12 +11,12 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-wism-core = { path = "../core" }
 mimalloc = { workspace = true, features = ["local_dynamic_tls"] }
 napi = { version = "=3.18.0", default-features = false, features = ["napi6"] }
 napi-derive = "=3.9.0"
 tracing.workspace = true
 vpa-lintframe = { workspace = true, features = ["telemetry"] }
+wism-core.workspace = true
 
 [lints]
 workspace = true

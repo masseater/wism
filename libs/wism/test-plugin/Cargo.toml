@@ -12,6 +12,8 @@ crate-type = ["cdylib"]
 
 [dependencies]
 mimalloc = { workspace = true, features = ["local_dynamic_tls"] }
+serde.workspace = true
+serde_json.workspace = true
 wism = { path = "../crate" }
 
 [lints]

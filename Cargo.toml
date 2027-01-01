@@ -3,7 +3,11 @@ resolver = "3"
 members = [
   "libs/wism/crate",
   "libs/wism/native/core",
+  "libs/wism/native/fixture",
+  "libs/wism/native/graph",
   "libs/wism/native/node",
+  "libs/wism/native/rust",
+  "libs/wism/native/script",
   "libs/wism/test-plugin",
 ]
 
@@ -15,9 +19,16 @@ rust-version = "1.100"
 
 [workspace.dependencies]
 mimalloc = "=3.7.3"
+rayon = "=1.12.0"
 serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.158"
 tracing = "=0.1.45"
 vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.16.0" }
+wism-core = { path = "libs/wism/native/core" }
+wism-fixture = { path = "libs/wism/native/fixture" }
+wism-graph = { path = "libs/wism/native/graph" }
+wism-rust = { path = "libs/wism/native/rust" }
+wism-script = { path = "libs/wism/native/script" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
