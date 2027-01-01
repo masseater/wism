@@ -5,9 +5,9 @@ mod symbols;
 
 use std::path::Path;
 
-use crate::{Listed, Reading, Scripts, reads};
+use crate::{Listed, Scripts, reads};
 use wism_fixture::{Checkout, names, shown, sources};
-use wism_graph::Problem;
+use wism_graph::{Problem, Reading};
 
 fn read_at(root: &Path, entries: &[(&str, &str)]) -> Reading {
     let scripts = Scripts::new(root);
@@ -17,10 +17,7 @@ fn read_at(root: &Path, entries: &[(&str, &str)]) -> Reading {
     let mut all = Reading::default();
     for source in sources(entries) {
         if reads(source.path()) {
-            let read = reader.read(&source);
-            all.edges.extend(read.edges);
-            all.exports.extend(read.exports);
-            all.problems.extend(read.problems);
+            all.append(reader.read(&source));
         }
     }
     all

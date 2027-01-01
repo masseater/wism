@@ -1,19 +1,12 @@
 use std::collections::HashMap;
 
 use oxc_allocator::Allocator;
-use wism_graph::{Edge, Export, Name, Problem, Source, Target};
+use wism_graph::{Edge, Name, Problem, Reading, Source, Target};
 
 use crate::listed::Listed;
 use crate::package::{self, Entry};
 use crate::requests::{self, Form, Read, Request};
 use crate::resolve::{Configuration, Destination, Scripts};
-
-#[derive(Debug, Default)]
-pub struct Reading {
-    pub edges: Vec<Edge>,
-    pub exports: Vec<Export>,
-    pub problems: Vec<Problem>,
-}
 
 pub struct ScriptReader<'s> {
     scripts: &'s Scripts,
