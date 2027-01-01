@@ -31,7 +31,7 @@ const noGenerated = defineRule({
   check: ({ edges, report }) => {
     for (const edge of edges) {
       if (edge.target.type === "file" && edge.target.value.includes("/generated/")) {
-        report({ path: edge.from, line: edge.line, message: "imports generated code" });
+        report({ file: edge.from, line: edge.line, message: "imports generated code" });
       }
     }
   },

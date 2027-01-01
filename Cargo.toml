@@ -13,6 +13,12 @@ license = "MIT"
 repository = "https://github.com/masseater/wism"
 rust-version = "1.100"
 
+[workspace.dependencies]
+mimalloc = "=3.7.3"
+serde = { version = "=1.0.230", features = ["derive"] }
+tracing = "=0.1.45"
+vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.16.0" }
+
 [workspace.lints.rust]
 unsafe_code = "deny"
 ambiguous_negative_literals = "warn"

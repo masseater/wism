@@ -1,37 +1,37 @@
-import type { installAll } from "@r_masseater/vpa";
-import { loadAddon } from "@r_masseater/vpa-lintframe/addon";
-import { Predicate } from "effect";
-import type { Effect } from "effect";
+import { callAddon, exposes, loadAddon } from "@r_masseater/vpa-lintframe/addon";
+import { Effect, pipe } from "effect";
 
-import { failedWith } from "#/errors.ts";
+import type { ToolError } from "#/rule/index.ts";
 
-type ToolError = Effect.Error<typeof installAll>;
+import { decodeGraph } from "./graph.ts";
 
-export { decodeGraph } from "./graph.ts";
-
-/** @hime5 wism.native.native */
-export interface Native {
+/** @hime5 wism.native.addon-exports */
+interface Addon {
   readonly collect: (root: string, files: readonly string[]) => Uint32Array;
   readonly startSpans: () => void;
   readonly takeSpans: () => string;
 }
 
-const isNative = (value: unknown): value is Native =>
-  Predicate.hasProperty(value, "collect") &&
-  Predicate.isFunction(value.collect) &&
-  Predicate.hasProperty(value, "startSpans") &&
-  Predicate.isFunction(value.startSpans) &&
-  Predicate.hasProperty(value, "takeSpans") &&
-  Predicate.isFunction(value.takeSpans);
-
-/**
- * @hime5 wism.native.addon
- * @stability experimental
- */
-export const native: Effect.Effect<Native, ToolError> = loadAddon({
+const addon: Effect.Effect<Addon, ToolError> = loadAddon({
   packageName: "@r_masseater/wism",
   binary: "wism",
   from: import.meta.url,
-  isAddon: isNative,
-  failWith: failedWith,
+  isAddon: exposes<Addon>(["collect", "startSpans", "takeSpans"]),
 });
+
+/** @stability experimental */
+export const collectGraph = (
+  root: string,
+  files: readonly string[],
+): Effect.Effect<ReturnType<ReturnType<typeof decodeGraph>>, ToolError> =>
+  pipe(
+    callAddon({
+      addon,
+      name: "wism",
+      files: files.length,
+      call: ({ collect }) => collect(root, files),
+    }),
+    Effect.flatMap((words) =>
+      Effect.sync(() => decodeGraph(files)(words)).pipe(Effect.withSpan("wism.decode")),
+    ),
+  );

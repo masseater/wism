@@ -1,1 +1,13 @@
-export type { GraphEdge, ImportTarget, Report, Rule } from "./types.ts";
+export type {
+  ActiveRule,
+  Fields,
+  Finding,
+  Graph,
+  GraphEdge,
+  ImportTarget,
+  Report,
+  Rule,
+  RuleContext,
+  ToolError,
+  WrittenRule,
+} from "./types.ts";

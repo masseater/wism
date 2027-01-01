@@ -212,7 +212,7 @@ const idlePaths = Effect.gen(function* idlePaths() {
 
   deepStrictEqual(
     message,
-    'wism rule structure/module-cycle failed: paths "lib/*" of the kind module-tree matches no directory that holds package.json',
+    'structure/module-cycle が失敗した: paths "lib/*" of the kind module-tree matches no directory that holds package.json',
   );
 });
 

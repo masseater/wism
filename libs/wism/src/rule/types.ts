@@ -1,7 +1,16 @@
+import type { installAll, mergeOutcomes } from "@r_masseater/vpa";
 import type { defineLinter } from "@r_masseater/vpa-lintframe";
-import type { Effect } from "effect";
+import type { Effect, Schema } from "effect";
 
 type RuleMeta = Parameters<ReturnType<typeof defineLinter>["defineRule"]>[0];
+
+export type Fields = NonNullable<RuleMeta["options"]>["fields"];
+
+/** @stability experimental */
+export type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
+
+/** @stability experimental */
+export type ToolError = Effect.Error<typeof installAll>;
 
 /** @hime5 wism.types.import-target */
 export type ImportTarget =
@@ -18,27 +27,41 @@ export interface GraphEdge {
   readonly wildcard: boolean;
 }
 
-/** @hime5 wism.types.report */
-export interface Report {
-  readonly message: string;
-  readonly path: string;
-  readonly line?: number;
-  readonly column?: number;
-  readonly fix?: { readonly start: number; readonly end: number; readonly text: string };
-}
+/**
+ * @hime5 wism.types.report
+ * @stability experimental
+ */
+export type Report = Pick<Finding, "file" | "message" | "fix"> &
+  Partial<Pick<Finding, "line" | "column">>;
 
-/** @hime5 wism.types.rule-context */
-export interface RuleContext {
+/** @hime5 wism.types.graph */
+export interface Graph {
   readonly root: string;
   readonly files: readonly string[];
   readonly edges: readonly GraphEdge[];
   readonly modules: Readonly<Record<string, readonly string[]>>;
-  readonly options: Readonly<Record<string, unknown>>;
   readonly settings: Readonly<Record<string, unknown>>;
+}
+
+export interface RuleContext<Options> extends Graph {
+  readonly options: Options;
   readonly report: (report: Report) => void;
+}
+
+export type Check<Options> = (context: RuleContext<Options>) => void | Effect.Effect<void, string>;
+
+export interface WrittenRule<Own extends Fields> extends RuleMeta {
+  readonly options?: Schema.Struct<Own>;
+  readonly check: Check<Schema.Struct.Type<Own>>;
 }
 
 /** @hime5 wism.types.rule */
 export interface Rule extends RuleMeta {
-  readonly check: (context: RuleContext) => void | Effect.Effect<void>;
+  readonly check: Check<never>;
+}
+
+export interface ActiveRule<Options> {
+  readonly id: string;
+  readonly options: Options;
+  readonly rule: { readonly check: Check<Options> };
 }

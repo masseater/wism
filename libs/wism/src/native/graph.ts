@@ -1,12 +1,7 @@
-import type { mergeOutcomes } from "@r_masseater/vpa";
 import { stringWords, wordBytes, spanText, wordAt } from "@r_masseater/vpa-lintframe/addon";
 import { Array as Arr, Option, Record as Rec, String as Str, pipe } from "effect";
 
-import type { GraphEdge, ImportTarget, Rule } from "#/rule/index.ts";
-
-type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
-
-type Modules = Parameters<Rule["check"]>[0]["modules"];
+import type { Finding, Graph, GraphEdge, ImportTarget } from "#/rule/index.ts";
 
 /** @hime5 wism.graph.header */
 const HEADER = { edges: 0, modules: 1, problems: 2, strings: 3 } as const;
@@ -61,8 +56,8 @@ const MODULE_SEPARATOR = "::";
  * @stability experimental
  */
 export interface Collected {
-  readonly edges: readonly GraphEdge[];
-  readonly modules: Modules;
+  readonly edges: Graph["edges"];
+  readonly modules: Graph["modules"];
   readonly problems: readonly Finding[];
 }
 

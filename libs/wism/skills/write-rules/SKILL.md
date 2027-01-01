@@ -31,7 +31,7 @@ const noGenerated = defineRule({
     for (const edge of edges) {
       if (edge.target.type === "file" && edge.target.value.includes("/generated/")) {
         report({
-          path: edge.from,
+          file: edge.from,
           line: edge.line,
           column: edge.column,
           message: "imports generated code",
@@ -66,9 +66,9 @@ A rule runs only when `rules` names it as `<plugin key>/<rule key>` with `"error
 | `files`    | Every linted file, relative to `root`, with `/` separators, also when `wism` was given a few of them |
 | `edges`    | One edge per resolved import or Rust path                                                            |
 | `modules`  | The module path of each Rust file from its crate root: `{ "src/parse/lex.rs": ["parse", "lex"] }`    |
-| `options`  | The options object of the rule's entry, `{}` when the entry is a plain `"error"`                     |
+| `options`  | The options of the rule's entry, decoded with the schema that the rule declares                      |
 | `settings` | The `settings` of the key, where the rules of a plugin share values                                  |
-| `report`   | Records a finding: `{ path, message, line?, column?, fix? }`, where `path` is relative to `root`     |
+| `report`   | Records a finding: `{ file, message, line?, column?, fix? }`, where `file` is relative to `root`     |
 
 An edge has `from` (the file that imports), `specifier` (the text written in the source), `target`, `line`, `column` and `wildcard` (`export *`, `export * as`, or Rust `pub use ...::*`). `line` and `column` start at 1, and `column` counts UTF-16 units.
 
@@ -83,14 +83,12 @@ A file that wism cannot read whole has edges missing, so it is a finding of its 
 
 ```ts
 import { defineRule } from "@r_masseater/wism";
-
-const forbidden = (value: unknown): readonly string[] =>
-  Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+import { Schema } from "effect";
 
 export const noTestSupport = defineRule({
   meta: { description: "Only tests import test support files" },
-  check: ({ edges, options, report }) => {
-    const folders = forbidden(options["folders"]);
+  options: Schema.Struct({ folders: Schema.Array(Schema.String) }),
+  check: ({ edges, options: { folders }, report }) => {
     for (const edge of edges) {
       const reached = edge.target.type === "file" ? edge.target.value : "";
       const isTest = /\.test\.[cm]?[jt]sx?$/u.test(edge.from);
@@ -98,7 +96,7 @@ export const noTestSupport = defineRule({
         folders.some((folder) => file.startsWith(`${folder}/`));
       if (!isTest && !inside(edge.from) && inside(reached)) {
         report({
-          path: edge.from,
+          file: edge.from,
           line: edge.line,
           column: edge.column,
           message: `imports ${edge.specifier}, a test support file. Only tests may import it.`,
@@ -113,7 +111,7 @@ export const noTestSupport = defineRule({
 rules: { "local/no-test-support": ["error", { folders: ["libs/kit/src/testing"] }] },
 ```
 
-`options` is typed `Readonly<Record<string, unknown>>`; check each value before using it. The edges include imports between files of the forbidden folder itself, so exempt those, as `inside(edge.from)` does.
+The entry of the rule is checked against `options` before any rule runs: an unknown name, a missing one or a value of another type fails the check. A rule without `options` takes none. The edges include imports between files of the forbidden folder itself, so exempt those, as `inside(edge.from)` does.
 
 ### Correct a finding automatically
 
@@ -121,7 +119,7 @@ Give the report a `fix` when only one correction is right, such as replacing a s
 
 ```ts
 report({
-  path: edge.from,
+  file: edge.from,
   line: edge.line,
   column: edge.column,
   message: "imports through the old folder name",
@@ -242,11 +240,11 @@ A rule that forbids an installed package, or reports TypeScript imports of missi
 
 ### MEDIUM: Failing inside `check`
 
-An exception or a failed Effect in `check` stops the run with `wism rule local/<rule> failed`, and no rule gets any finding. Use `report` for what the repository has to fix ([run-rules.ts](../../src/run-rules.ts)).
+An exception or a failed Effect in `check` stops the run with `local/<rule> が失敗した: <reason>`, and no rule gets any finding. Use `report` for what the repository has to fix. Return `Effect.fail("<reason>")` only when the rule cannot judge the graph at all, such as a setting that matches nothing ([run-rules.ts](../../src/run-rules.ts)).
 
 ### MEDIUM: Reporting absolute paths or no position
 
-`report.path` is printed as given, so report `edge.from` or an entry of `files`, never `path.join(root, ...)`. Without `line` and `column` the finding points at `1:1` ([run-rules.ts](../../src/run-rules.ts)).
+`report.file` is printed as given, so report `edge.from` or an entry of `files`, never `path.join(root, ...)`. Without `line` and `column` the finding points at `1:1` ([run-rules.ts](../../src/run-rules.ts)).
 
 ## Completion
 

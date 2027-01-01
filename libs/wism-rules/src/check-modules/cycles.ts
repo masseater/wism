@@ -70,7 +70,7 @@ const groupFindings = (group: string, steps: readonly Step[]): readonly Finding[
     steps,
     Arr.filter(({ source, target }) => reach(target).has(source)),
     Arr.map(({ source, edge }) => ({
-      path: edge.from,
+      file: edge.from,
       line: edge.line,
       column: edge.column,
       rule: MODULE_CYCLE,

@@ -1,25 +1,14 @@
-import type { mergeOutcomes } from "@r_masseater/vpa";
-import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { differs, oracleProperty, pass } from "@tanstack/oracles";
 import type { Observation } from "@tanstack/oracles";
 import { Array as Arr, Boolean as Bool, Effect, Struct, pipe } from "effect";
 import { array, boolean, constantFrom, nat, option, record, string, tuple } from "fast-check";
 
-import type { Rule } from "#/rule/index.ts";
+import type { ActiveRule, Finding, Graph, Report, RuleContext } from "#/rule/index.ts";
 
-import { runScriptRules } from "./run-rules.ts";
+import { runRules } from "./run-rules.ts";
 
-type Finding = ReturnType<typeof mergeOutcomes>["findings"][number];
-
-type RuleContext = Parameters<Rule["check"]>[0];
-
-type Report = Parameters<RuleContext["report"]>[0];
-
-type ActiveRule<Given> = Omit<
-  Effect.Success<ReturnType<ReturnType<typeof defineLinter>["resolve"]>>[number],
-  "rule"
-> &
-  Readonly<{ rule: Given }>;
+/** @hime5 wism.test.run.limited */
+type Limited = Readonly<{ limit: number }>;
 
 /** @hime5 wism.test.run.runs */
 const RUNS = 100;
@@ -40,14 +29,14 @@ const CONTEXTS = "contexts";
 const FILES = ["a.ts", "b.ts", "docs/c.md"] as const;
 
 /** @hime5 wism.test.run.modules */
-const MODULES: RuleContext["modules"] = { "src/lib.rs": [] };
+const MODULES: Graph["modules"] = { "src/lib.rs": [] };
 
 /** @hime5 wism.test.run.settings */
-const SETTINGS: RuleContext["settings"] = { local: { depth: 2 } };
+const SETTINGS: Graph["settings"] = { local: { depth: 2 } };
 
 /** @hime5 wism.test.run.written-report */
 interface WrittenReport {
-  readonly path: string;
+  readonly file: string;
   readonly message: string;
   readonly line: number | null;
   readonly column: number | null;
@@ -101,7 +90,7 @@ const expectedFindings = (rules: readonly WrittenRule[]): readonly Finding[] =>
         reports,
         Arr.map((written) => ({
           rule: id,
-          file: written.path,
+          file: written.file,
           line: written.line ?? ONE,
           column: written.column ?? ONE,
           message: written.message,
@@ -111,7 +100,7 @@ const expectedFindings = (rules: readonly WrittenRule[]): readonly Finding[] =>
     ),
   );
 
-const expectedContext = ({ limit }: WrittenRule): Omit<RuleContext, "report"> => ({
+const expectedContext = ({ limit }: WrittenRule): Omit<RuleContext<Limited>, "report"> => ({
   root: "/repo",
   files: FILES,
   edges: [],
@@ -122,13 +111,13 @@ const expectedContext = ({ limit }: WrittenRule): Omit<RuleContext, "report"> =>
 
 const ruleOf = (
   { id, isEffect, limit, reports }: WrittenRule,
-  seen: (context: RuleContext) => void,
-): ActiveRule<Rule> => {
-  const reportAll = ({ report }: RuleContext): void => {
+  seen: (context: RuleContext<Limited>) => void,
+): ActiveRule<Limited> => {
+  const reportAll = ({ report }: RuleContext<Limited>): void => {
     for (const written of reports) {
-      const { path, message } = written;
+      const { file, message } = written;
       report({
-        path,
+        file,
         message,
         ...lineOf(written),
         ...columnOf(written),
@@ -136,20 +125,24 @@ const ruleOf = (
       });
     }
   };
-  const now = (context: RuleContext): void => {
+  const now = (context: RuleContext<Limited>): void => {
     seen(context);
     reportAll(context);
   };
-  const later = Effect.fn(function* later(context: RuleContext) {
+  const later = Effect.fn(function* later(context: RuleContext<Limited>) {
     seen(context);
     yield* Effect.yieldNow;
     reportAll(context);
   });
   const check = Bool.match(isEffect, {
-    onTrue: (): Rule["check"] => later,
-    onFalse: (): Rule["check"] => now,
+    onTrue: (): typeof later | typeof now => later,
+    onFalse: (): typeof later | typeof now => now,
   });
-  return { id, options: { limit }, rule: { meta: { description: id }, check } };
+  return {
+    id,
+    options: { limit },
+    rule: { check },
+  };
 };
 
 /** @hime5 wism.test.run.position-arbitrary */
@@ -160,7 +153,7 @@ const range = tuple(nat({ max: 3 }), nat({ max: 3 }));
 
 /** @hime5 wism.test.run.report-arbitrary */
 const writtenReport = record({
-  path: constantFrom(...FILES),
+  file: constantFrom(...FILES),
   message: string({ maxLength: 4 }),
   line: position,
   column: position,
@@ -177,10 +170,10 @@ const writtenRule = record({
 
 oracleProperty({
   id: "wism.run-rules.findings",
-  owns: ["src/run-rules.ts#runScriptRules"],
+  owns: ["src/run-rules.ts#runRules"],
   law: {
     statement:
-      "runScriptRules hands every rule the graph, the settings and its own options, runs the Effect a rule returns, and turns every report into one finding of that rule, in the order of the rules and of their reports, at the reported position or at 1:1, with the reported fix.",
+      "runRules hands every rule the graph, the settings and its own options, runs the Effect a rule returns, and turns every report into one finding of that rule, in the order of the rules and of their reports, at the reported position or at 1:1, with the reported fix.",
     authority: "libs/wism/skills/write-rules/SKILL.md, what check receives and what report records",
     limits:
       "Evaluated on up to four rules with up to four reports each over three files. No rule fails here; lint.boundary.test.ts runs the ones that do.",
@@ -195,8 +188,8 @@ oracleProperty({
     contexts: pipe(rules, Arr.map(expectedContext)),
   }),
   driver: (rules: readonly WrittenRule[], observe) => {
-    const contexts: Omit<RuleContext, "report">[] = [];
-    const seen = (context: RuleContext): void => {
+    const contexts: Omit<RuleContext<Limited>, "report">[] = [];
+    const seen = (context: RuleContext<Limited>): void => {
       contexts.push(Struct.omit(context, ["report"]));
     };
     const active = pipe(
@@ -210,7 +203,7 @@ oracleProperty({
       modules: MODULES,
       settings: SETTINGS,
     };
-    return runScriptRules(active)(graph).pipe(
+    return runRules(active)(graph).pipe(
       Effect.flatMap((findings) =>
         Effect.sync(() => {
           observe(FINDINGS, findings);

@@ -44,7 +44,7 @@ export interface Found {
 export const NOTHING: Found = { findings: [], steps: [] };
 
 export const finding = (edge: GraphEdge, rule: string, message: string): Finding => ({
-  path: edge.from,
+  file: edge.from,
   line: edge.line,
   column: edge.column,
   rule,

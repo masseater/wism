@@ -15,14 +15,9 @@ import {
 } from "effect";
 
 import { EDGES, UNREAD } from "./edges.test.fixture.ts";
-import { wism } from "./index.ts";
+import { definePlugin, defineRule, nativePlugin, wism } from "./index.ts";
 import { WRITE_RULES_EXPECTED, WRITE_RULES_TREE } from "./lint.test.fixture.ts";
-import { linter } from "./linter.ts";
-import type { GraphEdge, Rule } from "./rule/index.ts";
-
-type RuleContext = Parameters<Rule["check"]>[0];
-
-const { defineRule, definePlugin, nativePlugin } = linter;
+import type { Graph, GraphEdge, Rule } from "./rule/index.ts";
 
 /** @hime5 wism.test.repository.tree */
 type Tree = Readonly<Record<string, string | Uint8Array>>;
@@ -33,7 +28,9 @@ type ToolError = Effect.Error<ReturnType<typeof lintFiles>>;
 
 type ToolServices = Effect.Services<ReturnType<typeof lintFiles>>;
 
-type Settings = typeof linter.settings.Type;
+type PlainCheck = NonNullable<Parameters<typeof defineRule>[0]>["check"];
+
+type Settings = ReturnType<typeof wism>["settings"]["Type"];
 
 /** @hime5 wism.test.repository.every-file */
 const EVERY_FILE: readonly string[] = [];
@@ -53,14 +50,14 @@ interface Read {
 const readTree = (tree: Tree): Effect.Effect<Read, ToolError, ToolServices> =>
   Effect.gen(function* read() {
     const seen: GraphEdge[] = [];
-    const see = linter.defineRule({
+    const see = defineRule({
       meta: { description: "Keeps the edges" },
       check: ({ edges }) => {
         seen.push(...edges);
       },
     });
     const findings = yield* lintTree(tree, {
-      plugins: { local: linter.definePlugin({ rules: { see } }) },
+      plugins: { local: definePlugin({ rules: { see } }) },
       rules: { "local/see": "error" },
     });
     return { edges: seen, findings };
@@ -145,7 +142,7 @@ const GRAPH_EDGES: readonly GraphEdge[] = [
 ];
 
 /** @hime5 wism.test.lint.graph-modules */
-const GRAPH_MODULES: RuleContext["modules"] = {
+const GRAPH_MODULES: Graph["modules"] = {
   "libs/core/src/entities/note.rs": ["entities", "note"],
   "libs/core/src/features/sync.rs": ["features", "sync"],
 };
@@ -157,7 +154,7 @@ const runsPlugins = Effect.gen(function* plugins() {
     check: ({ edges, report }) => {
       for (const edge of edges) {
         if (Str.includes("job")(edge.specifier)) {
-          report({ path: edge.from, line: edge.line, message: "imports job" });
+          report({ file: edge.from, line: edge.line, message: "imports job" });
         }
       }
     },
@@ -179,9 +176,10 @@ const runsPlugins = Effect.gen(function* plugins() {
 
 /** @hime5 wism.test.lint.hands-context */
 const handsContext = Effect.gen(function* graph() {
-  const seen: RuleContext[] = [];
+  const seen: (Graph & { readonly options: unknown })[] = [];
   const keep = defineRule({
     meta: { description: "Keeps the context" },
+    options: Schema.Struct({ depth: Schema.Finite }),
     check: (context) => {
       seen.push(context);
     },
@@ -226,7 +224,7 @@ const handsFix = Effect.gen(function* handsFix() {
   const spaced = defineRule({
     meta: { description: "Ends a module with a blank line" },
     check: ({ report }) => {
-      report({ path: "libs/kit/kit.ts", message: "ends without a blank line", fix });
+      report({ file: "libs/kit/kit.ts", message: "ends without a blank line", fix });
     },
   });
   const findings = yield* lintTree(
@@ -292,7 +290,7 @@ const checksGivenFiles = Effect.gen(function* givenFiles() {
           Arr.some((other) => other.from !== from && Equal.equals(other.target, target)),
         );
         if (isShared) {
-          report({ path: from, line, message: "imports a file that another file imports" });
+          report({ file: from, line, message: "imports a file that another file imports" });
         }
       }
     },
@@ -323,10 +321,10 @@ const checksGivenFiles = Effect.gen(function* givenFiles() {
 const waitsForEffect = Effect.gen(function* waitsForEffect() {
   const later = defineRule({
     meta: { description: "Reports after a pause" },
-    check: Effect.fn(function* later({ files, report }: RuleContext) {
+    check: Effect.fn(function* later({ files, report }: Parameters<PlainCheck>[0]) {
       yield* Effect.yieldNow;
-      for (const path of files) {
-        report({ path, message: "read after a pause" });
+      for (const file of files) {
+        report({ file, message: "read after a pause" });
       }
     }),
   });
@@ -341,17 +339,34 @@ const waitsForEffect = Effect.gen(function* waitsForEffect() {
 });
 
 /** @hime5 wism.test.lint.broken-checks */
-const BROKEN_CHECKS: readonly { readonly name: string; readonly check: Rule["check"] }[] = [
+const BROKEN_CHECKS: readonly {
+  readonly name: string;
+  readonly check: PlainCheck;
+  readonly reason: string;
+}[] = [
   {
     name: "throws",
     check: (): void => {
       Option.getOrThrowWith(Option.none(), () => new TypeError("no edge"));
     },
+    reason: "TypeError: no edge",
   },
-  { name: "returns an Effect that dies", check: () => Effect.die(new TypeError("no edge")) },
+  {
+    name: "returns an Effect that dies",
+    check: () => Effect.die(new TypeError("no edge")),
+    reason: "TypeError: no edge",
+  },
+  {
+    name: "refuses the graph",
+    check: () => Effect.fail("no file matches"),
+    reason: "no file matches",
+  },
 ];
 
-const namesBrokenRule = (check: Rule["check"]): Effect.Effect<void, Findings, ToolServices> =>
+const namesBrokenRule = ({
+  check,
+  reason,
+}: (typeof BROKEN_CHECKS)[number]): Effect.Effect<void, Findings, ToolServices> =>
   Effect.gen(function* broken() {
     const failure = yield* lintTree(
       { "src/a.ts": MODULE },
@@ -364,7 +379,7 @@ const namesBrokenRule = (check: Rule["check"]): Effect.Effect<void, Findings, To
         rules: { "local/broken": "error" },
       },
     ).pipe(Effect.flip);
-    deepStrictEqual(failure.message, "wism rule local/broken failed: TypeError: no edge");
+    deepStrictEqual(failure.message, `local/broken が失敗した: ${reason}`);
   });
 
 /** @hime5 wism.test.lint.runs-rust */
@@ -402,8 +417,8 @@ layer(fixtureLayer)("wism", (it) => {
 
   it.effect("waits for the Effect that a rule returns", () => waitsForEffect);
 
-  it.effect.each(BROKEN_CHECKS)("names a rule whose check $name", ({ check }) =>
-    namesBrokenRule(check),
+  it.effect.each(BROKEN_CHECKS)("names a rule whose check $name", (broken) =>
+    namesBrokenRule(broken),
   );
 
   it.effect("runs a rule written in Rust from the same plugins and rules", () => runsRust, {
@@ -427,11 +442,8 @@ const graded = (settings: Settings): Effect.Effect<readonly string[], ToolError,
     ),
   );
 
-/** @hime5 wism.test.write-rules.decode-folders */
-const decodeFolders = Schema.decodeUnknownOption(Schema.Array(Schema.String));
-
-const foldersOf = (value: unknown): readonly string[] =>
-  Option.getOrElse(decodeFolders(value), (): readonly string[] => []);
+/** @hime5 wism.test.write-rules.folder-options */
+const FolderOptions = Schema.Struct({ folders: Schema.Array(Schema.String) });
 
 const reachedOf = (edge: GraphEdge): string =>
   Match.value(edge.target).pipe(
@@ -441,8 +453,8 @@ const reachedOf = (edge: GraphEdge): string =>
 
 const byTarget: Rule = defineRule({
   meta: { description: "Only tests import test support files" },
-  check: ({ edges, options, report }) => {
-    const folders = foldersOf(options["folders"]);
+  options: FolderOptions,
+  check: ({ edges, options: { folders }, report }) => {
     const inside = (file: string): boolean =>
       pipe(
         folders,
@@ -451,7 +463,7 @@ const byTarget: Rule = defineRule({
     for (const edge of edges) {
       if (!isTest(edge.from) && !inside(edge.from) && inside(reachedOf(edge))) {
         report({
-          path: edge.from,
+          file: edge.from,
           line: edge.line,
           column: edge.column,
           message: `imports ${edge.specifier}, a test support file. Only tests may import it.`,
@@ -463,11 +475,12 @@ const byTarget: Rule = defineRule({
 
 const bySpecifier: Rule = defineRule({
   meta: { description: "Only tests import test support files" },
+  options: FolderOptions,
   check: ({ edges, report }) => {
     for (const edge of edges) {
       if (!isTest(edge.from) && Str.includes("/testing/")(edge.specifier)) {
         report({
-          path: edge.from,
+          file: edge.from,
           line: edge.line,
           column: edge.column,
           message: "imports test support",

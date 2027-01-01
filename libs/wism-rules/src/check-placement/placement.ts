@@ -82,7 +82,7 @@ const misplaced =
     pipe(
       placed,
       Arr.filter(({ placement, within }) => !placement.allow(within)),
-      Arr.map(({ placement: { message } }) => atFile({ path, rule: PLACEMENT, message })),
+      Arr.map(({ placement: { message } }) => atFile({ file: path, rule: PLACEMENT, message })),
     );
 
 const layersAt =
@@ -101,7 +101,7 @@ const layersAt =
           Option.toArray,
         ),
       ),
-      Arr.map((dir) => atFile({ path: dir, rule: LAYERED_TREE, message: LAYERED_TREE_MESSAGE })),
+      Arr.map((dir) => atFile({ file: dir, rule: LAYERED_TREE, message: LAYERED_TREE_MESSAGE })),
     );
 
 /** @hime5 wism.placement.languages */
@@ -126,7 +126,7 @@ const outside =
   (path: string): readonly Finding[] =>
     pipe(
       Option.liftPredicate(path, isOutside(layout)),
-      Option.map(() => atFile({ path, rule: OUTSIDE_KINDS, message: OUTSIDE_KINDS_MESSAGE })),
+      Option.map(() => atFile({ file: path, rule: OUTSIDE_KINDS, message: OUTSIDE_KINDS_MESSAGE })),
       Option.toArray,
     );
 
@@ -140,7 +140,7 @@ const findingsAt =
     ...layersAt(layout)(path),
   ];
 
-const keyOf = ({ path, rule, message }: Finding): string => `${path}\0${rule}\0${message}`;
+const keyOf = ({ file, rule, message }: Finding): string => `${file}\0${rule}\0${message}`;
 
 export const checkPlacement = (layout: Layout): readonly Finding[] => {
   const keyed = pipe(

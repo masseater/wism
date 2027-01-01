@@ -241,7 +241,7 @@ oracleProperty({
     const layout = makeLayout([KINDS[kind]()])(listed);
     const found = pipe(
       checkPlacement(layout),
-      Arr.map(({ rule, path }) => `${rule} ${path}`),
+      Arr.map((finding) => `${finding.rule} ${finding.file}`),
     );
     observe(FINDINGS, Arr.sort(found, Order.String));
   },

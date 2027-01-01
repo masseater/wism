@@ -2,7 +2,7 @@
 name = "wism-core"
 version = "0.1.0"
 edition.workspace = true
-license = "MIT"
+license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 publish = false
@@ -19,11 +19,11 @@ oxc_syntax = "=0.165.1"
 proc-macro2 = { version = "=1.0.113", features = ["span-locations"] }
 ra_ap_parser = "=0.0.374"
 rayon = "=1.12.0"
-serde = { version = "=1.0.230", features = ["derive"] }
-syn = { version = "=3.0.12", features = ["full", "visit"] }
+serde.workspace = true
+syn = { version = "=3.0.15", features = ["full", "visit"] }
 toml = { version = "=1.2.3", default-features = false, features = ["parse", "serde", "std"] }
-tracing = "=0.1.45"
-vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.15.3" }
+tracing.workspace = true
+vpa-lintframe.workspace = true
 
 [lints]
 workspace = true

@@ -348,7 +348,7 @@ const cyclesIn = (steps: readonly Step[]): readonly Finding[] => {
     steps,
     Arr.filter(({ source, target }) => leads(target, source)),
     Arr.map(({ edge, group, source }) => ({
-      path: edge.from,
+      file: edge.from,
       line: edge.line,
       column: edge.column,
       rule: "module-cycle",
@@ -468,7 +468,7 @@ const expectedEntries = (plan: Plan): readonly Finding[] =>
     reachedIn(plan),
     Arr.filter((reached) => !passes(reached)),
     Arr.map((reached) => ({
-      path: reached.edge.from,
+      file: reached.edge.from,
       line: reached.edge.line,
       column: reached.edge.column,
       rule: "public-api",
@@ -481,7 +481,7 @@ const expectedWildcards = (plan: Plan): readonly Finding[] =>
     reachedIn(plan),
     Arr.filter(({ edge, from }) => edge.wildcard && from.inTree && from.leaf === ""),
     Arr.map(({ edge }) => ({
-      path: edge.from,
+      file: edge.from,
       line: edge.line,
       column: edge.column,
       rule: "wildcard-export",

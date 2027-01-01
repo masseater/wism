@@ -1,4 +1,3 @@
-import type { defineLinter } from "@r_masseater/vpa-lintframe";
 import { definePlugin, defineRule } from "@r_masseater/wism";
 import type { wism } from "@r_masseater/wism";
 import {
@@ -20,15 +19,11 @@ import { KindSchema } from "#/kind/index.ts";
 import type { Kind } from "#/kind/index.ts";
 import { idlePaths, makeLayout } from "#/layout/index.ts";
 
-type RuleEntry = NonNullable<
-  Parameters<ReturnType<typeof defineLinter>["check"]>[0]["settings"]["rules"]
->[string];
+type RuleEntry = NonNullable<WismSettings["rules"]>[string];
 
 type WismSettings = ReturnType<typeof wism>["settings"]["Type"];
 
-type Rule = Parameters<typeof defineRule>[0];
-
-type RuleContext = Parameters<Rule["check"]>[0];
+type RuleContext = Parameters<Parameters<typeof defineRule>[0]["check"]>[0];
 
 /** @hime5 wism.preset.structure-plugin */
 export const STRUCTURE_PLUGIN = "structure";
@@ -98,18 +93,18 @@ const analyze = (context: RuleContext): Analysis => {
   });
 };
 
-const ruleOf = (description: string, name: string): Rule =>
+const ruleOf = (description: string, name: string): ReturnType<typeof defineRule> =>
   defineRule({
     meta: { description },
     check: (context) =>
       Result.match(
         ANALYSES.getOrInsertComputed(context.edges, () => analyze(context)),
         {
-          onFailure: Effect.die,
+          onFailure: Effect.fail,
           onSuccess: (grouped) =>
             Effect.sync(() => {
-              for (const { path, line, column, message } of grouped[name] ?? []) {
-                context.report({ path, line, column, message });
+              for (const { file, line, column, message } of grouped[name] ?? []) {
+                context.report({ file, line, column, message });
               }
             }),
         },
