@@ -5,7 +5,7 @@ import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { wism } from "@r_masseater/wism";
 import { Array as Arr, Effect, pipe } from "effect";
 
-import { moduleTree, skill, structure } from "#/index.ts";
+import { moduleTree, skill } from "#/index.ts";
 import {
   AT_START,
   LINT_STRUCTURE_EXPECTED,
@@ -18,6 +18,8 @@ import {
   SAYS,
 } from "#/rules.test.fixture.ts";
 import type { Found } from "#/rules.test.fixture.ts";
+
+import { structure } from "./index.ts";
 
 type Kind = ReturnType<typeof moduleTree>;
 

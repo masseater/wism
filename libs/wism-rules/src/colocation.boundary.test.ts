@@ -5,10 +5,9 @@ import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { wism } from "@r_masseater/wism";
 import { Array as Arr, Effect, Record as Rec, pipe } from "effect";
 
-import { colocation, moduleTree, structure } from "#/index.ts";
-
 import { CASES } from "./colocation.test.fixture.ts";
 import type { Case, Expected } from "./colocation.test.fixture.ts";
+import { colocation, moduleTree, structure } from "./index.ts";
 
 type Settings = ReturnType<typeof structure>;
 
@@ -90,10 +89,22 @@ const crowds = Effect.gen(function* crowds() {
   ]);
 });
 
+/** @hime5 wism-rules.test.colocation.without-kinds */
+const withoutKinds = Effect.gen(function* withoutKinds() {
+  const { message } = yield* findingsOf(crowdOf(SIZES.most), colocation()).pipe(Effect.flip);
+
+  deepStrictEqual(
+    message,
+    "structure/cohesive-exports が失敗した: no kind has a module tree. Put structure() with a moduleTree() next to colocation() in extends.",
+  );
+});
+
 layer(nodeServices)("colocation", (it) => {
   it.effect.each(CASES)("$name", reportsCase);
 
   it.effect.each(CASES)("structure() alone: $name", acceptsWithout);
+
+  it.effect("fails the run without the kinds of structure()", () => withoutKinds);
 
   it.effect("reports a directory with more than twenty files", () => crowds);
 });

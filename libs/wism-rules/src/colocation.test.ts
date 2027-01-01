@@ -14,7 +14,7 @@ import {
 import { array, constantFrom, record } from "fast-check";
 import type { Arbitrary } from "fast-check";
 
-import { colocation, moduleTree, structure } from "#/index.ts";
+import { colocation, moduleTree, structure } from "./index.ts";
 
 type Rule = ReturnType<typeof defineRule>;
 

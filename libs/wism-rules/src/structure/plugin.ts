@@ -1,7 +1,18 @@
 import { once } from "@r_masseater/quinvaro";
 import { definePlugin, defineRule } from "@r_masseater/wism";
 import type { wism } from "@r_masseater/wism";
-import { Effect, Formatter, Option, Record as Rec, Result, Schema, Struct, pipe } from "effect";
+import {
+  Array as Arr,
+  Effect,
+  Formatter,
+  Option,
+  Predicate,
+  Record as Rec,
+  Result,
+  Schema,
+  Struct,
+  pipe,
+} from "effect";
 
 import { checkColocation } from "#/check-colocation/index.ts";
 import { checkModules } from "#/check-modules/index.ts";
@@ -66,17 +77,36 @@ const kindsOf = (settings: Graph["settings"]): Result.Result<readonly Kind[], st
 /** @hime5 wism-rules.plugin.analysis */
 interface Analysis {
   readonly structure: () => Findings<keyof typeof STRUCTURE>;
-  readonly colocation: () => Findings<keyof typeof COLOCATION>;
+  readonly colocation: () => Result.Result<Findings<keyof typeof COLOCATION>, string>;
 }
+
+const hasModuleTree = (kinds: readonly Kind[]): boolean =>
+  pipe(
+    kinds,
+    Arr.some(({ tree }) => Predicate.isNotUndefined(tree)),
+  );
+
+/** @hime5 wism-rules.plugin.no-module-tree */
+const NO_MODULE_TREE =
+  "no kind has a module tree. Put structure() with a moduleTree() next to colocation() in extends.";
 
 const analyze = (graph: Graph): Result.Result<Analysis, string> =>
   pipe(
     kindsOf(graph.settings),
-    Result.flatMap((kinds) => makeLayout(kinds)(graph.files)),
-    Result.map((layout) => ({
-      structure: once(() => ({ ...checkPlacement(layout), ...checkModules(graph)(layout) })),
-      colocation: once(() => checkColocation(graph)(layout)),
-    })),
+    Result.flatMap((kinds) =>
+      pipe(
+        makeLayout(kinds)(graph.files),
+        Result.map((layout) => ({
+          structure: once(() => ({ ...checkPlacement(layout), ...checkModules(graph)(layout) })),
+          colocation: once(() =>
+            pipe(
+              Result.liftPredicate(kinds, hasModuleTree, () => NO_MODULE_TREE),
+              Result.map(() => checkColocation(graph)(layout)),
+            ),
+          ),
+        })),
+      ),
+    ),
   );
 
 /** @hime5 wism-rules.plugin.analyses */
@@ -84,18 +114,21 @@ const ANALYSES = new WeakMap<Graph["edges"], ReturnType<typeof analyze>>();
 
 const ruleOf = (
   description: string,
-  findingsIn: (analysis: Analysis) => readonly Finding[],
+  findingsIn: (analysis: Analysis) => Result.Result<readonly Finding[], string>,
 ): ReturnType<typeof defineRule> =>
   defineRule({
     meta: { description },
     check: (context) =>
       Result.match(
-        ANALYSES.getOrInsertComputed(context.edges, () => analyze(context)),
+        pipe(
+          ANALYSES.getOrInsertComputed(context.edges, () => analyze(context)),
+          Result.flatMap(findingsIn),
+        ),
         {
           onFailure: Effect.fail,
-          onSuccess: (analysis) =>
+          onSuccess: (findings) =>
             Effect.sync(() => {
-              for (const finding of distinct(findingsIn(analysis))) {
+              for (const finding of distinct(findings)) {
                 context.report(finding);
               }
             }),
@@ -108,11 +141,15 @@ const PLUGIN = definePlugin({
   rules: {
     ...pipe(
       STRUCTURE,
-      Rec.map((description, name) => ruleOf(description, ({ structure: found }) => found()[name])),
+      Rec.map((description, name) =>
+        ruleOf(description, ({ structure: found }) => Result.succeed(found()[name])),
+      ),
     ),
     ...pipe(
       COLOCATION,
-      Rec.map((description, name) => ruleOf(description, ({ colocation: found }) => found()[name])),
+      Rec.map((description, name) =>
+        ruleOf(description, ({ colocation: found }) => pipe(found(), Result.map(Struct.get(name)))),
+      ),
     ),
   },
 });

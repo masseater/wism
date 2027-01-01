@@ -82,7 +82,7 @@ Only `moduleTree()` gives a module tree; a kind that you write says where files 
 
 ### Keep code beside the code that uses it
 
-`colocation()` goes into `extends` next to `structure()`, takes no options and checks the module trees of the kinds that `structure()` names. Without `structure()` the run fails, because there are no kinds. `structure()` alone turns none of these rules on.
+`colocation()` goes into `extends` next to `structure()`, takes no options and checks the module trees of the kinds that `structure()` names. Without a `moduleTree()` in `structure()` the run fails, because the rules would check nothing. `structure()` alone turns none of these rules on.
 
 The rules follow each declaration through every re-export to the production files that use it, and compare the deepest directory that holds all of them with the place of the declaration. Read [colocation](references/colocation.md) for what counts as a use, and before moving code for `module-lca`, `symbol-lca`, `cohesive-exports` or `colocated-test`.
 
