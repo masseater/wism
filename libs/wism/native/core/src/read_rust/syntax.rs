@@ -15,7 +15,7 @@ pub fn read(text: &str) -> Result<RustFile<'_>, Unparsed> {
         accept(&tokens, all.clone())?;
     }
     let mut reader = Reader::new(&tokens);
-    let refused = reader.walk(&parsed(&tokens, all.clone()), first, false);
+    let refused = reader.walk(&parsed(&tokens, all.clone()), first);
     if let Some(refused) = refused {
         accept(&tokens, all)?;
         return Err(refused);
@@ -136,7 +136,7 @@ mod tests {
         for condition in ["unix", "version(\"1.70\")", "accessible(::std::mem::take)"] {
             let text = format!("#[cfg_attr({condition}, path = \"new.rs\")]\nmod a;\n");
             let file = read(&text).expect("the text parses");
-            assert_eq!(file.children[0].places, ["new.rs"], "{condition}");
+            assert_eq!(file.children[0].places.written, ["new.rs"], "{condition}");
         }
     }
 
@@ -184,7 +184,7 @@ mod tests {
         let children: Vec<_> = file
             .children
             .iter()
-            .map(|child| (child.name, child.places.concat()))
+            .map(|child| (child.name, child.places.written.concat()))
             .collect();
         assert_eq!(children, [("b", "x.rs".to_owned()), ("d", String::new())]);
     }

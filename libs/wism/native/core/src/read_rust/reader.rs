@@ -4,12 +4,14 @@ use ra_ap_parser::SyntaxKind::{
     ATTR, CONST, ENUM, EXTERN_BLOCK, EXTERN_CRATE, FN, IDENT, IMPL, INNER_DOC_COMMENT, ITEM_LIST,
     MACRO_DEF, MACRO_RULES, MODULE, NAME, NAME_REF, OUTER_DOC_COMMENT, PATH, PATH_SEGMENT,
     PATH_TYPE, SOURCE_FILE, STATIC, STMT_LIST, STRING, STRUCT, TOKEN_TREE, TOMBSTONE, TRAIT,
-    TYPE_ALIAS, TYPE_ANCHOR, UNION, USE, VISIBILITY,
+    TYPE_ALIAS, TYPE_ANCHOR, UNION, USE, USE_TREE, VISIBILITY,
 };
 use ra_ap_parser::{Output, Step, SyntaxKind, T};
 
 use super::grammar::Unparsed;
-use super::source::{ChildFile, Meaning, Mention, RustFile, Scope, ScopeKind, Written, plain};
+use super::source::{
+    ChildFile, Meaning, Mention, Places, RustFile, Scope, ScopeKind, Written, plain,
+};
 use super::text_literal::value_of;
 use super::tokens::Tokens;
 
@@ -37,7 +39,6 @@ struct Walk<S> {
     at: usize,
     open: Vec<Open>,
     paths: Vec<OpenPath>,
-    is_nested: bool,
     refused: Option<(usize, String)>,
 }
 
@@ -161,13 +162,12 @@ impl<'r, 't> Reader<'r, 't> {
         self.trail.truncate(base);
     }
 
-    pub fn walk(&mut self, output: &Output, first: usize, is_nested: bool) -> Option<Unparsed> {
+    pub fn walk(&mut self, output: &Output, first: usize) -> Option<Unparsed> {
         let mut walk = Walk {
             steps: output.iter(),
             at: first,
             open: Vec::new(),
             paths: Vec::new(),
-            is_nested,
             refused: None,
         };
         while let Some(step) = walk.steps.next() {
@@ -210,18 +210,10 @@ impl<'r, 't> Reader<'r, 't> {
         if is_item(kind) && holds_items(parent) {
             self.is_kept[self.scope] = true;
             match kind {
-                USE => {
-                    self.used(walk.at);
-                    return walk.skip();
-                }
-                EXTERN_CRATE => {
-                    self.extern_crate(walk.at);
-                    return walk.skip();
-                }
+                USE => self.used(walk.at),
+                EXTERN_CRATE => self.extern_crate(walk.at),
                 MODULE => {
-                    if !self.module(walk.at) {
-                        return walk.skip();
-                    }
+                    self.module(walk.at);
                     outer = walk.at;
                 }
                 MACRO_DEF => return walk.skip(),
@@ -229,16 +221,10 @@ impl<'r, 't> Reader<'r, 't> {
             }
         }
         match kind {
-            VISIBILITY => return walk.skip(),
-            ATTR => {
-                let is_ignored = matches!(parent, MODULE | ITEM_LIST)
-                    || (parent == SOURCE_FILE && walk.is_nested);
-                if is_ignored || !self.is_valued(walk.at) {
-                    if !is_ignored {
-                        self.attribute(walk.at);
-                    }
-                    return walk.skip();
-                }
+            VISIBILITY | USE_TREE => return walk.skip(),
+            ATTR if !self.is_valued(walk.at) => {
+                self.attribute(walk.at);
+                return walk.skip();
             }
             NAME if holds_items(walk.above(2)) => {
                 if let Some(meaning) = meaning_of(parent) {
@@ -361,6 +347,7 @@ impl<'r, 't> Reader<'r, 't> {
         let mut at = open + 1;
         while at < close {
             found.extend(self.placed_at(at));
+            found.extend(self.configured(at));
             while at < close && self.tokens.kind(at) != T![,] {
                 at = self.tokens.after(at);
             }
@@ -369,7 +356,18 @@ impl<'r, 't> Reader<'r, 't> {
         found
     }
 
-    fn module(&mut self, start: usize) -> bool {
+    fn places(&self, metas: &[usize]) -> Places<'t> {
+        let certain = metas.iter().find_map(|meta| self.placed_at(*meta));
+        Places {
+            is_certain: certain.is_some(),
+            written: certain
+                .into_iter()
+                .chain(metas.iter().flat_map(|meta| self.configured(*meta)))
+                .collect(),
+        }
+    }
+
+    fn module(&mut self, start: usize) {
         let visibility = self.after_attributes(start);
         let keyword = self.after_visibility(visibility);
         let name = keyword
@@ -379,33 +377,28 @@ impl<'r, 't> Reader<'r, 't> {
                 1
             };
         if self.tokens.kind(name + 1) == T!['{'] {
-            return true;
+            return;
         }
-        let place = self.metas(start).find_map(|meta| self.placed_at(meta));
-        let is_placed = place.is_some();
-        let places = place
-            .into_iter()
-            .chain(self.metas(start).flat_map(|meta| self.configured(meta)))
-            .collect();
+        let metas: Vec<usize> = self.metas(start).collect();
+        let places = self.places(&metas);
         self.file.children.push(ChildFile {
             scope: self.scope,
             name: plain(self.tokens.text(name)),
             places,
-            is_placed,
             is_private: keyword == visibility,
         });
-        false
     }
 
     fn inline_module(&mut self, start: usize, open: usize) -> usize {
-        let place = self
+        let metas: Vec<usize> = self
             .metas(start)
             .chain(self.inner_metas(open + 1))
-            .find_map(|meta| self.placed_at(meta));
+            .collect();
+        let places = self.places(&metas);
         let visibility = self.after_attributes(start);
         self.enter_scope(ScopeKind::Inline {
             name: plain(self.tokens.text(open - 1)),
-            place,
+            places,
             is_private: self.after_visibility(visibility) == visibility,
         })
     }

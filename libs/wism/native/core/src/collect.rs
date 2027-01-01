@@ -195,6 +195,9 @@ impl Repository {
 }
 
 #[cfg(test)]
+mod spec;
+
+#[cfg(test)]
 mod tests {
     use super::collect;
     use crate::fixture::{Tree, files, shown};

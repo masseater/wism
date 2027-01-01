@@ -2,7 +2,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use crate::import::FileModule;
-use crate::read_rust::{ChildFile, Import, Meaning, RustFile, ScopeKind, Written};
+use crate::read_rust::{ChildFile, Import, Meaning, Places, RustFile, ScopeKind, Written};
 use crate::text::{ancestors, join, normalize, parent};
 
 use super::manifest::Package;
@@ -30,8 +30,13 @@ pub struct Node<'t> {
     name: Option<&'t str>,
     place: Option<Place>,
     is_block: bool,
-    dir: Cow<'t, str>,
-    attribute_dir: Cow<'t, str>,
+    folders: Vec<Folder<'t>>,
+}
+
+#[derive(Debug)]
+struct Folder<'t> {
+    by_name: Cow<'t, str>,
+    by_attribute: Cow<'t, str>,
 }
 
 #[derive(Default)]
@@ -41,8 +46,7 @@ struct Seat<'t> {
     is_hidden: bool,
     is_private: bool,
     place: Option<Place>,
-    dir: Cow<'t, str>,
-    attribute_dir: Cow<'t, str>,
+    folders: Vec<Folder<'t>>,
 }
 
 struct Found<'t> {
@@ -185,7 +189,8 @@ impl<'t> Tree<'t> {
             let Some(&file) = self.files.get(root.as_str()) else {
                 continue;
             };
-            if !self.seats[file].is_empty() {
+            let is_root = |node: &usize| self.nodes[*node].parent.is_none();
+            if self.seats[file].iter().any(is_root) {
                 continue;
             }
             let node = self.plant_root(file);
@@ -228,11 +233,8 @@ impl<'t> Tree<'t> {
     }
 
     fn plant_root(&mut self, file: usize) -> usize {
-        let seat = Seat {
-            dir: Cow::Borrowed(parent(self.sources[file].path)),
-            ..Seat::default()
-        };
-        self.plant(file, seat, &mut Vec::new())
+        let dir = parent(self.sources[file].path);
+        self.plant(file, dir, &Seat::default(), &mut Vec::new())
     }
 
     fn plant_by_path(&mut self, file: usize, trunk: usize, names: &[&'t str]) {
@@ -257,10 +259,10 @@ impl<'t> Tree<'t> {
             parent: Some(holder),
             name: Some(name),
             is_hidden: self.nodes[holder].children.contains_key(name),
-            dir: Cow::Borrowed(dir_below(self.sources[file].path)),
             ..Seat::default()
         };
-        self.plant(file, seat, &mut Vec::new());
+        let dir = dir_below(self.sources[file].path);
+        self.plant(file, dir, &seat, &mut Vec::new());
     }
 
     fn add(&mut self, seat: Seat<'t>) -> usize {
@@ -280,19 +282,27 @@ impl<'t> Tree<'t> {
             name: seat.name,
             place: seat.place,
             is_block: seat.parent.is_some() && seat.name.is_none(),
-            dir: seat.dir,
-            attribute_dir: seat.attribute_dir,
+            folders: seat.folders,
         });
         index
     }
 
-    fn plant(&mut self, file: usize, seat: Seat<'t>, above: &mut Vec<usize>) -> usize {
+    fn plant(
+        &mut self,
+        file: usize,
+        dir: &'t str,
+        seat: &Seat<'t>,
+        above: &mut Vec<usize>,
+    ) -> usize {
         let sources = self.sources;
         let source = &sources[file];
         let first = self.add(Seat {
             place: Some((file, 0)),
-            attribute_dir: Cow::Borrowed(parent(source.path)),
-            ..seat
+            folders: vec![Folder {
+                by_name: Cow::Borrowed(dir),
+                by_attribute: Cow::Borrowed(parent(source.path)),
+            }],
+            ..*seat
         });
         self.seats[file].push(first);
         for (index, scope) in source.read.scopes.iter().enumerate().skip(1) {
@@ -313,10 +323,9 @@ impl<'t> Tree<'t> {
                         parent: Some(holder),
                         name: Some(child.name),
                         is_private: child.is_private,
-                        dir: Cow::Borrowed(found.dir),
                         ..Seat::default()
                     };
-                    self.plant(found.file, seat, above);
+                    self.plant(found.file, found.dir, &seat, above);
                 }
             }
         }
@@ -327,25 +336,41 @@ impl<'t> Tree<'t> {
     fn seat_of(&self, outer: usize, kind: &'t ScopeKind<'t>) -> Seat<'t> {
         let ScopeKind::Inline {
             name,
-            place,
+            places,
             is_private,
         } = kind
         else {
             return Seat::default();
         };
-        let Node {
-            dir, attribute_dir, ..
-        } = &self.nodes[self.module_of(outer)];
-        let own = place
-            .as_ref()
-            .map_or_else(|| join(dir, name), |place| join(attribute_dir, place));
+        let (placed, named) = self.places_of(outer, name, places);
+        let folders = placed.into_iter().chain(named).map(|own| Folder {
+            by_name: Cow::Owned(own.clone()),
+            by_attribute: Cow::Owned(own),
+        });
         Seat {
             name: Some(name),
             is_private: *is_private,
-            dir: Cow::Owned(own.clone()),
-            attribute_dir: Cow::Owned(own),
+            folders: folders.collect(),
             ..Seat::default()
         }
+    }
+
+    fn places_of(
+        &self,
+        holder: usize,
+        name: &str,
+        places: &Places<'_>,
+    ) -> (Vec<String>, Vec<String>) {
+        let folders = &self.nodes[self.module_of(holder)].folders;
+        let placed = folders.iter().flat_map(|folder| {
+            let written = places.written.iter();
+            written.filter_map(|place| normalize(&join(&folder.by_attribute, place)))
+        });
+        let named = folders.iter().filter(|_| !places.is_certain);
+        (
+            placed.collect(),
+            named.map(|folder| join(&folder.by_name, name)).collect(),
+        )
     }
 
     fn found(&self, path: &str) -> Option<(usize, &'t str)> {
@@ -354,18 +379,15 @@ impl<'t> Tree<'t> {
     }
 
     fn files_of(&self, holder: usize, child: &ChildFile<'_>) -> Vec<Found<'t>> {
-        let Node {
-            dir, attribute_dir, ..
-        } = &self.nodes[self.module_of(holder)];
-        let placed = child.places.iter().filter_map(|place| {
-            let (file, path) = self.found(&normalize(&join(attribute_dir, place))?)?;
+        let (placed, named) = self.places_of(holder, child.name, &child.places);
+        let placed = placed.iter().filter_map(|path| {
+            let (file, path) = self.found(path)?;
             Some(Found {
                 file,
                 dir: parent(path),
             })
         });
-        let by_name = || {
-            let mut path = join(dir, child.name);
+        let named = named.into_iter().filter_map(|mut path| {
             let len = path.len();
             path.push_str(EXTENSION);
             let (file, path) = self.found(&path).or_else(|| {
@@ -377,10 +399,8 @@ impl<'t> Tree<'t> {
                 file,
                 dir: &path[..len],
             })
-        };
-        placed
-            .chain((!child.is_placed).then(by_name).flatten())
-            .collect()
+        });
+        placed.chain(named).collect()
     }
 }
 

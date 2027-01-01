@@ -167,7 +167,7 @@ impl Reader<'_, '_> {
             .then(|| parsed(self.tokens, first..end))
             .filter(|output| is_whole(output) && has_items(output));
         if let Some(items) = items {
-            self.walk(&items, first, true);
+            self.walk(&items, first);
         } else {
             self.scan(open, how);
         }

@@ -39,11 +39,16 @@ pub struct Bound<'t> {
 }
 
 #[derive(Debug, PartialEq, Eq)]
+pub struct Places<'t> {
+    pub written: Vec<Cow<'t, str>>,
+    pub is_certain: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
 pub struct ChildFile<'t> {
     pub scope: usize,
     pub name: &'t str,
-    pub places: Vec<Cow<'t, str>>,
-    pub is_placed: bool,
+    pub places: Places<'t>,
     pub is_private: bool,
 }
 
@@ -52,7 +57,7 @@ pub enum ScopeKind<'t> {
     File,
     Inline {
         name: &'t str,
-        place: Option<Cow<'t, str>>,
+        places: Places<'t>,
         is_private: bool,
     },
     Block,
