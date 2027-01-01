@@ -5,7 +5,7 @@ import { run } from "@r_masseater/node-repo/process";
 import { testRepository } from "@r_masseater/vpa-lintframe/testing";
 import { Array as Arr, Effect, String as Str, pipe } from "effect";
 
-import { wism } from "./index.ts";
+import { wism } from "./wism.ts";
 
 /** @hime5 wism.test.command.bin */
 const BIN = new URL("../bin/wism.ts", import.meta.url).pathname;
