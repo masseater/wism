@@ -45,7 +45,7 @@ const COLOCATION = {
   "entry-reexport-only": "The entry file of a module only exports again what its files declare",
   "no-ancestor-entry-import": "No file imports the entry file of a directory around it",
   "module-lca": "A module sits beside the code that uses it",
-  "symbol-lca": "A declaration sits in the directory that holds all its uses",
+  "symbol-lca": "A declaration that only a deeper directory uses sits in that directory",
   "cohesive-exports": "The exports of a file share code or a file that uses them",
   "colocated-test": "A test sits beside what it tests",
 } as const;

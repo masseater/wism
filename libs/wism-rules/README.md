@@ -17,7 +17,7 @@ The official rules of [`@r_masseater/wism`](https://www.npmjs.com/package/@r_mas
 - `entry-reexport-only`: the entry file of a module with other files declares nothing itself, except `src/lib.rs` and `src/main.rs`.
 - `no-ancestor-entry-import`: no TypeScript file imports the entry file of a directory around it.
 - `module-lca`: a module sits in the directory that holds all its users.
-- `symbol-lca`: so does each declaration.
+- `symbol-lca`: a declaration that only code in a deeper directory uses sits in that directory.
 - `cohesive-exports`: the exports of a file share code or a file that uses them.
 - `colocated-test`: a test or a fixture sits beside what it tests.
 
