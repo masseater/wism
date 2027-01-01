@@ -232,6 +232,11 @@ impl<'t> RustFile<'t> {
         &self.uses
     }
 
+    pub fn hands_on(&self) -> bool {
+        let mut imports = self.imports.iter();
+        imports.any(|one| one.is_public && !one.written.is_test)
+    }
+
     pub fn item_around(&self, scope: ScopeId, name: Option<&str>) -> Option<ItemId> {
         let mut named = name;
         let mut at = scope;
@@ -348,28 +353,36 @@ impl<'t> RustFile<'t> {
     }
 
     fn keep_uses(&mut self) {
+        let hands_on = self.hands_on();
         let Self {
             items,
             named,
             uses,
-            imports,
+            scopes,
             bounds,
+            globs,
             ..
         } = self;
         let items = items.iter().filter(|item| item.is_public && !item.is_test);
-        let imports = imports.iter();
-        let handed_on = imports.filter(|one| one.is_public && one.written.item.is_none());
-        if items.count() + handed_on.count() < 2 {
+        if items.count() < 2 && !hands_on {
             uses.clear();
             return;
         }
-        uses.retain(|one| {
-            let key = (ScopeId::FILE, one.name);
-            named
-                .binary_search_by_key(&one.name, |named| named.0)
+        let is_bound = |scope: ScopeId, name: &str| {
+            let key = (scope, name);
+            bounds
+                .binary_search_by_key(&key, |bound| (bound.scope, bound.name))
                 .is_ok()
-                || bounds
-                    .binary_search_by_key(&key, |bound| (bound.scope, bound.name))
+        };
+        uses.retain(|one| {
+            let mut at = one.scope;
+            while at != ScopeId::FILE && !is_bound(at, one.name) {
+                at = scopes[at.0].outer;
+            }
+            hands_on && !globs.is_empty()
+                || is_bound(at, one.name)
+                || named
+                    .binary_search_by_key(&one.name, |named| named.0)
                     .is_ok()
         });
         uses.sort_unstable();

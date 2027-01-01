@@ -1,4 +1,4 @@
-import { ancestors, isWithin } from "@r_masseater/quinvaro";
+import { isWithin } from "@r_masseater/quinvaro";
 import { Array as Arr, Record as Rec, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
@@ -6,37 +6,18 @@ import { atEdge } from "#/finding.ts";
 import type { Graph } from "#/graph.ts";
 
 import { listed } from "./listed.ts";
+import { otherFilesIn } from "./neighbours.ts";
 import { linksIn } from "./production/index.ts";
-import type { Production, Source } from "./production/index.ts";
-
-const keyIn = ({ tree: { language, root } }: Source, directory: string): string =>
-  Arr.join([language, root, directory], "\n");
-
-const sharedPlaces = ({ written }: Production): ReadonlySet<string> => {
-  const seen = new Set<string>();
-  const shared = new Set<string>();
-  for (const source of written) {
-    for (const directory of [source.place, ...ancestors(source.place)]) {
-      const key = keyIn(source, directory);
-      if (seen.has(key)) {
-        shared.add(key);
-      }
-      seen.add(key);
-    }
-  }
-  return shared;
-};
+import type { Production } from "./production/index.ts";
 
 export const declaringEntries = (
   production: Production,
   exports: Graph["exports"],
 ): readonly Finding[] => {
-  const shared = sharedPlaces(production);
+  const holdsOthers = otherFilesIn(production);
   return pipe(
     production.written,
-    Arr.filter(
-      (source) => source.isEntry && !source.isCrateRoot && shared.has(keyIn(source, source.place)),
-    ),
+    Arr.filter((source) => source.isEntry && !source.isCrateRoot && holdsOthers(source)),
     Arr.map(({ file }) => ({ file, names: Rec.keys(exports[file] ?? {}) })),
     Arr.filter(({ names }) => Arr.isReadonlyArrayNonEmpty(names)),
     Arr.map(({ file, names }) => ({
@@ -56,7 +37,7 @@ export const importsOfOwnEntry = (production: Production): readonly Finding[] =>
     Arr.map(({ edge, target }) =>
       atEdge(
         edge,
-        `imports ${target.file}, the entry file of a directory around this file. Import the file that declares what this one uses.`,
+        `imports ${target.file}, the entry file of a directory around this file. Import what this file uses from the file that declares it or, when that file is inside another module, from the entry file of that module.`,
       ),
     ),
   );

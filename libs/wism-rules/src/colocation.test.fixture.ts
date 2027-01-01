@@ -69,6 +69,47 @@ export const CASES: readonly Case[] = [
     ],
   },
   {
+    name: "counts a Rust file that exports a name again and uses it itself",
+    tree: {
+      "crates/core/Cargo.toml": CRATE,
+      "crates/core/src/lib.rs":
+        "mod error;\nmod syntax;\nmod read;\nmod run;\npub(crate) use error::Failure;\npub use read::read;\npub use run::go;\npub fn open() { let _ = Failure; }\n",
+      "crates/core/src/error.rs": "pub(crate) struct Failure;\n",
+      "crates/core/src/syntax.rs": "pub struct Node;\n",
+      "crates/core/src/read.rs":
+        "pub(crate) use crate::syntax::Node;\npub fn read() { let _ = Node; }\n",
+      "crates/core/src/run/mod.rs": "mod go;\npub use go::go;\n",
+      "crates/core/src/run/go.rs":
+        "use crate::Failure;\nuse crate::read::Node;\npub fn go(_: Failure, _: Node) {}\n",
+    },
+    expected: [],
+  },
+  {
+    name: "takes a Rust file beside a directory of tests for a file like any other",
+    tree: {
+      "crates/core/Cargo.toml": CRATE,
+      "crates/core/src/lib.rs":
+        "mod ask;\nmod emit;\nmod limits;\nmod text;\npub use ask::ask;\npub use emit::write;\n",
+      "crates/core/src/ask.rs": "pub fn ask() -> u8 { crate::limits::MOST }\n",
+      "crates/core/src/emit.rs":
+        "pub fn write() -> u8 { crate::text::trim(); crate::limits::LEAST }\n\n#[cfg(test)]\nmod tests;\n",
+      "crates/core/src/emit/tests.rs": "use super::write;\n#[test]\nfn writes() { write(); }\n",
+      "crates/core/src/limits.rs":
+        "pub const MOST: u8 = 2;\npub const LEAST: u8 = 1;\n\n#[cfg(test)]\nmod tests;\n",
+      "crates/core/src/limits/tests.rs": "use super::MOST;\n#[test]\nfn holds() { MOST; }\n",
+      "crates/core/src/text.rs": "pub fn trim() {}\n",
+    },
+    expected: [
+      {
+        rule: "structure/cohesive-exports",
+        file: "crates/core/src/limits.rs",
+        line: 1,
+        message:
+          "declares groups that share neither code nor a file that uses them: LEAST; MOST. Give each group a file of its own.",
+      },
+    ],
+  },
+  {
     name: "counts what package.json exports as used from outside",
     tree: {
       "libs/kit/package.json": `{ "name": "kit", "bin": "./src/start.ts", "exports": { "./parse": "./src/parse/index.ts", "./text": "./src/text.ts" }, "imports": { "#/*": "./src/*" } }\n`,
@@ -171,14 +212,14 @@ export const CASES: readonly Case[] = [
         file: "libs/kit/src/run/options.ts",
         line: 1,
         message:
-          "imports libs/kit/src/run/index.ts, the entry file of a directory around this file. Import the file that declares what this one uses.",
+          "imports libs/kit/src/run/index.ts, the entry file of a directory around this file. Import what this file uses from the file that declares it or, when that file is inside another module, from the entry file of that module.",
       },
       {
         rule: "structure/no-ancestor-entry-import",
         file: "libs/kit/src/run/options.ts",
         line: 2,
         message:
-          "imports libs/kit/src/index.ts, the entry file of a directory around this file. Import the file that declares what this one uses.",
+          "imports libs/kit/src/index.ts, the entry file of a directory around this file. Import what this file uses from the file that declares it or, when that file is inside another module, from the entry file of that module.",
       },
     ],
   },
@@ -290,19 +331,135 @@ export const CASES: readonly Case[] = [
         rule: "structure/colocated-test",
         file: "libs/kit/src/specs/step.test.tsx",
         line: 1,
-        message: "tests only what libs/kit/src/run holds. Move it there.",
+        message:
+          "tests code in libs/kit/src/run or around it, and none beside itself. Move it there.",
       },
       {
         rule: "structure/colocated-test",
         file: "libs/kit/src/step.test.ts",
         line: 1,
-        message: "tests only what libs/kit/src/run holds. Move it there.",
+        message:
+          "tests code in libs/kit/src/run or around it, and none beside itself. Move it there.",
       },
       {
         rule: "structure/colocated-test",
         file: "libs/kit/src/values.test.fixture.ts",
         line: 1,
         message: "is a fixture of the tests in libs/kit/src/run. Move it there.",
+      },
+    ],
+  },
+  {
+    name: "reports tests and fixtures with the extension of any script",
+    tree: {
+      "libs/kit/package.json": PACKAGE,
+      "libs/kit/bin/kit.ts": COMMAND,
+      "libs/kit/src/run/index.ts": RUN_ENTRY,
+      "libs/kit/src/run/run.ts": "export const run = () => 1;\n",
+      "libs/kit/src/run/run.test.tsx": `import { VALUE } from "../values.test.fixture.tsx";\nimport { run } from "./run.ts";\nrun(VALUE);\n`,
+      "libs/kit/src/values.test.fixture.tsx": "export const VALUE = 1;\n",
+      "libs/kit/src/specs/call.test.js": `import { run } from "../run/index.ts";\nrun();\n`,
+      "libs/kit/src/specs/load.test.mts": `import { run } from "../run/index.ts";\nrun();\n`,
+    },
+    expected: [
+      {
+        rule: "structure/colocated-test",
+        file: "libs/kit/src/specs/call.test.js",
+        line: 1,
+        message:
+          "tests code in libs/kit/src/run or around it, and none beside itself. Move it there.",
+      },
+      {
+        rule: "structure/colocated-test",
+        file: "libs/kit/src/specs/load.test.mts",
+        line: 1,
+        message:
+          "tests code in libs/kit/src/run or around it, and none beside itself. Move it there.",
+      },
+      {
+        rule: "structure/colocated-test",
+        file: "libs/kit/src/values.test.fixture.tsx",
+        line: 1,
+        message: "is a fixture of the tests in libs/kit/src/run. Move it there.",
+      },
+    ],
+  },
+  {
+    name: "counts what a test or a fixture shares with files outside src",
+    tree: {
+      "libs/kit/package.json": PACKAGE,
+      "libs/kit/bin/kit.ts": COMMAND,
+      "libs/kit/bin/kit.test.ts": `import { VALUE } from "../src/values.test.fixture.ts";\nVALUE;\n`,
+      "libs/kit/src/start.test.ts": `import { start } from "../bin/kit.ts";\nimport { run } from "./run/index.ts";\nstart(run);\n`,
+      "libs/kit/src/values.test.fixture.ts": "export const VALUE = 1;\n",
+      "libs/kit/src/run/index.ts": RUN_ENTRY,
+      "libs/kit/src/run/run.ts": "export const run = () => 1;\n",
+      "libs/kit/src/run/run.test.ts": `import { VALUE } from "../values.test.fixture.ts";\nimport { run } from "./run.ts";\nrun(VALUE);\n`,
+    },
+    expected: [],
+  },
+  {
+    name: "judges the only file of a module like a file beside it",
+    tree: {
+      "libs/kit/package.json": PACKAGE,
+      "libs/kit/bin/kit.ts": `import { run } from "../src/run/index.ts";\nimport { ask } from "../src/ask/index.ts";\nrun(ask());\n`,
+      "libs/kit/src/run/index.ts": `export { run } from "./run.ts";\nexport { stop } from "./stop.ts";\n`,
+      "libs/kit/src/run/run.ts": `import { LIMIT, WAIT } from "#/limits/index.ts";\nimport { NAME } from "#/names/index.ts";\nexport const run = () => [LIMIT, WAIT, NAME];\n`,
+      "libs/kit/src/run/stop.ts": `import { LAST } from "#/names/index.ts";\nexport const stop = () => LAST;\n`,
+      "libs/kit/src/ask/index.ts": `import { LIMIT } from "#/limits/index.ts";\nimport { PROMPT } from "#/prompts/index.ts";\nexport const ask = () => [LIMIT, PROMPT];\n`,
+      "libs/kit/src/start.ts": `import { HELLO } from "#/prompts/index.ts";\nexport const start = () => HELLO;\n`,
+      "libs/kit/src/end.ts": `import { BYE } from "#/prompts/index.ts";\nexport const end = () => BYE;\n`,
+      "libs/kit/src/limits/index.ts": "export const LIMIT = 1;\nexport const WAIT = 2;\n",
+      "libs/kit/src/names/index.ts": "export const NAME = 1;\nexport const LAST = 2;\n",
+      "libs/kit/src/prompts/index.ts":
+        "export const PROMPT = 1;\nexport const HELLO = 2;\nexport const BYE = 3;\n",
+      "crates/core/Cargo.toml": CRATE,
+      "crates/core/src/lib.rs":
+        "mod ask;\nmod limits;\nmod run;\npub use ask::ask;\npub use run::run;\n",
+      "crates/core/src/ask.rs": "pub fn ask() -> u8 { crate::limits::MOST }\n",
+      "crates/core/src/run.rs": "pub fn run() -> u8 { crate::limits::LEAST }\n",
+      "crates/core/src/limits/mod.rs": "pub const MOST: u8 = 2;\npub const LEAST: u8 = 1;\n",
+    },
+    expected: [
+      {
+        rule: "structure/cohesive-exports",
+        file: "crates/core/src/limits/mod.rs",
+        line: 1,
+        message:
+          "declares groups that share neither code nor a file that uses them: LEAST; MOST. Give each group a file of its own.",
+      },
+      {
+        rule: "structure/symbol-lca",
+        file: "libs/kit/src/limits/index.ts",
+        line: 1,
+        message: "declares WAIT, used only inside libs/kit/src/run. Move that code there.",
+      },
+      {
+        rule: "structure/cohesive-exports",
+        file: "libs/kit/src/names/index.ts",
+        line: 1,
+        message:
+          "declares groups that share neither code nor a file that uses them: LAST; NAME. Give each group a file of its own.",
+      },
+      {
+        rule: "structure/module-lca",
+        file: "libs/kit/src/names/index.ts",
+        line: 1,
+        message:
+          "is the entry file of libs/kit/src/names, used only inside libs/kit/src/run. Move the directory into libs/kit/src/run.",
+      },
+      {
+        rule: "structure/symbol-lca",
+        file: "libs/kit/src/prompts/index.ts",
+        line: 1,
+        message: "declares PROMPT, used only inside libs/kit/src/ask. Move that code there.",
+      },
+      {
+        rule: "structure/cohesive-exports",
+        file: "libs/kit/src/prompts/index.ts",
+        line: 1,
+        message:
+          "declares groups that share neither code nor a file that uses them: BYE; HELLO. Give each group a file of its own.",
       },
     ],
   },

@@ -1,8 +1,8 @@
-import { below, hasExtension, joinAll } from "@r_masseater/quinvaro";
+import { below, joinAll } from "@r_masseater/quinvaro";
 import { Array as Arr, Option, Predicate, String as Str, pipe } from "effect";
 
 import type { Edge, Graph } from "#/graph.ts";
-import { SOURCE_EXTENSIONS, isIndexFile, modulePathOf } from "#/kind/index.ts";
+import { isBinary, isIndexFile, languageOf, modulePathOf, sharedPath } from "#/kind/index.ts";
 import type { Language, ModulePath } from "#/kind/index.ts";
 import type { Layout, ModuleTree } from "#/layout/index.ts";
 
@@ -35,8 +35,6 @@ export interface Crossing {
 
 type ModuleTarget = Extract<Edge["target"], { readonly type: "module" }>;
 
-const isScript = hasExtension(SOURCE_EXTENSIONS.typescript);
-
 const directoryAt = (root: string, path: ModulePath): string =>
   joinAll(Arr.filter([root, ...path], Str.isNonEmpty));
 
@@ -52,7 +50,7 @@ const scriptEnds =
     const from = below(root)(edge.from);
     return pipe(
       below(root)(file),
-      Option.filter(isScript),
+      Option.filter((inner) => Option.contains(languageOf(inner), "typescript")),
       Option.map((inner) => ({
         crate: "",
         from: pipe(from, Option.map(modulePathOf)),
@@ -73,7 +71,7 @@ const rustEnds =
     const isChecked = (path: string): boolean =>
       pipe(
         below(root)(path),
-        Option.exists((inner) => !Str.startsWith("bin/")(inner)),
+        Option.exists((inner) => !isBinary(inner)),
       );
     return Option.liftPredicate(
       {
@@ -101,13 +99,6 @@ const reachedBy = (edge: Edge): Option.Option<Reached> => {
     Option.map((file) => ({ language: "rust", file, endsIn: rustEnds(edge, file, target) })),
   );
 };
-
-const sharedPath = (left: ModulePath, right: ModulePath): ModulePath =>
-  pipe(
-    Arr.zip(left, right),
-    Arr.takeWhile(([one, other]) => one === other),
-    Arr.map(([name]) => name),
-  );
 
 const crossingIn =
   (edge: Edge, { language, root }: ModuleTree) =>

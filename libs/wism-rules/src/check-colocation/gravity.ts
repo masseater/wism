@@ -1,55 +1,12 @@
-import { ancestors, isInside, isWithin } from "@r_masseater/quinvaro";
-import { Array as Arr, Predicate, Record as Rec, pipe } from "effect";
+import { ancestors, isInside, isWithin, parent } from "@r_masseater/quinvaro";
+import { Array as Arr, Option, Predicate, Record as Rec, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
 
 import { listed } from "./listed.ts";
+import { otherFilesIn } from "./neighbours.ts";
 import { commonDirectory } from "./production/index.ts";
 import type { Production, Source, Symbols } from "./production/index.ts";
-
-const isPulledDown = ({ source: { isEntry, place }, home }: Symbols): boolean =>
-  !isEntry && isInside(place)(home);
-
-/** @hime5 wism-rules.gravity.pulled */
-type Pulled = Arr.NonEmptyReadonlyArray<Symbols>;
-
-const pulledTogether = ({ symbols }: Production): readonly Pulled[] =>
-  pipe(
-    symbols,
-    Arr.filter(isPulledDown),
-    Arr.groupBy(({ source: { file }, home }) => `${file}\n${home}`),
-    Rec.values,
-  );
-
-export const pulledSymbols = (production: Production): readonly Finding[] =>
-  pipe(
-    pulledTogether(production),
-    Arr.map((pulled) => {
-      const {
-        source: { file },
-        home,
-      } = Arr.headNonEmpty(pulled);
-      return Arr.match(
-        pipe(
-          pulled,
-          Arr.flatMap(({ names }) => names),
-        ),
-        {
-          onEmpty: () => ({ file, message: `is used only inside ${home}. Move it there.` }),
-          onNonEmpty: (names) => ({
-            file,
-            message: `declares ${listed(names)}, used only inside ${home}. Move that code there.`,
-          }),
-        },
-      );
-    }),
-  );
-
-export const stayingSymbols = ({ symbols }: Production): readonly Symbols[] =>
-  pipe(
-    symbols,
-    Arr.filter((found) => !found.source.isEntry && !isPulledDown(found)),
-  );
 
 /** @hime5 wism-rules.gravity.module */
 interface Module {
@@ -91,8 +48,81 @@ const misplacedModules = (production: Production): ReadonlyMap<string, Module> =
   return misplaced;
 };
 
-export const pulledModules = (production: Production): readonly Finding[] => {
+const levelIn = (production: Production): ((source: Source) => Option.Option<string>) => {
+  const holdsOthers = otherFilesIn(production);
+  return (source) => {
+    const { isEntry, place, tree } = source;
+    if (!isEntry) {
+      return Option.some(place);
+    }
+    return pipe(
+      Option.some(parent(place)),
+      Option.filter(() => place !== tree.root && !holdsOthers(source)),
+    );
+  };
+};
+
+/** @hime5 wism-rules.gravity.gravity */
+export interface Gravity {
+  readonly misplaced: ReadonlyMap<string, Module>;
+  readonly pulled: readonly Symbols[];
+  readonly staying: readonly Symbols[];
+}
+
+export const gravityIn = (production: Production): Gravity => {
   const misplaced = misplacedModules(production);
+  const levelOf = levelIn(production);
+  const isPulled = ({ source, home }: Symbols): boolean =>
+    pipe(
+      levelOf(source),
+      Option.exists((level) => isInside(level)(home)),
+    );
+  const movesWhole = ({ source: { isEntry, place } }: Symbols): boolean =>
+    isEntry && misplaced.has(place);
+  const judged = pipe(
+    production.symbols,
+    Arr.filter(({ source }) => Option.isSome(levelOf(source))),
+  );
+  return {
+    misplaced,
+    pulled: pipe(
+      judged,
+      Arr.filter((found) => isPulled(found) && !movesWhole(found)),
+    ),
+    staying: pipe(
+      judged,
+      Arr.filter((found) => !isPulled(found) || movesWhole(found)),
+    ),
+  };
+};
+
+export const pulledSymbols = ({ pulled }: Gravity): readonly Finding[] =>
+  pipe(
+    pulled,
+    Arr.groupBy(({ source: { file }, home }) => `${file}\n${home}`),
+    Rec.values,
+    Arr.map((together) => {
+      const {
+        source: { file },
+        home,
+      } = Arr.headNonEmpty(together);
+      return Arr.match(
+        pipe(
+          together,
+          Arr.flatMap(({ names }) => names),
+        ),
+        {
+          onEmpty: () => ({ file, message: `is used only inside ${home}. Move it there.` }),
+          onNonEmpty: (names) => ({
+            file,
+            message: `declares ${listed(names)}, used only inside ${home}. Move that code there.`,
+          }),
+        },
+      );
+    }),
+  );
+
+export const pulledModules = ({ misplaced }: Gravity): readonly Finding[] => {
   const movesAlong = ({ entry, home }: Module): boolean =>
     pipe(
       ancestors(entry.place),

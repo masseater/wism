@@ -52,7 +52,7 @@ fn from_tree(text: &str) -> [(&str, &str); 7] {
             "pub mod run;\npub fn run() {}\npub enum K { A }\n",
         ),
         ("src/a/run.rs", ""),
-        ("src/b.rs", "pub mod run;\n"),
+        ("src/b.rs", "pub mod run;\npub const MOST: u8 = 1;\n"),
         ("src/b/run.rs", ""),
         (USER, text),
     ]

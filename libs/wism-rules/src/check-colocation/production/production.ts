@@ -76,8 +76,8 @@ const importsIn = (edges: Graph["edges"], sources: ReadonlyMap<string, Source>):
     }),
   );
 
-const placedIn =
-  (sources: ReadonlyMap<string, Source>, { tree }: Source) =>
+export const placedIn =
+  ({ sources }: Pick<Production, "sources">, { tree }: Source) =>
   (file: string): Consumer =>
     pipe(
       Option.fromUndefinedOr(sources.get(file)),
@@ -91,7 +91,7 @@ const placedIn =
 const symbolsOf =
   (sources: ReadonlyMap<string, Source>) =>
   (source: Source, names: readonly string[], files: readonly string[]): readonly Symbols[] => {
-    const consumers = pipe(files, Arr.map(placedIn(sources, source)));
+    const consumers = pipe(files, Arr.map(placedIn({ sources }, source)));
     return Arr.match(consumers, {
       onEmpty: () => [],
       onNonEmpty: (found) => [

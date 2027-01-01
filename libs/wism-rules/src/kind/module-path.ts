@@ -1,5 +1,5 @@
 import { SCRIPT_EXTENSIONS } from "@r_masseater/glossary";
-import { baseName, below, parent, segments } from "@r_masseater/quinvaro";
+import { baseName, below, isInside, parent, segments } from "@r_masseater/quinvaro";
 import { Array as Arr, Option, pipe } from "effect";
 
 import { SOURCE } from "./types.ts";
@@ -18,6 +18,8 @@ const INDEX_FILES: ReadonlySet<string> = new Set(
 /** @hime5 wism-rules.module-path.module-path */
 export type ModulePath = readonly string[];
 
+export const isBinary = isInside(COMMANDS);
+
 export const isIndexFile = (path: string): boolean => INDEX_FILES.has(baseName(path));
 
 export const modulePathOf = (path: string): ModulePath => {
@@ -27,6 +29,13 @@ export const modulePathOf = (path: string): ModulePath => {
   }
   return names;
 };
+
+export const sharedPath = (left: ModulePath, right: ModulePath): ModulePath =>
+  pipe(
+    Arr.zip(left, right),
+    Arr.takeWhile(([one, other]) => one === other),
+    Arr.map(([name]) => name),
+  );
 
 export const isInsideModule = (entered: ModulePath): boolean =>
   Option.exists(Arr.tail(entered), Arr.isReadonlyArrayNonEmpty);
