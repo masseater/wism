@@ -1,6 +1,6 @@
 # @r_masseater/wism-rules
 
-![Logo](https://raw.githubusercontent.com/masseater/wism/main/logo.svg)
+![Logo](https://raw.githubusercontent.com/masseater/wism/main/.github/logo.svg)
 
 The official rules of [`@r_masseater/wism`](https://www.npmjs.com/package/@r_masseater/wism), the linter for the layout of tracked files and the dependencies between them in a [Vite+](https://viteplus.dev) repository. `structure()` returns settings for the `extends` of the `wism` key, with the `structure` plugin and an error for each of its rules:
 

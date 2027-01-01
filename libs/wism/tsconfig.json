@@ -1,7 +1,4 @@
 {
   "extends": "../../tsconfig.json",
-  "include": ["bin", "src", "*.ts"],
-  "compilerOptions": {
-    "declaration": true
-  }
+  "include": ["bin", "src", "*.ts"]
 }
