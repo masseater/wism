@@ -37,7 +37,7 @@ export const importsOfOwnEntry = (production: Production): readonly Finding[] =>
     Arr.map(({ edge, target }) =>
       atEdge(
         edge,
-        `imports ${target.file}, the entry file of a directory around this file. Import the file that declares what this one uses.`,
+        `imports ${target.file}, the entry file of a directory around this file. Import what this file uses from the file that declares it or, when that file is inside another module, from the entry file of that module.`,
       ),
     ),
   );

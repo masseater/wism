@@ -212,14 +212,14 @@ export const CASES: readonly Case[] = [
         file: "libs/kit/src/run/options.ts",
         line: 1,
         message:
-          "imports libs/kit/src/run/index.ts, the entry file of a directory around this file. Import the file that declares what this one uses.",
+          "imports libs/kit/src/run/index.ts, the entry file of a directory around this file. Import what this file uses from the file that declares it or, when that file is inside another module, from the entry file of that module.",
       },
       {
         rule: "structure/no-ancestor-entry-import",
         file: "libs/kit/src/run/options.ts",
         line: 2,
         message:
-          "imports libs/kit/src/index.ts, the entry file of a directory around this file. Import the file that declares what this one uses.",
+          "imports libs/kit/src/index.ts, the entry file of a directory around this file. Import what this file uses from the file that declares it or, when that file is inside another module, from the entry file of that module.",
       },
     ],
   },
