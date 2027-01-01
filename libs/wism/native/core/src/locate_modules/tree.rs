@@ -189,7 +189,8 @@ impl<'t> Tree<'t> {
             let Some(&file) = self.files.get(root.as_str()) else {
                 continue;
             };
-            if !self.seats[file].is_empty() {
+            let is_root = |node: &usize| self.nodes[*node].parent.is_none();
+            if self.seats[file].iter().any(is_root) {
                 continue;
             }
             let node = self.plant_root(file);

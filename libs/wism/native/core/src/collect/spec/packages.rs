@@ -67,6 +67,30 @@ fn starts_a_crate_at_every_target() {
 }
 
 #[test]
+fn starts_a_crate_at_a_target_that_another_target_declares_as_its_module() {
+    for other in ["tests/one.rs", "tests/two.rs"] {
+        let mut entries = [
+            ("Cargo.toml", ""),
+            (other, "mod part;\n"),
+            ("tests/part.rs", "mod help;\nuse self::help::go;\n"),
+            ("tests/help/mod.rs", ""),
+            ("tests/part/help.rs", ""),
+        ];
+        entries.sort_unstable();
+        let mut found = edges(&entries);
+        found.sort_unstable();
+        assert_eq!(
+            found,
+            [
+                "tests/part.rs:2:5 help::go @ tests/help/mod.rs",
+                "tests/part.rs:2:5 part::help::go @ tests/part/help.rs",
+            ],
+            "{other}"
+        );
+    }
+}
+
+#[test]
 fn gives_a_file_that_no_module_declares_to_the_library_before_the_program() {
     for (manifest, library) in [
         ("", "src/lib.rs"),
