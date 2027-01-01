@@ -214,13 +214,19 @@ impl<'t> Modules<'t> {
         &self,
         node: ModuleNode,
         name: &'n str,
+        from: ModuleNode,
     ) -> impl Iterator<Item = Meaning<ImportSite>> + use<'n, 't> {
         let code = self.code(node);
         let meanings = code.map(|(code, scope)| code.meanings(scope, name));
+        let is_inside = self.is_inside(from, node);
         meanings
             .into_iter()
             .flatten()
-            .map(move |meaning| meaning.at(|import| ImportSite { node, import }))
+            .filter(move |(meaning, is_public)| {
+                let is_item = matches!(meaning, Meaning::Type | Meaning::Value);
+                is_inside || *is_public || !is_item
+            })
+            .map(move |(meaning, _)| meaning.at(|import| ImportSite { node, import }))
     }
 
     pub fn globs(&self, node: ModuleNode) -> impl Iterator<Item = ImportSite> + use<'t> {

@@ -280,11 +280,11 @@ impl<'t> RustFile<'t> {
         &self,
         scope: ScopeId,
         name: &str,
-    ) -> impl Iterator<Item = Meaning<ImportId>> + '_ {
+    ) -> impl Iterator<Item = (Meaning<ImportId>, bool)> + '_ {
         let key = (scope, name);
         equal_range(&self.bounds, key, |bound| (bound.scope, bound.name))
             .iter()
-            .map(|bound| bound.meaning)
+            .map(|bound| (bound.meaning, bound.is_public))
     }
 
     pub fn globs(&self, scope: ScopeId) -> impl Iterator<Item = ImportId> + '_ {

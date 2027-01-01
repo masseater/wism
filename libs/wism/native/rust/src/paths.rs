@@ -357,7 +357,7 @@ impl<'t> Names<'t> {
 
     fn prelude(&self, node: ModuleNode, name: &str) -> Looked<'t> {
         let root = self.modules.root(node);
-        let mut meanings = self.modules.meanings(root, name);
+        let mut meanings = self.modules.meanings(root, name, root);
         if meanings.any(|meaning| meaning == Meaning::Root) {
             Looked::one(Destination {
                 entered: node,
@@ -400,7 +400,7 @@ impl<'t> Names<'t> {
             !self.modules.is_private(child) || self.modules.is_inside(sought.from, node)
         };
         self.child(node, sought, is_shown).or_missing(|| {
-            let meanings = self.modules.meanings(node, sought.name);
+            let meanings = self.modules.meanings(node, sought.name, sought.from);
             meanings
                 .map(|meaning| match meaning {
                     Meaning::Import(site) => self.imported(site, sought),
@@ -448,7 +448,8 @@ impl<'t> Names<'t> {
         let [name] = reached.rest[..] else {
             return false;
         };
-        let mut meanings = self.modules.meanings(reached.node, name).peekable();
+        let meanings = self.modules.meanings(reached.node, name, reached.node);
+        let mut meanings = meanings.peekable();
         meanings.peek().is_some() && meanings.all(|meaning| meaning == Meaning::Value)
     }
 

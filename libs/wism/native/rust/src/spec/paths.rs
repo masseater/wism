@@ -331,6 +331,22 @@ fn keeps_the_module_of_a_glob_beside_an_import_of_a_value() {
 }
 
 #[test]
+fn leaves_the_private_items_of_a_module_out_of_its_glob() {
+    for item in ["fn T() {}", "struct T;", "pub(self) const T: u8 = 1;"] {
+        assert_user(&[(
+            &format!(
+                "mod x {{ {item} }}\nmod y {{ pub struct T; }}\nuse x::*;\nuse y::*;\nmod z {{ use super::T; }}\n"
+            ),
+            &[
+                "3:5 user::x @ src/user.rs",
+                "4:5 user::y @ src/user.rs",
+                "5:13 user::y::T @ src/user.rs",
+            ],
+        )]);
+    }
+}
+
+#[test]
 fn passes_a_glob_only_the_names_that_it_may_see() {
     assert_user(&[
         (
