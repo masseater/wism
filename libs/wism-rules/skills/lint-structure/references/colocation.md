@@ -1,0 +1,30 @@
+# Colocation
+
+How the rules of `colocation()` decide where code belongs, and how to move it so each finding goes away.
+
+## What counts as a use
+
+A file uses a declaration when it imports it, by name, through a namespace or as a whole file. A re-export is not a use: the rules follow it, also when it renames, exports `*` or closes a cycle, to the files that import the name at its end. `export *` passes on neither `default` nor a name that the file exports itself.
+
+- Tests use nothing: files with `.test.` in the name, and Rust code that only a test build reads.
+- Whatever `src/index.*`, `src/lib.rs` or `src/main.rs` exports is used from outside, and so is a file that `exports` or `bin` of `package.json` names, or that `bin/` or another workspace imports. A use from outside counts as sitting at `src/` itself.
+- A declaration that nothing uses gives no finding. An unused export is the matter of a dead-code check.
+- `import "./setup.ts"` uses everything in the file, and so does a Rust path that ends at a module.
+
+Every file sits in its directory, and a `parse.rs` next to a `parse/` sits in `parse/`.
+
+## symbol-lca
+
+Take the deepest directory that holds every file that uses a declaration. When it lies below the directory of the declaration, the code belongs there. Declarations that share code move together, so a type that only `src/run/` names stays when a function of the same file takes it and `src/ask/` calls that function. An entry file is never reported, because `entry-reexport-only` already asks for its declarations to move.
+
+## module-lca
+
+The same for a whole directory with an entry file: when every user outside it sits inside one directory that does not hold the module, the module belongs in there. So `src/parse/`, which only `src/run/run.ts` uses, becomes `src/run/parse/`. When a module around it is reported too and that move brings both to the right place, only the outer one is reported. After a move, run the lint again: what the moved module alone used may follow it.
+
+## cohesive-exports
+
+Declarations belong to one group when one refers to the other, also through code that the file does not export, or when one file uses both. Two groups left over mean that the file has two subjects. Declarations that `symbol-lca` moves away are not counted, so fix those first.
+
+## colocated-test
+
+A test belongs in the directory of the files that it imports. It stays where it is when a production file of the same first name sits beside it (`run.boundary.test.ts` and `run.ts`), when it imports a production file of its own directory, or when its directory holds production files and its imports lead to directories beside or above it, because it may reach its subject without an import, such as by starting a command. A `*.test.fixture.ts` belongs in the deepest directory that holds every test that imports it, or beside the test of the same first name.

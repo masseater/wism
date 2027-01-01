@@ -11,6 +11,16 @@ The official rules of [`@r_masseater/wism`](https://www.npmjs.com/package/@r_mas
 - `wildcard-export`: an entry file names what it exports.
 - `module-cycle`: modules of one directory do not import each other in a cycle.
 
+`colocation()` returns settings for the same `extends` with an error for each rule that keeps code beside the code that uses it:
+
+- `crowded-module`: a directory holds at most 20 files directly.
+- `entry-reexport-only`: the entry file of a module with other files declares nothing itself.
+- `no-ancestor-entry-import`: no TypeScript file imports the entry file of a directory around it.
+- `module-lca`: a module sits in the directory that holds all its users.
+- `symbol-lca`: so does each declaration.
+- `cohesive-exports`: the exports of a file share code or a file that uses them.
+- `colocated-test`: a test or a fixture sits beside what it tests.
+
 No rule is enabled until the settings are in `extends`.
 
 ## Core Concepts
@@ -30,7 +40,7 @@ vp add -D @r_masseater/vpa @r_masseater/vpa-lintframe @r_masseater/wism @r_masse
 // vite.config.ts
 import { defineConfig } from "@r_masseater/vpa";
 import { wism } from "@r_masseater/wism";
-import { moduleTree, skill, structure } from "@r_masseater/wism-rules";
+import { colocation, moduleTree, skill, structure } from "@r_masseater/wism-rules";
 
 export default defineConfig({
   wism: {
@@ -42,6 +52,7 @@ export default defineConfig({
           skill(),
         ],
       }),
+      colocation(),
     ],
     rules: { "structure/wildcard-export": "off" },
   },
@@ -54,7 +65,7 @@ vp install
 vp run wism
 ```
 
-A kind applies to every directory that holds its marker file and matches its `paths`. `kinds` also takes a kind that you write yourself, for directories of another shape. Every rule starts as an error, and the `rules` next to `extends` turn one off. [lint-structure](skills/lint-structure/SKILL.md) lists the kinds with the layout each enforces, and how to fix the findings of each rule.
+A kind applies to every directory that holds its marker file and matches its `paths`. `kinds` also takes a kind that you write yourself, for directories of another shape. Every rule starts as an error, and the `rules` next to `extends` turn one off. `colocation()` takes no options and uses the kinds of `structure()`. [lint-structure](skills/lint-structure/SKILL.md) lists the kinds with the layout each enforces, and how to fix the findings of each rule.
 
 `isPublicEntry(path)` tells whether a file, given as a path from the directory of its workspace, is one that code outside may use: a file directly in `bin/` or `src/`, or the `index.*` of a module directly under `src/`. A tool that checks the `exports` of packages can ask it.
 
