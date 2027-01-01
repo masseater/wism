@@ -363,4 +363,69 @@ export const CASES: readonly Case[] = [
     },
     expected: [],
   },
+  {
+    name: "judges the only file of a module like a file beside it",
+    tree: {
+      "libs/kit/package.json": PACKAGE,
+      "libs/kit/bin/kit.ts": `import { run } from "../src/run/index.ts";\nimport { ask } from "../src/ask/index.ts";\nrun(ask());\n`,
+      "libs/kit/src/run/index.ts": `export { run } from "./run.ts";\nexport { stop } from "./stop.ts";\n`,
+      "libs/kit/src/run/run.ts": `import { LIMIT, WAIT } from "#/limits/index.ts";\nimport { NAME } from "#/names/index.ts";\nexport const run = () => [LIMIT, WAIT, NAME];\n`,
+      "libs/kit/src/run/stop.ts": `import { LAST } from "#/names/index.ts";\nexport const stop = () => LAST;\n`,
+      "libs/kit/src/ask/index.ts": `import { LIMIT } from "#/limits/index.ts";\nimport { PROMPT } from "#/prompts/index.ts";\nexport const ask = () => [LIMIT, PROMPT];\n`,
+      "libs/kit/src/start.ts": `import { HELLO } from "#/prompts/index.ts";\nexport const start = () => HELLO;\n`,
+      "libs/kit/src/end.ts": `import { BYE } from "#/prompts/index.ts";\nexport const end = () => BYE;\n`,
+      "libs/kit/src/limits/index.ts": "export const LIMIT = 1;\nexport const WAIT = 2;\n",
+      "libs/kit/src/names/index.ts": "export const NAME = 1;\nexport const LAST = 2;\n",
+      "libs/kit/src/prompts/index.ts":
+        "export const PROMPT = 1;\nexport const HELLO = 2;\nexport const BYE = 3;\n",
+      "crates/core/Cargo.toml": CRATE,
+      "crates/core/src/lib.rs":
+        "mod ask;\nmod limits;\nmod run;\npub use ask::ask;\npub use run::run;\n",
+      "crates/core/src/ask.rs": "pub fn ask() -> u8 { crate::limits::MOST }\n",
+      "crates/core/src/run.rs": "pub fn run() -> u8 { crate::limits::LEAST }\n",
+      "crates/core/src/limits/mod.rs": "pub const MOST: u8 = 2;\npub const LEAST: u8 = 1;\n",
+    },
+    expected: [
+      {
+        rule: "structure/cohesive-exports",
+        file: "crates/core/src/limits/mod.rs",
+        line: 1,
+        message:
+          "declares groups that share neither code nor a file that uses them: LEAST; MOST. Give each group a file of its own.",
+      },
+      {
+        rule: "structure/symbol-lca",
+        file: "libs/kit/src/limits/index.ts",
+        line: 1,
+        message: "declares WAIT, used only inside libs/kit/src/run. Move that code there.",
+      },
+      {
+        rule: "structure/cohesive-exports",
+        file: "libs/kit/src/names/index.ts",
+        line: 1,
+        message:
+          "declares groups that share neither code nor a file that uses them: LAST; NAME. Give each group a file of its own.",
+      },
+      {
+        rule: "structure/module-lca",
+        file: "libs/kit/src/names/index.ts",
+        line: 1,
+        message:
+          "is the entry file of libs/kit/src/names, used only inside libs/kit/src/run. Move the directory into libs/kit/src/run.",
+      },
+      {
+        rule: "structure/symbol-lca",
+        file: "libs/kit/src/prompts/index.ts",
+        line: 1,
+        message: "declares PROMPT, used only inside libs/kit/src/ask. Move that code there.",
+      },
+      {
+        rule: "structure/cohesive-exports",
+        file: "libs/kit/src/prompts/index.ts",
+        line: 1,
+        message:
+          "declares groups that share neither code nor a file that uses them: BYE; HELLO. Give each group a file of its own.",
+      },
+    ],
+  },
 ];

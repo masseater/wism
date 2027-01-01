@@ -15,7 +15,7 @@ Every file sits in its directory, and a `parse.rs` next to a `parse/` sits in `p
 
 ## symbol-lca
 
-Take the deepest directory that holds every file that uses a declaration. When it lies below the directory of the declaration, the code belongs there. Declarations that share code move together, so a type that only `src/run/` names stays when a function of the same file takes it and `src/ask/` calls that function. An entry file is never reported, because `entry-reexport-only` already asks for its declarations to move.
+Take the deepest directory that holds every file that uses a declaration. When it lies below the directory of the declaration, the code belongs there. Declarations that share code move together, so a type that only `src/run/` names stays when a function of the same file takes it and `src/ask/` calls that function. An entry file of a module with other files is not reported, because `entry-reexport-only` already asks for its declarations to move. The only file of a module, such as `src/limits/index.ts`, is judged as `src/limits.ts` would be, unless `module-lca` already moves the whole module.
 
 ## module-lca
 

@@ -2,9 +2,9 @@ import { Array as Arr, Option, Order, Record as Rec, pipe } from "effect";
 
 import type { Finding } from "#/finding.ts";
 
-import { stayingSymbols } from "./gravity.ts";
+import type { Gravity } from "./gravity.ts";
 import { listed } from "./listed.ts";
-import type { Production, Symbols } from "./production/index.ts";
+import type { Symbols } from "./production/index.ts";
 
 /** @hime5 wism-rules.groups.group */
 interface Group {
@@ -72,9 +72,9 @@ const splitOf = (symbols: Arr.NonEmptyReadonlyArray<Symbols>): readonly Finding[
   );
 };
 
-export const scatteredExports = (production: Production): readonly Finding[] =>
+export const scatteredExports = ({ staying }: Gravity): readonly Finding[] =>
   pipe(
-    stayingSymbols(production),
+    staying,
     Arr.groupBy(({ source }) => source.file),
     Rec.values,
     Arr.flatMap(splitOf),
