@@ -9,7 +9,9 @@ use ra_ap_parser::SyntaxKind::{
 use ra_ap_parser::{Output, Step, SyntaxKind, T};
 
 use super::grammar::Unparsed;
-use super::source::{ChildFile, Meaning, Mention, RustFile, Scope, ScopeKind, Written, plain};
+use super::source::{
+    ChildFile, Meaning, Mention, Places, RustFile, Scope, ScopeKind, Written, plain,
+};
 use super::text_literal::value_of;
 use super::tokens::Tokens;
 
@@ -345,12 +347,24 @@ impl<'r, 't> Reader<'r, 't> {
         let mut at = open + 1;
         while at < close {
             found.extend(self.placed_at(at));
+            found.extend(self.configured(at));
             while at < close && self.tokens.kind(at) != T![,] {
                 at = self.tokens.after(at);
             }
             at += 1;
         }
         found
+    }
+
+    fn places(&self, metas: &[usize]) -> Places<'t> {
+        let certain = metas.iter().find_map(|meta| self.placed_at(*meta));
+        Places {
+            is_certain: certain.is_some(),
+            written: certain
+                .into_iter()
+                .chain(metas.iter().flat_map(|meta| self.configured(*meta)))
+                .collect(),
+        }
     }
 
     fn module(&mut self, start: usize) {
@@ -365,30 +379,26 @@ impl<'r, 't> Reader<'r, 't> {
         if self.tokens.kind(name + 1) == T!['{'] {
             return;
         }
-        let place = self.metas(start).find_map(|meta| self.placed_at(meta));
-        let is_placed = place.is_some();
-        let places = place
-            .into_iter()
-            .chain(self.metas(start).flat_map(|meta| self.configured(meta)))
-            .collect();
+        let metas: Vec<usize> = self.metas(start).collect();
+        let places = self.places(&metas);
         self.file.children.push(ChildFile {
             scope: self.scope,
             name: plain(self.tokens.text(name)),
             places,
-            is_placed,
             is_private: keyword == visibility,
         });
     }
 
     fn inline_module(&mut self, start: usize, open: usize) -> usize {
-        let place = self
+        let metas: Vec<usize> = self
             .metas(start)
             .chain(self.inner_metas(open + 1))
-            .find_map(|meta| self.placed_at(meta));
+            .collect();
+        let places = self.places(&metas);
         let visibility = self.after_attributes(start);
         self.enter_scope(ScopeKind::Inline {
             name: plain(self.tokens.text(open - 1)),
-            place,
+            places,
             is_private: self.after_visibility(visibility) == visibility,
         })
     }

@@ -164,6 +164,62 @@ fn opens_every_file_that_a_condition_may_choose() {
 }
 
 #[test]
+fn looks_below_every_folder_that_a_condition_may_give_an_inline_module() {
+    assert_eq!(
+        modules(&[
+            ("Cargo.toml", ""),
+            (
+                "src/lib.rs",
+                "#[cfg_attr(unix, path = \"odd\")] mod a { mod b; #[path = \"c2.rs\"] mod c; mod d { mod e; } }\n#[cfg_attr(unix, cfg_attr(test, path = \"f2.rs\"))] mod f;\nmod g { #![cfg_attr(unix, path = \"g1\")] #![path = \"g2\"] mod h; }\n"
+            ),
+            ("src/a/b.rs", ""),
+            ("src/a/d/e.rs", ""),
+            ("src/f.rs", ""),
+            ("src/f2.rs", ""),
+            ("src/g1/h.rs", ""),
+            ("src/g2/h.rs", ""),
+            ("src/odd/b.rs", ""),
+            ("src/odd/c2.rs", ""),
+            ("src/odd/d/e.rs", ""),
+        ]),
+        [
+            "src/lib.rs ",
+            "src/a/b.rs a::b",
+            "src/a/d/e.rs a::d::e",
+            "src/f.rs f",
+            "src/f2.rs f",
+            "src/g1/h.rs g::h",
+            "src/g2/h.rs g::h",
+            "src/odd/b.rs a::b",
+            "src/odd/c2.rs a::c",
+            "src/odd/d/e.rs a::d::e",
+        ]
+    );
+}
+
+#[test]
+fn looks_for_the_files_of_an_inline_module_where_its_path_climbs_to() {
+    assert_eq!(
+        modules(&[
+            ("Cargo.toml", ""),
+            (
+                "src/lib.rs",
+                "#[path = \"../other\"] mod a { mod b; }\n#[path = \".\"] mod c { mod d; #[path = \"./e2.rs\"] mod e; }\n#[path = \"../../outside\"] mod f { mod b; }\n"
+            ),
+            ("other/b.rs", ""),
+            ("src/d.rs", ""),
+            ("src/e2.rs", ""),
+        ]),
+        [
+            "src/lib.rs ",
+            "other/b.rs a::b",
+            "src/d.rs c::d",
+            "src/e2.rs c::e",
+        ]
+    );
+}
+
+#[test]
 fn keeps_the_names_of_a_module_from_the_files_that_may_not_see_them() {
     let entries = |user| {
         [
