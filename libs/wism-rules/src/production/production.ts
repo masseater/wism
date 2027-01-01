@@ -1,10 +1,10 @@
-import { Array as Arr, Option, Predicate, Record as Rec, pipe } from "effect";
+import { Array as Arr, Option, Record as Rec, pipe } from "effect";
 
 import type { Edge, Graph } from "#/graph.ts";
 import type { Layout } from "#/layout/index.ts";
 
 import { commonDirectory } from "./directories.ts";
-import { sourcesOf, targetFile } from "./sources.ts";
+import { isInLanguageOfTarget, sourcesOf, targetFile } from "./sources.ts";
 import type { Source } from "./sources.ts";
 import { consumersIn } from "./uses.ts";
 import type { Consumers } from "./uses.ts";
@@ -66,23 +66,13 @@ const isTestSource = (sources: ReadonlyMap<string, Source>, file: string): boole
     Option.exists(({ isTest }) => isTest),
   );
 
-const isInLanguageOf = ({ target }: Edge, { tree }: Source): boolean =>
-  (target.type === "module") === (tree.language === "rust");
-
 const importsIn = (edges: Graph["edges"], sources: ReadonlyMap<string, Source>): readonly Edge[] =>
   pipe(
     edges,
     Arr.filter((edge) => {
       const { from, isTest } = edge;
       const file = targetFile(edge);
-      const target = sources.get(file);
-      return (
-        !isTest &&
-        from !== file &&
-        Predicate.isNotUndefined(target) &&
-        isInLanguageOf(edge, target) &&
-        !isTestSource(sources, from)
-      );
+      return !isTest && from !== file && sources.has(file) && !isTestSource(sources, from);
     }),
   );
 
@@ -149,8 +139,9 @@ const usedNames =
     );
 
 export const productionOf =
-  (graph: Pick<Graph, "edges" | "exports">) =>
+  ({ edges, exports }: Pick<Graph, "edges" | "exports">) =>
   (layout: Layout): Production => {
+    const graph = { edges: pipe(edges, Arr.filter(isInLanguageOfTarget)), exports };
     const sources = sourcesOf(graph)(layout);
     const written = pipe(
       [...sources.values()],
@@ -164,9 +155,9 @@ export const productionOf =
       Arr.flatMap((source) =>
         Option.match(Rec.get(graph.exports, source.file), {
           onNone: () => gather(source, [], consumers.ofEffects(source.file)),
-          onSome: (exports) =>
+          onSome: (declared) =>
             pipe(
-              componentsOf(exports),
+              componentsOf(declared),
               Arr.map(usedNames(consumers, source.file)),
               Arr.flatMap((used) =>
                 gather(

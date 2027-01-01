@@ -74,62 +74,85 @@ export const targetFile = ({ target }: Edge): string => {
   return target.file ?? "";
 };
 
-const testOnlyFiles = ({
-  edges,
-  exports,
-}: Pick<Graph, "edges" | "exports">): ReadonlySet<string> => {
+/** @hime5 wism-rules.sources.languages */
+const LANGUAGES = pipe(SOURCE_EXTENSIONS, Rec.map(hasExtension), Rec.toEntries);
+
+const languageOf = (file: string): Option.Option<Language> =>
+  pipe(
+    LANGUAGES,
+    Arr.findFirst(([, isWrittenIn]) => isWrittenIn(file)),
+    Option.map(([language]) => language),
+  );
+
+export const isInLanguageOfTarget = (edge: Edge): boolean => {
+  const isRust = pipe(
+    edge,
+    targetFile,
+    languageOf,
+    Option.exists((language) => language === "rust"),
+  );
+  return (edge.target.type === "module") === isRust;
+};
+
+const inTestsOnly = ({ edges, exports }: Pick<Graph, "edges" | "exports">): ReadonlySet<string> => {
   const inTests = new Set<string>();
   const inProduction = new Set(Rec.keys(exports));
   for (const edge of edges) {
     const { from, isTest } = edge;
+    const file = targetFile(edge);
     if (isTest) {
-      inTests.add(from);
+      inTests.add(from).add(file);
     } else {
-      inProduction.add(from).add(targetFile(edge));
+      inProduction.add(from).add(file);
     }
   }
   return inTests.difference(inProduction);
 };
 
+const testsAmong = (
+  graph: Pick<Graph, "edges" | "exports">,
+  files: readonly string[],
+): ((file: string, standing: Standing) => boolean) => {
+  const inTests = inTestsOnly(graph);
+  const isInTests = (file: string): boolean => isNamedTest(file) || inTests.has(file);
+  const producing = pipe(
+    files,
+    Arr.filter((file) => Option.isSome(languageOf(file)) && !isInTests(file)),
+    directoriesAround,
+  );
+  return (file, { isEntry, place }) => isInTests(file) && !(isEntry && producing.has(place));
+};
+
 export const sourcesOf =
   (graph: Pick<Graph, "edges" | "exports">) =>
   ({ files, treesIn }: Layout): ReadonlyMap<string, Source> => {
-    const inTests = testOnlyFiles(graph);
+    const isTest = testsAmong(graph, files);
     const standIn: Readonly<
       Record<Language, (file: string, inner: string) => Option.Option<Standing>>
     > = {
       typescript: (file) => Option.some(scriptStanding(file)),
       rust: rustStanding(directoriesAround(files)),
     };
-    const languages = pipe(SOURCE_EXTENSIONS, Rec.map(hasExtension), Rec.toEntries);
-    const sourceOf = (file: string): Option.Option<Source> =>
+    const sourceIn = (file: string, language: Language): Option.Option<Source> =>
       pipe(
-        languages,
-        Arr.findFirst(([, isSource]) => isSource(file)),
-        Option.flatMap(([language]) =>
+        treesIn[language](file),
+        Arr.findFirst((tree) =>
           pipe(
-            treesIn[language](file),
-            Arr.findFirst((tree) =>
-              pipe(
-                below(tree.root)(file),
-                Option.flatMap((inner) => standIn[language](file, inner)),
-                Option.map(({ place, isEntry, isCrateRoot }) => ({
-                  file,
-                  tree,
-                  place,
-                  isEntry,
-                  isCrateRoot,
-                  isTest: isNamedTest(file) || (!isEntry && inTests.has(file)),
-                })),
-              ),
-            ),
+            below(tree.root)(file),
+            Option.flatMap((inner) => standIn[language](file, inner)),
+            Option.map((standing) => ({ file, tree, ...standing, isTest: isTest(file, standing) })),
           ),
         ),
       );
     return new Map(
       pipe(
         files,
-        Arr.map(sourceOf),
+        Arr.map((file) =>
+          pipe(
+            languageOf(file),
+            Option.flatMap((language) => sourceIn(file, language)),
+          ),
+        ),
         Arr.getSomes,
         Arr.map((source) => [source.file, source] as const),
       ),

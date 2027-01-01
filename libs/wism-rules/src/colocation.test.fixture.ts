@@ -51,7 +51,10 @@ export const CASES: readonly Case[] = [
       "crates/core/src/text.rs": "pub fn trim() {}\n",
       "crates/core/src/emit.rs":
         "use crate::Own;\npub fn write(_: Own) { crate::text::trim(); }\n\n#[cfg(test)]\nmod tests;\n",
-      "crates/core/src/emit/tests.rs": "use super::*;\n#[test]\nfn writes() { write(); }\n",
+      "crates/core/src/emit/tests/mod.rs":
+        "mod edges;\nuse super::*;\n#[test]\nfn writes() { write(Own); }\n",
+      "crates/core/src/emit/tests/edges.rs":
+        "use crate::emit::write;\n#[test]\nfn writes() { write(crate::Own); }\n",
       "crates/core/src/parse/mod.rs": "mod token;\npub use token::Token;\n",
       "crates/core/src/parse/token.rs": "pub struct Token;\n",
     },
