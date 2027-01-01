@@ -26,7 +26,7 @@ impl Scripts {
             listed,
             allocator: Allocator::default(),
             folder: String::new(),
-            configuration: Configuration::Unread,
+            configuration: Configuration::Without,
             imports: HashMap::new(),
             requires: HashMap::new(),
         }
