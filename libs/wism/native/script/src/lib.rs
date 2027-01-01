@@ -9,7 +9,7 @@ mod statements;
 mod symbols;
 
 pub use listed::Listed;
-pub use reader::{Reading, ScriptReader};
+pub use reader::ScriptReader;
 pub use resolve::Scripts;
 
 const EXTENSIONS: [&str; 8] = ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"];

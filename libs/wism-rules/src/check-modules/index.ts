@@ -1,1 +1,1 @@
-export { checkModules } from "./check-modules.ts";
+export { checkModules } from "./modules.ts";

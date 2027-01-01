@@ -24,12 +24,12 @@ The `mod` declarations of a crate, with their `#[path]`, say which file is which
 
 ## wildcard-export
 
-In TypeScript the rule reports `export * from` and `export * as name from` in an `index.*` file inside the tree, also when written as `import * as name` with `export { name }`; other files may re-export `*`. In Rust it reports every `pub use ...::*` of a module of the crate, also `pub(crate) use`; a private `use ...::*` passes, and so does a wildcard of another crate. Replace the wildcard with the names other modules use.
+In TypeScript the rule reports `export * from` and `export * as name from` in an `index.*` file inside the tree, also when written as `import * as name` with `export { name }`; other files may re-export `*`. In Rust it reports every `pub use ...::*` of a module of the crate, also `pub(crate) use`; a private `use ...::*`, also written `pub(self) use`, passes, and so does a wildcard of another crate. Replace the wildcard with the names other modules use.
 
 ## module-cycle
 
 For each import the rule looks at the directory that both files share and takes, on each side, the first directory below it, or the file itself when it sits directly in the shared directory. Those are the modules of that shared directory. When the modules of one directory reach each other through imports, every import on the cycle is reported, with the members and the directory in the message. Two plain files of the same directory that import each other are a cycle too. An `index.*` file stands for its directory and is no module of it, so an import between it and a file next to it closes no cycle; in Rust the same holds for a module and the modules below it. The crates of one package, such as `src/lib.rs` and `src/main.rs`, are apart: a cycle needs imports of one crate. Tests are files of the graph like any other: a `*.test.ts` in `src/a/` that imports `src/b/index.ts` adds the step `a` to `b`, and closes a cycle when `b` already reaches `a`, so a test that needs several modules belongs in the module that already imports them. Move what the members share into a new sibling module that each of them imports, and keep imports in one direction.
 
-## layered-tree and placement inside the tree
+## layered-tree
 
-A first directory below `src/` named `app`, `processes`, `pages`, `widgets`, `features`, `entities` or `shared` is a layer, and every file in it is a finding. A module tree has no layers: move every module in such a directory up to `src/<what-it-does>/`, and fix the imports through the new entry files.
+A first directory below `src/` named after a layer (`app`, `processes`, `pages`, `widgets`, `features`, `entities`, `shared`) or a role (`utils`, `types`, `helpers`, `lib`, `model`) says nothing about what it does, and every file in it is a finding. Move every module in such a directory up to `src/<what-it-does>/`, and fix the imports through the new entry files.

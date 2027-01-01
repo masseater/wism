@@ -1,2 +1,2 @@
-export { structure } from "./structure/index.ts";
+export { colocation, structure } from "./plugin.ts";
 export { isPublicEntry, moduleTree, skill } from "./kind/index.ts";

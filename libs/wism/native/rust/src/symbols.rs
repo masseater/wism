@@ -4,7 +4,7 @@ use wism_graph::{Components, Export, FileId};
 
 use crate::modules::Modules;
 use crate::paths::{Destination, Names};
-use crate::syntax::{Import, ItemId, ItemKind, Lead, RustFile, Use, UseKind, Written};
+use crate::syntax::{Import, ImportKind, ItemId, ItemKind, Lead, RustFile, Use, UseKind, Written};
 
 pub struct Symbols<'t> {
     modules: &'t Modules<'t>,
@@ -42,20 +42,20 @@ impl<'t> Symbols<'t> {
     pub fn import(&mut self, import: &Import<'t>, reached: &[Destination<'t>]) {
         let written = &import.written;
         self.reach(written, reached);
-        if !import.is_public || written.item.is_some() || written.is_test {
+        if !import.visibility.is_public() || written.item.is_some() || written.is_test {
             return;
         }
         let own = reached.iter().filter_map(|one| Some((one, self.own(one)?)));
-        let mut found: Vec<(&'t str, ItemId)> = match import.bound {
-            Some(bound) => own.map(|(_, item)| (bound, item)).collect(),
-            None if import.is_glob => own
+        let mut found: Vec<(&'t str, ItemId)> = match import.kind {
+            ImportKind::Named(Some(bound)) => own.map(|(_, item)| (bound, item)).collect(),
+            ImportKind::Glob => own
                 .flat_map(|(one, item)| {
                     let scope = self.modules.place(one.node).map(|(_, scope)| scope);
                     let names = scope.map(|scope| self.code.public_names(scope));
                     names.into_iter().flatten().map(move |name| (name, item))
                 })
                 .collect(),
-            None => Vec::new(),
+            ImportKind::Named(None) => Vec::new(),
         };
         if reached.is_empty() {
             found.extend(self.unbound(import));
@@ -78,7 +78,7 @@ impl<'t> Symbols<'t> {
             let own = match kind {
                 UseKind::Macro => named(|kind| kind == ItemKind::Macro),
                 UseKind::Pattern => named(|kind| kind == ItemKind::Constant),
-                UseKind::Name => {
+                UseKind::Name | UseKind::Type => {
                     let node = self.modules.nodes_of(self.file, *scope).next();
                     match node.and_then(|node| names.used(node, name)) {
                         Some(reached) => {
@@ -97,7 +97,7 @@ impl<'t> Symbols<'t> {
 
     pub fn exports(self, file: FileId) -> Vec<Export> {
         let items = self.code.items().iter();
-        let declared = items.filter(|item| item.is_public && !item.is_test);
+        let declared = items.filter(|item| item.visibility.is_public() && !item.is_test);
         let declared = declared.filter_map(|item| {
             let name = item.name?;
             let (id, _) = self.code.items_named(name).next()?;
@@ -135,11 +135,14 @@ impl<'t> Symbols<'t> {
     }
 
     fn unbound(&self, import: &Import<'t>) -> Option<(&'t str, ItemId)> {
+        let ImportKind::Named(Some(bound)) = import.kind else {
+            return None;
+        };
         let mut names = self.code.names(&import.written);
         let name = names
             .next()
             .filter(|_| names.len() == 0 && import.written.lead == Lead::Name)?;
         let (item, _) = self.code.items_named(name).next()?;
-        Some((import.bound?, item))
+        Some((bound, item))
     }
 }

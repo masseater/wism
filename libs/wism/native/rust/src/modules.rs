@@ -6,7 +6,8 @@ use wism_graph::Source;
 use crate::manifest::Package;
 use crate::path::{EXTENSION, INDEX, SEPARATOR, ancestors, join, normalize, parent};
 use crate::syntax::{
-    Candidate, ChildFile, Import, ImportId, Meaning, RustFile, ScopeId, ScopeKind,
+    Candidate, ChildFile, Import, ImportId, ImportKind, Meaning, RustFile, ScopeId, ScopeKind,
+    Visibility,
 };
 
 #[derive(Debug)]
@@ -33,8 +34,13 @@ pub enum Access {
 
 #[derive(Clone, Copy)]
 enum NodeKind<'t> {
-    Root { file: &'t str },
-    Module { name: &'t str, is_private: bool },
+    Root {
+        file: &'t str,
+    },
+    Module {
+        name: &'t str,
+        visibility: Visibility,
+    },
     Block,
 }
 
@@ -161,6 +167,39 @@ impl<'t> Modules<'t> {
         self.node(node).is_test
     }
 
+    pub fn scopes_of(&self, file: ModuleNode) -> impl Iterator<Item = ModuleNode> + use<'t> {
+        let inner = self.code(file).map(|(code, _)| code.inner_scopes());
+        let inner = inner.into_iter().flatten();
+        std::iter::once(file).chain(inner.map(move |(id, _)| ModuleNode(file.0 + id.index())))
+    }
+
+    pub fn open_children(&self, node: ModuleNode) -> impl Iterator<Item = ModuleNode> + '_ {
+        let children = self.node(node).children.values().flatten().copied();
+        children.filter(|child| {
+            matches!(
+                self.node(*child).kind,
+                NodeKind::Module {
+                    visibility: Visibility::Open,
+                    ..
+                }
+            )
+        })
+    }
+
+    pub fn open_imports(
+        &self,
+        node: ModuleNode,
+    ) -> impl Iterator<Item = (ImportSite, &'t Import<'t>)> + use<'t> {
+        let code = self.code(node).into_iter();
+        code.flat_map(move |(code, scope)| {
+            let open = code.imports().filter(move |(_, import)| {
+                let written = &import.written;
+                import.visibility == Visibility::Open && written.scope == scope && !written.is_test
+            });
+            open.map(move |(id, import)| (ImportSite { node, import: id }, import))
+        })
+    }
+
     pub fn place(&self, node: ModuleNode) -> Option<(usize, ScopeId)> {
         let Code { file, scope, .. } = self.node(node).code?;
         Some((file, scope))
@@ -197,7 +236,7 @@ impl<'t> Modules<'t> {
         matches!(
             self.node(node).kind,
             NodeKind::Module {
-                is_private: true,
+                visibility: Visibility::Private,
                 ..
             }
         )
@@ -214,13 +253,19 @@ impl<'t> Modules<'t> {
         &self,
         node: ModuleNode,
         name: &'n str,
+        from: ModuleNode,
     ) -> impl Iterator<Item = Meaning<ImportSite>> + use<'n, 't> {
         let code = self.code(node);
         let meanings = code.map(|(code, scope)| code.meanings(scope, name));
+        let is_inside = self.is_inside(from, node);
         meanings
             .into_iter()
             .flatten()
-            .map(move |meaning| meaning.at(|import| ImportSite { node, import }))
+            .filter(move |(meaning, is_public)| {
+                let is_item = matches!(meaning, Meaning::Type | Meaning::Value);
+                is_inside || *is_public || !is_item
+            })
+            .map(move |(meaning, _)| meaning.at(|import| ImportSite { node, import }))
     }
 
     pub fn globs(&self, node: ModuleNode) -> impl Iterator<Item = ImportSite> + use<'t> {
@@ -231,10 +276,18 @@ impl<'t> Modules<'t> {
             .map(move |import| ImportSite { node, import })
     }
 
+    pub fn is_glob(&self, site: ImportSite) -> bool {
+        self.import(site)
+            .is_some_and(|import| matches!(import.kind, ImportKind::Glob))
+    }
+
     pub fn access(&self, site: ImportSite, from: ModuleNode) -> Access {
         if self.file_of(site.node) == self.file_of(from) {
             Access::Followed
-        } else if self.import(site).is_some_and(|import| import.is_public) {
+        } else if self
+            .import(site)
+            .is_some_and(|import| import.visibility.is_public())
+        {
             Access::Kept
         } else if self.is_inside(from, site.node) {
             Access::Followed
@@ -344,7 +397,7 @@ impl<'t> Modules<'t> {
         };
         let named = |name| NodeKind::Module {
             name,
-            is_private: false,
+            visibility: Visibility::Restricted,
         };
         let holder = above.iter().fold(trunk, |node, name| {
             let known = self.children(node, name).first().copied();
@@ -423,12 +476,12 @@ impl<'t> Modules<'t> {
                 ScopeKind::Inline {
                     name,
                     candidates,
-                    is_private,
+                    visibility,
                 } => {
                     let folders = self.folders(outer, name, candidates);
                     let kind = NodeKind::Module {
                         name,
-                        is_private: *is_private,
+                        visibility: *visibility,
                     };
                     let node = self.add(Some(outer), kind, in_scope(id));
                     self.nodes[node.0].folders = folders;
@@ -442,7 +495,7 @@ impl<'t> Modules<'t> {
             let holder = ModuleNode(first.0 + child.scope.index());
             let kind = NodeKind::Module {
                 name: child.name,
-                is_private: child.is_private,
+                visibility: child.visibility,
             };
             let files = self.files_of(holder, child);
             if files.is_empty() {

@@ -1,1 +1,1 @@
-export { collectGraph } from "./native.ts";
+export { collectGraph } from "./collect.ts";

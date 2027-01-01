@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
+use super::visibility::Visibility;
 use crate::path::SEPARATOR;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -43,15 +44,22 @@ pub enum ItemKind {
 pub struct Item<'t> {
     pub name: Option<&'t str>,
     pub kind: ItemKind,
-    pub is_public: bool,
+    pub visibility: Visibility,
     pub is_test: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum UseKind {
     Name,
+    Type,
     Macro,
     Pattern,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Local<'t> {
+    pub name: &'t str,
+    pub is_value: bool,
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -98,16 +106,21 @@ pub struct Written {
 
 #[derive(Debug, Clone, Copy)]
 pub enum ImportKind<'t> {
-    Named(&'t str),
+    Named(Option<&'t str>),
     Glob,
+}
+
+#[derive(Clone, Copy)]
+pub struct Usage {
+    pub visibility: Visibility,
+    pub is_bound: bool,
 }
 
 #[derive(Debug)]
 pub struct Import<'t> {
     pub written: Written,
-    pub is_public: bool,
-    pub is_glob: bool,
-    pub bound: Option<&'t str>,
+    pub visibility: Visibility,
+    pub kind: ImportKind<'t>,
 }
 
 #[derive(Debug)]
@@ -148,7 +161,7 @@ pub struct ChildFile<'t> {
     pub scope: ScopeId,
     pub name: &'t str,
     pub candidates: Vec<Candidate<'t>>,
-    pub is_private: bool,
+    pub visibility: Visibility,
     pub is_test: bool,
 }
 
@@ -158,7 +171,7 @@ pub enum ScopeKind<'t> {
     Inline {
         name: &'t str,
         candidates: Vec<Candidate<'t>>,
-        is_private: bool,
+        visibility: Visibility,
     },
     Block,
 }
@@ -222,6 +235,11 @@ impl<'t> RustFile<'t> {
         &self.uses
     }
 
+    pub fn hands_on(&self) -> bool {
+        let mut imports = self.imports.iter();
+        imports.any(|one| one.visibility.is_public() && !one.written.is_test)
+    }
+
     pub fn item_around(&self, scope: ScopeId, name: Option<&str>) -> Option<ItemId> {
         let mut named = name;
         let mut at = scope;
@@ -273,11 +291,11 @@ impl<'t> RustFile<'t> {
         &self,
         scope: ScopeId,
         name: &str,
-    ) -> impl Iterator<Item = Meaning<ImportId>> + '_ {
+    ) -> impl Iterator<Item = (Meaning<ImportId>, bool)> + '_ {
         let key = (scope, name);
         equal_range(&self.bounds, key, |bound| (bound.scope, bound.name))
             .iter()
-            .map(|bound| bound.meaning)
+            .map(|bound| (bound.meaning, bound.is_public))
     }
 
     pub fn globs(&self, scope: ScopeId) -> impl Iterator<Item = ImportId> + '_ {
@@ -338,28 +356,38 @@ impl<'t> RustFile<'t> {
     }
 
     fn keep_uses(&mut self) {
+        let hands_on = self.hands_on();
         let Self {
             items,
             named,
             uses,
-            imports,
+            scopes,
             bounds,
+            globs,
             ..
         } = self;
-        let items = items.iter().filter(|item| item.is_public && !item.is_test);
-        let imports = imports.iter();
-        let handed_on = imports.filter(|one| one.is_public && one.written.item.is_none());
-        if items.count() + handed_on.count() < 2 {
+        let items = items
+            .iter()
+            .filter(|item| item.visibility.is_public() && !item.is_test);
+        if items.count() < 2 && !hands_on {
             uses.clear();
             return;
         }
-        uses.retain(|one| {
-            let key = (ScopeId::FILE, one.name);
-            named
-                .binary_search_by_key(&one.name, |named| named.0)
+        let is_bound = |scope: ScopeId, name: &str| {
+            let key = (scope, name);
+            bounds
+                .binary_search_by_key(&key, |bound| (bound.scope, bound.name))
                 .is_ok()
-                || bounds
-                    .binary_search_by_key(&key, |bound| (bound.scope, bound.name))
+        };
+        uses.retain(|one| {
+            let mut at = one.scope;
+            while at != ScopeId::FILE && !is_bound(at, one.name) {
+                at = scopes[at.0].outer;
+            }
+            hands_on && !globs.is_empty()
+                || is_bound(at, one.name)
+                || named
+                    .binary_search_by_key(&one.name, |named| named.0)
                     .is_ok()
         });
         uses.sort_unstable();
@@ -379,7 +407,7 @@ pub struct Place {
 
 pub struct Draft<'t> {
     pub place: Place,
-    pub locals: Vec<&'t str>,
+    pub locals: Vec<Local<'t>>,
     file: RustFile<'t>,
     scope: ScopeId,
     holds_names: Vec<bool>,
@@ -447,26 +475,30 @@ impl<'t> Draft<'t> {
         self.scope == ScopeId::FILE && self.place.item.is_none_or(is_call)
     }
 
-    pub fn add_item(&mut self, kind: ItemKind, is_public: bool) {
+    pub fn add_item(&mut self, kind: ItemKind, visibility: Visibility) {
         self.place.item = Some(ItemId(self.file.items.len()));
         self.file.items.push(Item {
             name: None,
             kind,
-            is_public,
+            visibility,
             is_test: self.place.is_test,
         });
     }
 
-    pub fn name_item(&mut self, name: &'t str, is_public: bool) {
+    pub fn name_item(&mut self, name: &'t str, visibility: Visibility) {
         if let Some(item) = self.place.item.map(|item| &mut self.file.items[item.0]) {
             item.name = Some(plain(name));
-            item.is_public |= is_public;
+            item.visibility = item.visibility.max(visibility);
         }
     }
 
     pub fn use_name(&mut self, name: &'t str, kind: UseKind) {
         let Place { item, is_test } = self.place;
-        let is_local = kind == UseKind::Name && self.locals.contains(&name);
+        let is_local = match kind {
+            UseKind::Name => self.locals.iter().any(|local| local.name == name),
+            UseKind::Type => self.hides_types(name),
+            UseKind::Macro | UseKind::Pattern => false,
+        };
         if let Some(item) = item.filter(|_| !is_test && !is_local) {
             self.file.uses.push(Use {
                 item,
@@ -477,10 +509,15 @@ impl<'t> Draft<'t> {
         }
     }
 
+    fn hides_types(&self, name: &str) -> bool {
+        let mut types = self.locals.iter().filter(|local| !local.is_value);
+        types.any(|local| local.name == name)
+    }
+
     pub fn mention(&mut self, path: Path<impl IntoIterator<Item = &'t str>>, end: End) {
         let mut written = self.write(path);
         let first = self.file.segments(&written).first();
-        if first.is_some_and(|name| self.locals.contains(name)) {
+        if first.is_some_and(|name| self.hides_types(name)) {
             written.item = None;
         }
         self.file.mentions.push(Mention { written, end });
@@ -489,18 +526,14 @@ impl<'t> Draft<'t> {
     pub fn import(
         &mut self,
         path: Path<impl IntoIterator<Item = &'t str>>,
-        is_public: bool,
+        usage: Usage,
         kind: ImportKind<'t>,
     ) -> ImportId {
         let written = self.write(path);
         self.file.imports.push(Import {
             written,
-            is_public,
-            is_glob: matches!(kind, ImportKind::Glob),
-            bound: match kind {
-                ImportKind::Named(name) if name != "_" => Some(plain(name)),
-                ImportKind::Named(_) | ImportKind::Glob => None,
-            },
+            visibility: usage.visibility,
+            kind,
         });
         ImportId(self.file.imports.len() - 1)
     }
@@ -520,13 +553,18 @@ impl<'t> Draft<'t> {
         self.file.globs.push((self.scope, import));
     }
 
-    pub fn declare(&mut self, name: &'t str, candidates: Vec<Candidate<'t>>, is_private: bool) {
+    pub fn declare(
+        &mut self,
+        name: &'t str,
+        candidates: Vec<Candidate<'t>>,
+        visibility: Visibility,
+    ) {
         self.holds_names[self.scope.0] = true;
         self.file.children.push(ChildFile {
             scope: self.scope,
             name: plain(name),
             candidates,
-            is_private,
+            visibility,
             is_test: self.place.is_test,
         });
     }

@@ -1,11 +1,11 @@
 ---
 name: lint-structure
-description: Use when setting up or changing the structure and dependency lint of a repository with @r_masseater/wism-rules, or when its findings must be fixed. Covers choosing the directory kinds (TypeScript workspaces, Rust crates, Agent Skills) of `structure()` in the `wism` key of vite.config.ts, writing a kind for directories of another shape, turning a rule off, keeping files out of the lint, running `vp run wism`, and fixing structure/public-api, wildcard-export, module-cycle, placement, layered-tree and outside-kinds findings. Writing a project's own rule is a separate task.
+description: Use when setting up or changing the structure and dependency lint of a repository with @r_masseater/wism-rules, or when its findings must be fixed. Covers choosing the directory kinds (TypeScript workspaces, Rust crates, Agent Skills) of `structure()` in the `wism` key of vite.config.ts, writing a kind for directories of another shape, keeping code beside the code that uses it with `colocation()`, turning a rule off, keeping files out of the lint, running `vp run wism`, and fixing structure/public-api, wildcard-export, module-cycle, placement, layered-tree, outside-kinds, crowded-module, entry-reexport-only, no-ancestor-entry-import, module-lca, symbol-lca, cohesive-exports and colocated-test findings. Writing a project's own rule is a separate task.
 ---
 
 # lint-structure
 
-wism reads every import that resolves to a file of the repository and every Rust path into the own crate, of the files git lists, into one graph, and the rules check that graph. `structure()` from `@r_masseater/wism-rules` turns a list of directory kinds into settings for `extends`: one plugin named `structure` and its rules, each an error.
+wism reads every import that resolves to a file of the repository and every Rust path into the own crate, of the files git lists, into one graph, and the rules check that graph. `structure()` from `@r_masseater/wism-rules` turns a list of directory kinds into settings for `extends`: one plugin named `structure` and its rules, each an error. `colocation()` turns on the rules of the same plugin that judge where code sits by who uses it.
 
 ## Setup
 
@@ -14,7 +14,7 @@ Install `@r_masseater/wism` and `@r_masseater/wism-rules` with their peers, then
 ```ts
 import { defineConfig } from "@r_masseater/vpa";
 import { wism } from "@r_masseater/wism";
-import { moduleTree, skill, structure } from "@r_masseater/wism-rules";
+import { colocation, moduleTree, skill, structure } from "@r_masseater/wism-rules";
 
 export default defineConfig({
   wism: {
@@ -26,6 +26,7 @@ export default defineConfig({
           skill(),
         ],
       }),
+      colocation(),
     ],
     rules: { "structure/wildcard-export": "off" },
     ignores: ["**/fixtures/**"],
@@ -40,27 +41,25 @@ Run `vp run wism` in the directory that holds `vite.config.ts`. It prints each f
 
 ### Choose the kinds
 
-A kind applies to every directory that holds its marker file and whose path matches one of its `paths` globs. The glob is matched against that directory as a path from the repository root, `.` for the root itself, with no trailing slash. A glob that starts with `!` takes directories away from what the others match, so a list needs at least one without it. Every other glob has to match at least one such directory, or the run fails with `paths "lib/*" of the kind module-tree matches no directory that holds package.json`. Without `paths`, every marker file in the repository starts a kind, including a `package.json` or `Cargo.toml` inside test fixtures.
+A kind applies to every directory that holds its marker file and whose path matches one of its `paths` globs. The glob is matched against that directory as a path from the repository root, `.` for the root itself, with no trailing slash. Write what belongs to the kind: a glob that starts with `!` fails the run. Every glob has to match at least one such directory, or the run fails with `paths "lib/*" of the kind module-tree matches no directory that holds package.json`. Without `paths`, every marker file in the repository starts a kind, including a `package.json` or `Cargo.toml` inside test fixtures.
 
 Where a file may sit follows the nearest directory above it that a kind applies to. What it may import follows the nearest one above it with a module tree of its language, so the `scripts/` of a skill inside a workspace import the code of that workspace by the same rules as the workspace itself. A TypeScript, JavaScript or Rust file with neither above it is a finding, except a `*.config.{ts,mts,js,mjs}` at the root of the repository.
 
-| Kind                               | Marker         | Layout it enforces                                                                                                                                                                                                            |
-| ---------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `moduleTree()`                     | `package.json` | Scripts sit under `src/`; only `bin/**`, `*.config.{ts,mts,js,mjs}`, `alchemy.*.ts` and `*.d.{ts,mts,cts}` may sit outside. Each directory under `src/` is a module used through its `index.*`, with no cycles and no layers. |
-| `moduleTree({ language: "rust" })` | `Cargo.toml`   | `.rs` files sit under `src/`; only `build.rs`, `benches/**` and `tests/**` may sit outside. A module is used through its `mod.rs` or `<module>.rs`.                                                                           |
-| `skill()`                          | `SKILL.md`     | A skill directory holds only `SKILL.md`, `usecases/`, `references/`, `scripts/`, `assets/` and `evals/`.                                                                                                                      |
+| Kind                               | Marker         | Layout it enforces                                                                                                                                                                                                                         |
+| ---------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `moduleTree()`                     | `package.json` | Scripts sit under `src/`; only `bin/**`, `plugin.ts`, `*.config.{ts,mts,js,mjs}`, `alchemy.*.ts` and `*.d.{ts,mts,cts}` may sit outside. Each directory under `src/` is a module used through its `index.*`, with no cycles and no layers. |
+| `moduleTree({ language: "rust" })` | `Cargo.toml`   | `.rs` files sit under `src/`; only `build.rs`, `benches/**` and `tests/**` may sit outside. A module is used through its `mod.rs` or `<module>.rs`.                                                                                        |
+| `skill()`                          | `SKILL.md`     | A skill directory holds only `SKILL.md`, `usecases/`, `references/`, `scripts/`, `assets/` and `evals/`.                                                                                                                                   |
 
 `index.*` is `index` with the extension of a script (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) or of a declaration (`.d.ts`, `.d.mts`, `.d.cts`), so `index.test.ts` and `index.css` are no entry files.
 
-`moduleTree({ rootFiles: ["plugin.ts"] })` lets the named files or globs sit next to `src/` too, and the message of `placement` names them.
-
-`moduleTree({ dir: "lib" })` puts the module tree under `lib/` instead of `src/`, and `dir: ""` makes the directory itself the tree. Write the path without `./` and without a slash at either end. Any `dir` other than `src` also drops the placement of scripts for that kind, so files outside the tree are no longer reported and `rootFiles` has no effect.
+`moduleTree({ dir: "" })` takes the directory itself as the module tree, for a workspace without `src/`. Nothing of it lies outside the tree then, so `placement` has nothing to report. `dir` takes no other value than `"src"` and `""`.
 
 Several `structure()` in `extends` add up: the kinds of all of them count, and a rule that one of them turns on checks every kind.
 
 ### Write a kind for directories of another shape
 
-`kinds` also takes an object. `marker` is the name of a file, without a directory, and every directory that holds it is one of the kind. The patterns of `placements` are matched against the path below that directory, not below the repository root: a file that `files` matches and `allow` does not is a `placement` finding with `message`, or with a text made from `name`. Both lists take globs that start with `!`, next to at least one that does not. A field that no kind has fails the run.
+`kinds` also takes an object. `marker` is the name of a file, without a directory, and every directory that holds it is one of the kind. The patterns of `placements` are matched against the path below that directory, not below the repository root: a file that `files` matches and `allow` does not is a `placement` finding with `message`, or with a text made from `name`. A glob that starts with `!` and a field that no kind has fail the run, and so does an `allow` that holds `**` or `**/*`, or that repeats every glob of `files`. The globs are compared as they are written, so an `allow` that lets everything through in other words passes the run and checks nothing: list only the places where the files belong.
 
 ```ts
 const action = {
@@ -79,7 +78,13 @@ const action = {
 structure({ kinds: [action, moduleTree({ paths: ["libs/*"] })] });
 ```
 
-A kind may also have `tree`, the module tree that `moduleTree()` fills in: `language` is `"typescript"` or `"rust"`, and `dir` is its directory below that of the kind, `""` for the same one.
+Only `moduleTree()` gives a module tree; a kind that you write says where files sit.
+
+### Keep code beside the code that uses it
+
+`colocation()` goes into `extends` next to `structure()`, takes no options and checks the module trees of the kinds that `structure()` names. Without a `moduleTree()` in `structure()` the run fails, because the rules would check nothing. `structure()` alone turns none of these rules on.
+
+The rules follow each declaration through every re-export to the production files that use it, and compare the deepest directory that holds all of them with the place of the declaration. Read [colocation](references/colocation.md) for what counts as a use, and before moving code for `entry-reexport-only`, `module-lca`, `symbol-lca`, `cohesive-exports` or `colocated-test`.
 
 ### Turn a rule off or add rules next to `structure()`
 
@@ -91,14 +96,21 @@ A kind may also have `tree`, the module tree that `moduleTree()` fills in: `lang
 
 ### Fix the findings
 
-| Rule              | Finding                                                                                                                          | Fix                                                                                                                             |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `placement`       | A file sits where its kind allows nothing                                                                                        | Move it under `src/` as a module (or into the directories a skill allows); a `scripts/` directory of a workspace is not allowed |
-| `layered-tree`    | A file sits in a top directory of a module tree named `app`, `processes`, `pages`, `widgets`, `features`, `entities` or `shared` | Move each module inside it up one level and name it after what it does                                                          |
-| `public-api`      | An import reaches past another module's entry file                                                                               | Import the module's `index.*` (or `mod.rs`) and export what is needed from there                                                |
-| `wildcard-export` | An entry file re-exports `*` (also `export * as name`, or `pub use ...::*` in Rust)                                              | Name each export                                                                                                                |
-| `module-cycle`    | Sibling modules import each other in a cycle                                                                                     | Move what both use into a third module that both import                                                                         |
-| `outside-kinds`   | A TypeScript, JavaScript or Rust file is covered by no placement and no module tree                                              | Move it into a directory that a kind covers, or add a kind for its directory                                                    |
+| Rule                       | Finding                                                                                                                                                                                                | Fix                                                                                                                                |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `placement`                | A file sits where its kind allows nothing                                                                                                                                                              | Move it under `src/` as a module (or into the directories a skill allows); a `scripts/` directory of a workspace is not allowed    |
+| `layered-tree`             | A file sits in a top directory of a module tree named after a layer (`app`, `processes`, `pages`, `widgets`, `features`, `entities`, `shared`) or a role (`utils`, `types`, `helpers`, `lib`, `model`) | Move each module inside it up one level and name it after what it does                                                             |
+| `public-api`               | An import reaches past another module's entry file                                                                                                                                                     | Import the module's `index.*` (or `mod.rs`) and export what is needed from there                                                   |
+| `wildcard-export`          | An entry file re-exports `*` (also `export * as name`, or `pub use ...::*` in Rust)                                                                                                                    | Name each export                                                                                                                   |
+| `module-cycle`             | Sibling modules import each other in a cycle                                                                                                                                                           | Move what both use into a third module that both import                                                                            |
+| `outside-kinds`            | A TypeScript, JavaScript or Rust file is covered by no placement and no module tree                                                                                                                    | Move it into a directory that a kind covers, or add a kind for its directory                                                       |
+| `crowded-module`           | More than 20 files sit directly in a directory, tests and fixtures not counted                                                                                                                         | Group the files that belong together into modules, each in a directory of its own                                                  |
+| `entry-reexport-only`      | The entry file of a module with other files, other than `src/lib.rs` and `src/main.rs`, declares something that it exports                                                                             | Move the declarations into a file of the module and export them again from the entry file                                          |
+| `no-ancestor-entry-import` | A TypeScript file other than a test imports the `index.*` of its own directory or of one around it                                                                                                     | Import what is used from the file that declares it or, when that file is inside another module, from the entry file of that module |
+| `module-lca`               | Every file that uses a module sits inside one directory, which does not hold the module                                                                                                                | Move the directory of the module into the one that the message names                                                               |
+| `symbol-lca`               | Every file that uses a declaration sits inside one directory below the file                                                                                                                            | Move the declaration, with the code it shares, into the directory that the message names                                           |
+| `cohesive-exports`         | The exports of a file form groups that share neither code nor a file that uses them                                                                                                                    | Give each group a file named after what it does                                                                                    |
+| `colocated-test`           | A test or a fixture (`*.test.fixture.*`) sits away from what it tests                                                                                                                                  | Move it into the directory that the message names                                                                                  |
 
 Before fixing public-api, wildcard-export or module-cycle findings, or when deciding where a new module goes, read [module tree imports](references/module-trees.md).
 
@@ -110,7 +122,7 @@ Before fixing public-api, wildcard-export or module-cycle findings, or when deci
 
 ### HIGH: Naming a rule without its plugin
 
-`"placement": "off"` fails the whole run before any file is read, because no plugin has a rule of that id. Write `"structure/placement"` ([plugin.ts](../../src/structure/plugin.ts)).
+`"placement": "off"` fails the whole run before any file is read, because no plugin has a rule of that id. Write `"structure/placement"` ([plugin.ts](../../src/plugin.ts)).
 
 ### HIGH: `"warn"` in `rules`
 
@@ -132,11 +144,12 @@ The code then passes without a check of its place or its imports. Add a kind for
 ## 出典
 
 - [README](../../README.md)
-- [plugin.ts](../../src/structure/plugin.ts)
+- [plugin.ts](../../src/plugin.ts)
 - [official kinds](../../src/kind/official.ts)
 - [layout.ts](../../src/layout/layout.ts)
 - [placement.ts](../../src/check-placement/placement.ts)
 - [crossings.ts](../../src/check-modules/crossings.ts)
 - [entries.ts](../../src/check-modules/entries.ts)
 - [cycles.ts](../../src/check-modules/cycles.ts)
-- [plugin.boundary.test.ts](../../src/structure/plugin.boundary.test.ts)
+- [gravity.ts](../../src/check-colocation/gravity.ts)
+- [plugin.boundary.test.ts](../../src/plugin.boundary.test.ts)

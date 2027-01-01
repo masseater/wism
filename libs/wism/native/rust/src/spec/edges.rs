@@ -88,12 +88,59 @@ fn names_what_a_public_use_exports_again() {
 }
 
 #[test]
+fn names_what_a_file_uses_of_its_own_public_use() {
+    assert_names(&[
+        (
+            "pub(crate) use crate::a::K;\nfn f() -> K { todo!() }\n",
+            &["K, K as K"],
+        ),
+        (
+            "pub use crate::b::{gone, other as go};\nfn f() { go!(); }\n",
+            &["gone as gone", "other, other as go"],
+        ),
+        ("pub use crate::a::K;\nfn f() { K::A; }\n", &["K, K as K"]),
+        (
+            "pub use crate::a::*;\nfn f() -> K { run() }\n",
+            &["K, run, * as *"],
+        ),
+        (
+            "mod i { pub use crate::a::K; fn f() -> K { todo!() } }",
+            &["K, K as K"],
+        ),
+        (
+            "pub use crate::b::gone;\nfn f(gone: u8) -> u8 { gone }\n",
+            &["gone as gone"],
+        ),
+        (
+            "pub use crate::b::MOST;\nfn f(x: u8) -> bool { match x { MOST => true, _ => false } }\n",
+            &["MOST, MOST as MOST"],
+        ),
+        (
+            "pub use crate::a::K;\n#[cfg(test)]\nmod t { use super::K; fn f() -> K { K::A } }\n",
+            &["K as K", "K"],
+        ),
+    ]);
+}
+
+#[test]
 fn names_everything_for_a_glob() {
     assert_names(&[
         ("use crate::a::*;", &["*"]),
         ("use crate::a::K::*;", &["*"]),
         ("pub use crate::a::*;", &["* as *"]),
         ("pub(crate) use crate::a::K::*;", &["* as *"]),
+    ]);
+}
+
+#[test]
+fn takes_an_import_that_only_its_module_sees_for_a_private_one() {
+    assert_names(&[
+        ("pub(self) use crate::a::*;", &["*"]),
+        ("pub(self) use crate::a::K;\nfn f() -> K { K::A }\n", &["K"]),
+        ("wrap! { @ pub(self) use crate::a::*; }", &["*"]),
+        ("pub(super) use crate::a::*;", &["* as *"]),
+        ("pub(in crate::user) use crate::a::*;", &["* as *"]),
+        ("wrap! { @ pub(super) use crate::a::*; }", &["* as *"]),
     ]);
 }
 

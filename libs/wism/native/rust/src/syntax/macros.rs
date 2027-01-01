@@ -3,9 +3,10 @@ use std::borrow::Cow;
 use ra_ap_parser::SyntaxKind::{INNER_DOC_COMMENT, OUTER_DOC_COMMENT, STRING, TOMBSTONE};
 use ra_ap_parser::{Output, SyntaxKind, T, TopEntryPoint};
 
-use super::file::{Draft, End, Path, UseKind};
+use super::file::{Draft, End, Path, Usage, UseKind};
 use super::tokens::{Tokens, is_segment, is_whole, value_of};
 use super::use_tree;
+use super::visibility::Visibility;
 
 const QUOTES: [&str; 4] = [
     "quote",
@@ -160,13 +161,15 @@ impl Group<'_, '_> {
         if semicolon >= end || use_tree::end(self.tokens, keyword)? != semicolon {
             return None;
         }
-        let before = keyword - 1;
-        let is_public = self.tokens.kind(before) == T![pub]
-            || (self.tokens.kind(before) == T![')']
-                && self.tokens.kind(self.tokens.pair(before) - 1) == T![pub]);
-        let usage = use_tree::Usage {
-            is_public,
-            is_bound: self.how == How::Code,
+        let is_bound = self.how == How::Code;
+        let widest = if is_bound {
+            Visibility::Open
+        } else {
+            Visibility::Restricted
+        };
+        let usage = Usage {
+            visibility: Visibility::before(self.tokens, keyword).min(widest),
+            is_bound,
         };
         use_tree::read(self.tokens, keyword, usage, self.draft);
         Some(semicolon + 1)

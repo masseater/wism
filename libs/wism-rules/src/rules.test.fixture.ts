@@ -12,15 +12,14 @@ export const AT_START = { line: 1, column: 1 } as const;
 
 /** @hime5 wism-rules.test.rules.says */
 export const SAYS = {
-  script:
-    "sits outside src/. Put every module of a workspace under src/ as a module; only bin/, *.config.ts, alchemy.*.ts and *.d.ts may stay at the workspace root.",
-  rust: "sits outside src/. Put every module of a crate under src/ as a module; only build.rs, benches/ and tests/ may stay outside.",
+  script: `sits outside src/. Put every module of a workspace under src/ as a module; only bin/, plugin.ts, *.config.ts, alchemy.*.ts and *.d.ts may stay at the workspace root.`,
+  rust: `sits outside src/. Put every module of a crate under src/ as a module; only build.rs, benches/ and tests/ may stay outside.`,
   skill:
     "is not part of an Agent Skill's layout. A skill holds SKILL.md, usecases/, references/, scripts/, assets/ and evals/.",
   outside:
     "is covered by no placement of a kind and by no module tree of its language, so nothing checks where it sits or what it imports. Move it into a directory that a kind covers, or add a kind for its directory.",
   noLayers:
-    "and a module tree has no layers. Move each module of the layer up to its own directory, named after what it does.",
+    "which is named after a layer or a role. Move each module in it up to a directory of its own, named after what it does.",
   ownEntry: "Import the module's entry file instead and export what other modules use from there.",
   share: "Move what they share into a module that both of them import.",
 } as const;
@@ -62,6 +61,13 @@ export const LINT_STRUCTURE_EXPECTED: readonly Found[] = [
     message: `reaches into crate::parse past its entry file (crate::parse::lex::Token). ${SAYS.ownEntry}`,
   },
   { ...AT_START, rule: "structure/placement", file: "libs/kit/kit.ts", message: SAYS.script },
+  {
+    ...AT_START,
+    rule: "structure/entry-reexport-only",
+    file: "libs/kit/src/index.ts",
+    message:
+      "is the entry file of a module with other files, and declares run itself. Move the declarations into a file of the module and only export them again here.",
+  },
   {
     rule: "structure/public-api",
     file: "libs/kit/src/index.ts",

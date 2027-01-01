@@ -124,6 +124,27 @@ fn keeps_the_entrance_of_a_path_that_another_file_exports_again() {
 }
 
 #[test]
+fn finds_the_names_of_a_module_that_another_file_exports_again_by_its_glob() {
+    assert_eq!(
+        edges(&[
+            ("Cargo.toml", ""),
+            ("src/lib.rs", "mod a;\nmod user;\n"),
+            ("src/a.rs", "mod x;\npub use self::x as y;\n"),
+            ("src/a/x.rs", "pub mod sub { pub struct T; }\n"),
+            (
+                "src/user.rs",
+                "use crate::a::y::*;\nuse sub::T;\nmod inner { fn f() { super::sub::go(); } }\n"
+            ),
+        ])[1..],
+        [
+            "src/user.rs:1:5 a::y @ src/a.rs",
+            "src/user.rs:2:5 a::y::sub::T @ src/a.rs",
+            "src/user.rs:3:22 a::y::sub::go @ src/a.rs",
+        ]
+    );
+}
+
+#[test]
 fn leads_to_the_entrance_that_hides_a_module_behind_an_item_of_its_name() {
     assert_eq!(
         edges(&[
@@ -164,6 +185,27 @@ fn leads_to_the_entrance_that_hides_a_module_behind_an_item_of_its_name() {
             "src/user.rs:5:5 shut::run @ src/shut/run.rs",
         ]
     );
+}
+
+#[test]
+fn leads_past_a_module_that_only_its_own_file_sees() {
+    for module in ["mod run;", "pub(self) mod run;"] {
+        assert_eq!(
+            edges(&[
+                ("Cargo.toml", ""),
+                ("src/lib.rs", "mod a;\nmod b;\nmod user;\n"),
+                ("src/a.rs", &format!("{module}\npub use crate::b::run;\n")),
+                ("src/a/run.rs", ""),
+                ("src/b.rs", "pub fn run() {}\n"),
+                ("src/user.rs", "use crate::a::run;\n"),
+            ]),
+            [
+                "src/a.rs:2:9 b::run @ src/b.rs",
+                "src/user.rs:1:5 a::run @ src/a.rs",
+            ],
+            "{module}"
+        );
+    }
 }
 
 #[test]
@@ -237,6 +279,23 @@ fn reads_a_file_in_every_crate_that_declares_it() {
             "src/a.rs:1:5 b::x @ src/b.rs",
             "src/a.rs:2:5 c::x @ src/c.rs",
             "src/a.rs:2:5 c::x @ src/main.rs",
+        ]
+    );
+}
+
+#[test]
+fn ends_with_a_name_that_leads_to_a_part_of_itself() {
+    assert_eq!(
+        edges(&[
+            ("Cargo.toml", ""),
+            ("src/lib.rs", "mod a;\nmod b;\nuse a::y::*;\n"),
+            ("src/a.rs", "pub use crate::b::x as y;\n"),
+            ("src/b.rs", "pub use crate::a::y::z as x;\n"),
+        ]),
+        [
+            "src/lib.rs:3:5 a::y @ src/a.rs",
+            "src/a.rs:1:9 b::x @ src/b.rs",
+            "src/b.rs:1:9 a::y::z @ src/a.rs",
         ]
     );
 }

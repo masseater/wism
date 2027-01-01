@@ -1,21 +1,13 @@
-use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::Path;
 
 use rayon::prelude::*;
 use tracing::{Span, info_span};
-use wism_graph::{Edge, Export, FileId, Problem, Source};
+use wism_graph::{FileId, Problem, Reading, Source};
 use wism_script::{Listed, ScriptReader, Scripts};
 
-#[derive(Debug, Default)]
-pub struct Collected {
-    pub edges: Vec<Edge>,
-    pub exports: Vec<Export>,
-    pub problems: Vec<Problem>,
-}
-
 enum Loaded {
-    Script(wism_script::Reading),
+    Script(Reading),
     Rust(Source),
     Unreadable(Problem),
 }
@@ -58,43 +50,31 @@ fn load_all(root: &Path, files: &[String]) -> Vec<Loaded> {
     loaded
 }
 
-pub fn collect(root: &Path, files: &[String]) -> Collected {
-    let (mut edges, mut exports) = (Vec::new(), Vec::new());
+pub fn collect(root: &Path, files: &[String]) -> Reading {
+    let mut all = Reading::default();
     let mut sources = Vec::new();
-    let mut problems = BTreeSet::new();
     for loaded in load_all(root, files) {
         match loaded {
-            Loaded::Script(read) => {
-                edges.extend(read.edges);
-                exports.extend(read.exports);
-                problems.extend(read.problems);
-            }
+            Loaded::Script(read) => all.append(read),
             Loaded::Rust(source) => sources.push(source),
-            Loaded::Unreadable(problem) => {
-                problems.insert(problem);
-            }
+            Loaded::Unreadable(problem) => all.problems.push(problem),
         }
     }
-    let rust = wism_rust::read(&sources);
-    edges.extend(rust.edges);
-    edges.sort_by_key(|edge| edge.from);
-    exports.extend(rust.exports);
-    exports.sort_by_key(|export| export.file);
-    problems.extend(rust.problems);
-    Collected {
-        edges,
-        exports,
-        problems: problems.into_iter().collect(),
-    }
+    all.append(wism_rust::read(&sources));
+    all.edges.sort_by_key(|edge| edge.from);
+    all.exports.sort_by_key(|export| export.file);
+    all.problems.sort();
+    all.problems.dedup();
+    all
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Collected, collect};
+    use super::collect;
     use wism_fixture::{Checkout, names, shown};
-    use wism_graph::Problem;
+    use wism_graph::{Problem, Reading};
 
-    fn collected(entries: &[(&str, &str)]) -> Collected {
+    fn collected(entries: &[(&str, &str)]) -> Reading {
         let checkout = Checkout::new(entries);
         collect(checkout.root(), &names(entries))
     }

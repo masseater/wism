@@ -3,6 +3,7 @@ mod manifest;
 mod modules;
 mod path;
 mod paths;
+mod public;
 #[cfg(test)]
 mod spec;
 mod symbols;
@@ -10,19 +11,13 @@ mod syntax;
 
 use rayon::prelude::*;
 use tracing::info_span;
-use wism_graph::{Edge, Export, Problem, Source};
+use wism_graph::{Problem, Reading, Source};
 
 use manifest::Package;
 use modules::{CodeFile, Modules};
+use paths::Names;
 
 const MANIFEST: &str = "Cargo.toml";
-
-#[derive(Debug, Default)]
-pub struct Reading {
-    pub edges: Vec<Edge>,
-    pub exports: Vec<Export>,
-    pub problems: Vec<Problem>,
-}
 
 enum Parsed<'t> {
     Code(CodeFile<'t>),
@@ -67,9 +62,12 @@ pub fn read(sources: &[Source]) -> Reading {
     }
     let _resolve = info_span!("wism.resolve_rust", "wism.files" = files.len()).entered();
     let modules = Modules::new(&files, &packages);
-    let (edges, exports): (Vec<_>, Vec<_>) = edges::read(&modules, &files).into_iter().unzip();
+    let names = Names::new(&modules, &files);
+    let public = public::edges(&modules, &names, &files, &packages);
+    let (edges, exports): (Vec<_>, Vec<_>) =
+        edges::read(&modules, &names, &files).into_iter().unzip();
     Reading {
-        edges: edges.into_iter().flatten().collect(),
+        edges: edges.into_iter().flatten().chain(public).collect(),
         exports: exports.into_iter().flatten().collect(),
         problems,
     }

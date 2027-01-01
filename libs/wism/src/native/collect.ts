@@ -1,11 +1,11 @@
 import { callAddon, exposes, loadAddon } from "@r_masseater/vpa-lintframe/addon";
 import { Effect, pipe } from "effect";
 
-import type { ToolError } from "#/rule/index.ts";
+import type { ToolError } from "#/rule.ts";
 
 import { decodeGraph } from "./graph.ts";
 
-/** @hime5 wism.native.addon-exports */
+/** @hime5 wism.collect.addon-exports */
 interface Addon {
   readonly collect: (root: string, files: readonly string[]) => Uint32Array;
   readonly startSpans: () => void;

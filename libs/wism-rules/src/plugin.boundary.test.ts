@@ -3,9 +3,9 @@ import { layer } from "@effect/vitest";
 import { deepStrictEqual } from "@effect/vitest/utils";
 import { lintFiles } from "@r_masseater/vpa-lintframe/testing";
 import { wism } from "@r_masseater/wism";
-import { Array as Arr, Effect, Formatter, pipe } from "effect";
+import { Array as Arr, Effect, pipe } from "effect";
 
-import { moduleTree, skill, structure } from "#/index.ts";
+import { colocation, moduleTree, skill, structure } from "./index.ts";
 import {
   AT_START,
   LINT_STRUCTURE_EXPECTED,
@@ -16,8 +16,8 @@ import {
   REPEATED_IMPORTS,
   REPEATED_IMPORTS_EXPECTED,
   SAYS,
-} from "#/rules.test.fixture.ts";
-import type { Found } from "#/rules.test.fixture.ts";
+} from "./rules.test.fixture.ts";
+import type { Found } from "./rules.test.fixture.ts";
 
 type Kind = ReturnType<typeof moduleTree>;
 
@@ -123,7 +123,7 @@ const reports = Effect.gen(function* reports() {
       ...AT_START,
       rule: "structure/layered-tree",
       file: "libs/core/src/shared/mod.rs",
-      message: `sits in the layer libs/core/src/shared, ${SAYS.noLayers}`,
+      message: `sits in libs/core/src/shared, ${SAYS.noLayers}`,
     },
     { ...AT_START, rule: "structure/placement", file: "libs/kit/kit.ts", message: SAYS.script },
     {
@@ -136,7 +136,7 @@ const reports = Effect.gen(function* reports() {
       ...AT_START,
       rule: "structure/layered-tree",
       file: "libs/kit/src/features/run-kit/index.ts",
-      message: `sits in the layer libs/kit/src/features, ${SAYS.noLayers}`,
+      message: `sits in libs/kit/src/features, ${SAYS.noLayers}`,
     },
     {
       ...AT_START,
@@ -168,9 +168,6 @@ const entries = Effect.gen(function* entries() {
 
   deepStrictEqual(diagnostics, [
     { ...AT_START, rule: "structure/placement", file: "libs/kit/kit.ts", message: SAYS.script },
-  ]);
-  deepStrictEqual(structure({ kinds: [], ignores: ["libs/kit/kit.ts"] }).ignores, [
-    "libs/kit/kit.ts",
   ]);
 });
 
@@ -398,43 +395,9 @@ const handWritten = Effect.gen(function* handWritten() {
   ]);
 });
 
-/** @hime5 wism-rules.test.plugin.hand-written-tree */
-const handWrittenTree = Effect.gen(function* handWrittenTree() {
-  const tree: Kind = {
-    name: "action",
-    marker: "action.yml",
-    tree: { language: "typescript", dir: "lib" },
-  };
-  const found = yield* lintTree(
-    {
-      "action.yml": "name: greet\n",
-      "lib/run.ts": `import "./parse/lex.ts";\n`,
-      "lib/parse/lex.ts": MODULE_SOURCE,
-      "lib/shared/text.ts": MODULE_SOURCE,
-    },
-    structure({ kinds: [tree] }),
-  );
-
-  deepStrictEqual(found, [
-    {
-      rule: "structure/public-api",
-      file: "lib/run.ts",
-      line: 1,
-      column: 8,
-      message: `reaches into lib/parse past its entry file (./parse/lex.ts). ${SAYS.ownEntry}`,
-    },
-    {
-      ...AT_START,
-      rule: "structure/layered-tree",
-      file: "lib/shared/text.ts",
-      message: `sits in the layer lib/shared, ${SAYS.noLayers}`,
-    },
-  ]);
-});
-
 /** @hime5 wism-rules.test.plugin.unreadable */
 interface Unreadable {
-  readonly kind: Kind;
+  readonly kind: object;
   readonly field: string;
   readonly reason: string;
 }
@@ -442,22 +405,77 @@ interface Unreadable {
 /** @hime5 wism-rules.test.plugin.misspelt */
 const MISSPELT = { ...ACTION, placement: ACTION.placements };
 
-/** @hime5 wism-rules.test.plugin.unreadable-dir */
-const UNREADABLE_DIR =
-  'Expected a path such as "src" below the directory of the kind, without "." or a slash at its ends';
+/** @hime5 wism-rules.test.plugin.other-directory */
+const OTHER_DIRECTORY = {
+  name: "module-tree",
+  marker: "package.json",
+  tree: { language: "typescript", dir: "lib" },
+};
+
+/** @hime5 wism-rules.test.plugin.excluding-glob */
+const EXCLUDING_GLOB =
+  'Expected globs that name what belongs to the kind, without one that starts with "!"';
+
+/** @hime5 wism-rules.test.plugin.allowing-all */
+const ALLOWING_ALL =
+  'Expected an allow list without "**" and "**/*" that does not repeat every glob of files';
+
+const placing = (files: readonly string[], allow: readonly string[]): Kind => ({
+  ...ACTION,
+  placements: [{ files, allow }],
+});
 
 /** @hime5 wism-rules.test.plugin.unreadable-kinds */
 const UNREADABLE_KINDS: readonly Unreadable[] = [
   { kind: MISSPELT, field: `["placement"]`, reason: "Expected no excess property" },
-  { kind: moduleTree({ dir: "./src" }), field: `["tree"]["dir"]`, reason: UNREADABLE_DIR },
-  { kind: moduleTree({ dir: "/src" }), field: `["tree"]["dir"]`, reason: UNREADABLE_DIR },
-  { kind: moduleTree({ dir: "src/" }), field: `["tree"]["dir"]`, reason: UNREADABLE_DIR },
+  { kind: OTHER_DIRECTORY, field: `["tree"]["dir"]`, reason: 'Expected "src" | ""' },
+  { kind: skill({ paths: ["**", "!skills/write"] }), field: `["paths"]`, reason: EXCLUDING_GLOB },
   {
-    kind: skill({ paths: ["!skills/write"] }),
-    field: `["paths"]`,
-    reason: "Expected a glob that does not start with !, beside those that do",
+    kind: placing(["**/*.ts", "!**/*.d.ts"], []),
+    field: `["placements"][0]["files"]`,
+    reason: EXCLUDING_GLOB,
   },
+  {
+    kind: placing(["**/*.ts"], ["*.ts", "!a.ts"]),
+    field: `["placements"][0]["allow"]`,
+    reason: EXCLUDING_GLOB,
+  },
+  { kind: placing(["**/*.ts"], ["**"]), field: `["placements"][0]`, reason: ALLOWING_ALL },
+  { kind: placing(["**/*.ts"], ["a", "**/*"]), field: `["placements"][0]`, reason: ALLOWING_ALL },
+  {
+    kind: placing(["**/*.ts", "**/*.js"], ["**/*.js", "**/*.ts"]),
+    field: `["placements"][0]`,
+    reason: ALLOWING_ALL,
+  },
+  {
+    kind: placing(["**/*.[jt]s"], ["**/*.[jt]s"]),
+    field: `["placements"][0]`,
+    reason: ALLOWING_ALL,
+  },
+  { kind: placing(["[a-z].ts"], ["**"]), field: `["placements"][0]`, reason: ALLOWING_ALL },
 ];
+
+/** @hime5 wism-rules.test.plugin.leaving-out */
+const LEAVING_OUT: readonly Kind[] = [
+  placing(["**/*.{ts,js}"], ["**/*.ts"]),
+  placing(["**/*.ts", "**/*.js"], ["**/*.ts"]),
+  placing(["**/*.ts"], ["*.ts", "*/*.ts", "*/*/*.ts"]),
+  placing(["**/*.ts"], ["**/[a-z]*.ts"]),
+  placing(["**/*.ts"], ["**/index.ts"]),
+  placing(["**/*.ts"], ["**/!(*.spec).ts"]),
+  placing(["**/*.ts"], ["**/[!.]*.ts"]),
+  placing(["[a-z].ts"], ["a.ts"]),
+];
+
+/** @hime5 wism-rules.test.plugin.readable-settings */
+const readableSettings = Effect.gen(function* readableSettings() {
+  const found = yield* lintTree(
+    { ".github/actions/greet/action.yml": "name: greet\n" },
+    structure({ kinds: LEAVING_OUT }),
+  );
+
+  deepStrictEqual(found, []);
+});
 
 /** @hime5 wism-rules.test.plugin.unreadable-settings */
 const unreadableSettings = Effect.forEach(
@@ -465,37 +483,58 @@ const unreadableSettings = Effect.forEach(
   ({ kind, field, reason }) =>
     Effect.gen(function* unreadableKind() {
       const { message } = yield* Effect.flip(
-        lintTree({ "libs/kit/package.json": "{}" }, structure({ kinds: [kind] })),
+        lintTree(
+          { "libs/kit/package.json": "{}" },
+          { ...structure({ kinds: [] }), settings: { structure: { kinds: { written: kind } } } },
+        ),
       );
-      const at = Formatter.formatJson(Formatter.format(kind));
 
       deepStrictEqual(
         message,
-        `structure/layered-tree が失敗した: ${reason}\n  at ["kinds"][${at}]${field}`,
+        `structure/layered-tree が失敗した: ${reason}\n  at ["kinds"]["written"]${field}`,
       );
     }),
   { concurrency: 1, discard: true },
 );
 
-/** @hime5 wism-rules.test.plugin.root-files */
-const rootFiles = Effect.gen(function* rootFiles() {
-  const found = yield* lintTree(
-    {
-      "plugins/kit/package.json": `{ "name": "kit" }`,
-      "plugins/kit/plugin.ts": MODULE_SOURCE,
-      "plugins/kit/hooks/plugin.ts": MODULE_SOURCE,
-      "plugins/kit/vite.config.ts": MODULE_SOURCE,
-    },
-    structure({ kinds: [moduleTree({ paths: ["plugins/*"], rootFiles: ["plugin.ts"] })] }),
-  );
+/** @hime5 wism-rules.test.plugin.packaged-plugin */
+const packagedPlugin = Effect.gen(function* packagedPlugin() {
+  const found = yield* lintTree({
+    "libs/kit/package.json": `{ "name": "kit" }`,
+    "libs/kit/plugin.ts": MODULE_SOURCE,
+    "libs/kit/hooks/plugin.ts": MODULE_SOURCE,
+    "libs/core/Cargo.toml": `[package]\nname = "core"\n`,
+    "libs/core/src/lib.rs": "",
+  });
 
   deepStrictEqual(found, [
     {
       ...AT_START,
       rule: "structure/placement",
-      file: "plugins/kit/hooks/plugin.ts",
-      message:
-        "sits outside src/. Put every module of a workspace under src/ as a module; only plugin.ts, bin/, *.config.ts, alchemy.*.ts and *.d.ts may stay at the workspace root.",
+      file: "libs/kit/hooks/plugin.ts",
+      message: SAYS.script,
+    },
+  ]);
+});
+
+/** @hime5 wism-rules.test.plugin.whole-tree */
+const wholeTree = Effect.gen(function* wholeTree() {
+  const found = yield* lintTree(
+    {
+      "plugins/kit/package.json": `{ "name": "kit" }`,
+      "plugins/kit/plugin.ts": `import "./hooks/start.ts";\n`,
+      "plugins/kit/hooks/start.ts": MODULE_SOURCE,
+    },
+    structure({ kinds: [moduleTree({ dir: "" })] }),
+  );
+
+  deepStrictEqual(found, [
+    {
+      rule: "structure/public-api",
+      file: "plugins/kit/plugin.ts",
+      line: 1,
+      column: 8,
+      message: `reaches into plugins/kit/hooks past its entry file (./hooks/start.ts). ${SAYS.ownEntry}`,
     },
   ]);
 });
@@ -537,20 +576,26 @@ const kinds = (): readonly Kind[] => [
   skill(),
 ];
 
-const correct = (): Settings => {
-  const layout = structure({ kinds: kinds(), ignores: ["**/fixtures/**"] });
-  return { extends: [layout], rules: { "structure/wildcard-export": "off" } };
-};
+/** @hime5 wism-rules.test.lint-structure.ignores */
+const IGNORES: readonly string[] = ["**/fixtures/**"];
 
-const replacedRules = (): Settings => {
-  const layout = structure({ kinds: kinds(), ignores: ["**/fixtures/**"] });
-  return { ...layout, rules: { "structure/wildcard-export": "off" } };
-};
+const correct = (): Settings => ({
+  extends: [structure({ kinds: kinds() }), colocation()],
+  rules: { "structure/wildcard-export": "off" },
+  ignores: IGNORES,
+});
 
-const bareRuleName = (): Settings => {
-  const layout = structure({ kinds: kinds(), ignores: ["**/fixtures/**"] });
-  return { extends: [layout], rules: { "wildcard-export": "off" } };
-};
+const replacedRules = (): Settings => ({
+  ...structure({ kinds: kinds() }),
+  rules: { "structure/wildcard-export": "off" },
+  ignores: IGNORES,
+});
+
+const bareRuleName = (): Settings => ({
+  extends: [structure({ kinds: kinds() }), colocation()],
+  rules: { "wildcard-export": "off" },
+  ignores: IGNORES,
+});
 
 const trailingSlash = (): Settings => {
   const layout = structure({
@@ -559,18 +604,21 @@ const trailingSlash = (): Settings => {
       moduleTree({ paths: ["libs/*/"], language: "rust" }),
       skill(),
     ],
-    ignores: ["**/fixtures/**"],
   });
-  return { extends: [layout], rules: { "structure/wildcard-export": "off" } };
+  return {
+    extends: [layout, colocation()],
+    rules: { "structure/wildcard-export": "off" },
+    ignores: IGNORES,
+  };
 };
 
 /** @hime5 wism-rules.test.lint-structure.unmatched-paths */
 const UNMATCHED_PATHS =
-  'structure/layered-tree が失敗した: paths "libs/*/" of the kind module-tree matches no directory that holds package.json\npaths "libs/*/" of the kind module-tree matches no directory that holds Cargo.toml';
+  'structure/cohesive-exports が失敗した: paths "libs/*/" of the kind module-tree matches no directory that holds package.json\npaths "libs/*/" of the kind module-tree matches no directory that holds Cargo.toml';
 
 layer(nodeServices)("skill task: lint-structure", (it) => {
   it.effect(
-    "the documented config reports every structure rule and turns the wildcard rule off",
+    "the documented config runs both rule sets and turns the wildcard rule off",
     () =>
       Effect.gen(function* correctRun() {
         const found = yield* graded(correct());
@@ -622,7 +670,7 @@ layer(nodeServices)("structure", (it) => {
 
   it.effect("reports files outside the layout or outside every kind, and layers", () => reports);
 
-  it.effect("follows the entries set over structure() and keeps its ignores", () => entries);
+  it.effect("follows the entries set over structure()", () => entries);
 
   it.effect("fails the run when paths match no marker file", () => idlePaths);
 
@@ -656,11 +704,13 @@ layer(nodeServices)("kinds of structure", (it) => {
 
   it.effect("applies kinds written by hand, each with its own message", () => handWritten);
 
-  it.effect("keeps the module tree of a kind written by hand", () => handWrittenTree);
-
   it.effect("fails the run when a kind has a field it cannot read", () => unreadableSettings);
 
-  it.effect("lets the named root files of a module tree stay outside src", () => rootFiles);
+  it.effect("takes an allow list that leaves out a file it is about", () => readableSettings);
+
+  it.effect("lets a workspace hold a plugin.ts beside src", () => packagedPlugin);
+
+  it.effect("takes a whole workspace as the module tree", () => wholeTree);
 
   it.effect("reports every source file when no kind is set", () => withoutKinds);
 });
