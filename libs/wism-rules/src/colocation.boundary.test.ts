@@ -89,6 +89,32 @@ const crowds = Effect.gen(function* crowds() {
   ]);
 });
 
+/** @hime5 wism-rules.test.colocation.handed-on-enum */
+const HANDED_ON_ENUM: Case["tree"] = {
+  "Cargo.toml": `[package]\nname = "scan"\n`,
+  "src/lib.rs": "mod kind;\nmod run;\npub use kind::Kind::*;\npub use run::go;\n",
+  "src/kind.rs": "pub enum Kind { A, B }\npub const LIMIT: u8 = 1;\n",
+  "src/run/mod.rs": "mod go;\npub use go::go;\n",
+  "src/run/go.rs": "use crate::kind::{Kind, LIMIT};\npub fn go(_: Kind) -> u8 { LIMIT }\n",
+};
+
+/** @hime5 wism-rules.test.colocation.enum-glob */
+const enumGlob = Effect.gen(function* enumGlob() {
+  const found = yield* findingsOf(HANDED_ON_ENUM, {
+    ...BOTH,
+    rules: { "structure/wildcard-export": "off" },
+  });
+
+  deepStrictEqual(found, [
+    {
+      rule: "structure/symbol-lca",
+      file: "src/kind.rs",
+      line: 1,
+      message: "declares LIMIT, used only inside src/run. Move that code there.",
+    },
+  ]);
+});
+
 /** @hime5 wism-rules.test.colocation.without-kinds */
 const withoutKinds = Effect.gen(function* withoutKinds() {
   const { message } = yield* findingsOf(crowdOf(SIZES.most), colocation()).pipe(Effect.flip);
@@ -103,6 +129,8 @@ layer(nodeServices)("colocation", (it) => {
   it.effect.each(CASES)("$name", reportsCase);
 
   it.effect.each(CASES)("structure() alone: $name", acceptsWithout);
+
+  it.effect("follows an exported glob of an enum to the enum alone", () => enumGlob);
 
   it.effect("fails the run without the kinds of structure()", () => withoutKinds);
 

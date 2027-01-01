@@ -44,6 +44,20 @@ export interface Consumers {
 
 const keyOf = ({ file, name }: ExportedName): string => `${file}\n${name}`;
 
+const takenBy = ({ names, target }: Edge): Edge["names"] => {
+  if (target.type === "file") {
+    return names;
+  }
+  return Option.match(Arr.head(target.item), {
+    onNone: () => names,
+    onSome: (item) =>
+      pipe(
+        names,
+        Arr.map((taken) => ({ ...taken, name: item })),
+      ),
+  });
+};
+
 const usesOfWhole = (file: string, by: string): readonly Use[] =>
   pipe(
     [EVERYTHING, EFFECTS],
@@ -63,9 +77,9 @@ const usesFromOutside = (sources: ReadonlyMap<string, Source>): readonly Use[] =
 const usesBy =
   (sources: ReadonlyMap<string, Source>) =>
   (edge: Edge): readonly Use[] => {
-    const { from, names } = edge;
+    const { from } = edge;
     const file = targetFile(edge);
-    return Arr.match(names, {
+    return Arr.match(takenBy(edge), {
       onEmpty: () => usesOfWhole(file, from),
       onNonEmpty: (taken) =>
         pipe(
@@ -79,7 +93,7 @@ const usesBy =
 const passingsBy = (edge: Edge): readonly Passing[] => {
   const file = targetFile(edge);
   return pipe(
-    edge.names,
+    takenBy(edge),
     Arr.map(({ name, as }) =>
       pipe(
         Option.fromUndefinedOr(as),

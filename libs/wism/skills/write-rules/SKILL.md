@@ -66,7 +66,7 @@ A rule runs only when `rules` names it as `<plugin key>/<rule key>` with `"error
 
 An edge has `from` (the file that imports, or the `package.json` or `Cargo.toml`), `specifier` (what the source names, in Rust the whole path also for a name in a group: `crate::a::b` for `use crate::a::{b}`), `target`, `line`, `column`, `names` and `isTest`. `line` and `column` start at 1, and `column` counts UTF-16 units.
 
-`names` lists what the edge takes from its target. `name` is the exported name, `default`, or `*` for all of them, and `as` is the name under which the file exports it again:
+`names` lists what the edge takes from its target. `name` is the exported name, `default`, or `*` for all of them, and `as` is the name under which the file exports it again. When a Rust target has an `item`, `*` stands for what is inside that item, such as the variants of the enum in `use crate::kind::Kind::*`, and not for the other names of the file:
 
 | Source                                                         | `names`                    |
 | -------------------------------------------------------------- | -------------------------- |

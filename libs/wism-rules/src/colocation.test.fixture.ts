@@ -85,6 +85,31 @@ export const CASES: readonly Case[] = [
     expected: [],
   },
   {
+    name: "counts a glob of an enum as a use of the enum alone",
+    tree: {
+      "crates/core/Cargo.toml": CRATE,
+      "crates/core/src/lib.rs":
+        "mod ask;\nmod kind;\nmod read;\nmod run;\npub use ask::ask;\npub use read::read;\npub use run::go;\n",
+      "crates/core/src/kind.rs":
+        "pub enum Kind { A, B }\npub const LIMIT: u8 = 1;\npub fn sample() -> u8 { 1 }\npub mod names { pub const MOST: u8 = 2; }\n",
+      "crates/core/src/read.rs":
+        "use crate::kind::Kind;\npub fn read() -> Kind { crate::kind::names::MOST; Kind::A }\n#[cfg(test)]\nmod tests { use crate::kind::sample; #[test] fn reads() { sample(); } }\n",
+      "crates/core/src/ask/mod.rs": "mod ask;\npub use ask::ask;\n",
+      "crates/core/src/ask/ask.rs": "pub fn ask() -> u8 { crate::kind::LIMIT }\n",
+      "crates/core/src/run/mod.rs": "mod go;\npub use go::go;\n",
+      "crates/core/src/run/go.rs":
+        "use crate::kind::Kind::*;\nuse crate::kind::names::*;\npub fn go() { A; B; MOST; }\n",
+    },
+    expected: [
+      {
+        rule: "structure/symbol-lca",
+        file: "crates/core/src/kind.rs",
+        line: 1,
+        message: "declares LIMIT, used only inside crates/core/src/ask. Move that code there.",
+      },
+    ],
+  },
+  {
     name: "takes a Rust file beside a directory of tests for a file like any other",
     tree: {
       "crates/core/Cargo.toml": CRATE,
