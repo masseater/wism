@@ -42,7 +42,7 @@ const STRUCTURE = {
 /** @hime5 wism-rules.plugin.colocation-descriptions */
 const COLOCATION = {
   "crowded-module": "A directory holds few files directly",
-  "entry-reexport-only": "The entry file of a module only exports again what its files declare",
+  "entry-reexport-only": "The entry file of a module declares nothing that it exports",
   "no-ancestor-entry-import": "No file imports the entry file of a directory around it",
   "module-lca": "A module sits beside the code that uses it",
   "symbol-lca": "A declaration that only a deeper directory uses sits in that directory",

@@ -14,7 +14,7 @@ The official rules of [`@r_masseater/wism`](https://www.npmjs.com/package/@r_mas
 `colocation()` returns settings for the same `extends` with an error for each rule that keeps code beside the code that uses it:
 
 - `crowded-module`: a directory holds at most 20 files directly.
-- `entry-reexport-only`: the entry file of a module with other files declares nothing itself, except `src/lib.rs` and `src/main.rs`.
+- `entry-reexport-only`: the entry file of a module with other files declares nothing that it exports, except `src/lib.rs` and `src/main.rs`.
 - `no-ancestor-entry-import`: no TypeScript file imports the entry file of a directory around it.
 - `module-lca`: a module sits in the directory that holds all its users.
 - `symbol-lca`: a declaration that only code in a deeper directory uses sits in that directory.
