@@ -23,7 +23,7 @@ rayon = "=1.12.0"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.158"
 tracing = "=0.1.45"
-vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.18.4" }
+vpa-lintframe = { git = "https://github.com/masseater/vpa", tag = "vpa-lintframe-v0.18.6" }
 wism-core = { path = "libs/wism/native/core" }
 wism-fixture = { path = "libs/wism/native/fixture" }
 wism-graph = { path = "libs/wism/native/graph" }
