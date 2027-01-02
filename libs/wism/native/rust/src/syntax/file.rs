@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::ops::Range;
 
+use super::tokens::narrowed;
 use super::visibility::Visibility;
 use crate::path::SEPARATOR;
 
@@ -591,7 +592,7 @@ impl<'t> Draft<'t> {
             offset: path.offset,
             item: self.place.item,
             is_test: self.place.is_test,
-            segments: start as u32..self.file.segments.len() as u32,
+            segments: narrowed(start)..narrowed(self.file.segments.len()),
         }
     }
 }

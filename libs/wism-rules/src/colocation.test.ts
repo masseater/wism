@@ -506,7 +506,6 @@ const scatteredIn = (repository: Repository): readonly Found[] =>
     })),
   );
 
-/** @hime5 wism-rules.test.gravity.by-text */
 const ByText = Order.combine(
   Order.mapInput(Order.String, ({ file }: Found) => file),
   Order.mapInput(Order.String, ({ message }: Found) => message),

@@ -34,9 +34,9 @@ fn names_of<'t>(
     item: &[&str],
     used: &[(ModuleNode, &'t str)],
 ) -> Vec<Name> {
-    let named = name_of(import, item);
+    let bound = name_of(import, item);
     let mut names = Vec::new();
-    if named.as_ref().is_some_and(|name| name.exported.is_some()) {
+    if bound.as_ref().is_some_and(|name| name.exported.is_some()) {
         let here = used.iter().filter(|(node, name)| {
             *node == one.node && one.rest.first().is_none_or(|first| first == name)
         });
@@ -47,7 +47,7 @@ fn names_of<'t>(
             }
         }
     }
-    names.extend(named);
+    names.extend(bound);
     names
 }
 

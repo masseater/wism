@@ -1,0 +1,189 @@
+--- /dev/null
++++ b/dist/esm/fast-check-runner.js
+@@ -0,0 +1,44 @@
++import { assert, defaultReporter, property } from "fast-check";
++const unreported = { noDefaultPlugins: true, noGlobalPlugins: true };
++function sample(arbitrary, parameters) {
++  const values = [];
++  assert(
++    property(arbitrary, (value) => {
++      values.push(value);
++    }),
++    { ...parameters, ...unreported }
++  );
++  if (values.length !== parameters.numRuns)
++    throw new Error(
++      `fast-check drew ${values.length} of ${parameters.numRuns} histories before its first await`
++    );
++  return values;
++}
++async function check(checked, parameters) {
++  let details;
++  await assert(checked, {
++    ...parameters,
++    ...unreported,
++    plugins: [
++      () => ({
++        onAllRunsComplete: (completed) => {
++          details = completed;
++        }
++      })
++    ]
++  });
++  return details;
++}
++async function reportMessage(details) {
++  try {
++    await defaultReporter()(0, /* @__PURE__ */ new Map()).onAllRunsComplete(details);
++  } catch (error) {
++    return error.message;
++  }
++  return void 0;
++}
++export {
++  check,
++  reportMessage,
++  sample
++};
+--- a/dist/esm/oracle-property.d.ts
++++ b/dist/esm/oracle-property.d.ts
+@@ -1,4 +1,4 @@
+-import { default as fc } from 'fast-check';
++import type * as fc from 'fast-check';
+ /** A law and where it comes from. */
+ export interface OracleLaw {
+     /** The promise, stated so that a reader could predict an observation. */
+--- a/dist/esm/oracle-property.js
++++ b/dist/esm/oracle-property.js
+@@ -2,7 +2,8 @@
+ import { appendFileSync, existsSync } from "node:fs";
+ import { dirname, join, relative } from "node:path";
+ import { isDeepStrictEqual, inspect, types } from "node:util";
+-import fc from "fast-check";
++import { property as checkedProperty } from "fast-check";
++import { check, reportMessage, sample } from "./fast-check-runner.js";
+ import * as vitestApi from "vitest";
+ import { describe, it, vi, expect } from "vitest";
+ import { assertRegisteredOracleProperty, oracleReplayTest, oracleRuns, oraclePropertyOptions, withOracleFixedHistories } from "./oracle-config.js";
+@@ -760,7 +761,7 @@
+ function buildBases(id, arbitrary, construction, seed, count, registering = false) {
+   let histories;
+   try {
+-    histories = fc.sample(arbitrary, { seed, numRuns: count }).map((generated) => construction.build(generated));
++    histories = sample(arbitrary, { seed, numRuns: count }).map((generated) => construction.build(generated));
+   } catch (error) {
+     if (!registering) throw error;
+     throw new Error(
+@@ -1297,7 +1298,7 @@
+     const index = constructedNames.indexOf(unit);
+     const constructionOf = /* @__PURE__ */ new Map();
+     let drawnFrom;
+-    const { reporter: _reporter, asyncReporter: _asyncReporter, ...rest } = base;
++    const { plugins: _plugins, noDefaultPlugins: _noDefaultPlugins, ...rest } = base;
+     let run = rest;
+     if (index >= 0) {
+       if (!random && drawnOf(index) > 0) drawnFrom = runSeed();
+@@ -1318,8 +1319,8 @@
+     const violations = /* @__PURE__ */ new Map();
+     const timeout = timeoutOf(options);
+     const shrinkUntil = run.path !== void 0 ? -Infinity : timeout > 0 ? started + timeout / 2 : Infinity;
+-    const details = await fc.check(
+-      fc.asyncProperty(
++    const details = await check(
++      checkedProperty(
+         source.arbitrary,
+         predicateFor(constructionOf, counts, shrinkUntil, rerun, violations)
+       ),
+@@ -1327,7 +1328,7 @@
+     );
+     recordOracleReplay(id, details);
+     if (details.failed) {
+-      const report = await fc.asyncDefaultReportMessage(details);
++      const report = await reportMessage(details);
+       const path = details.counterexamplePath;
+       const at = path === null ? -1 : Number(path.split(`:`)[0]);
+       const drawn = drawnFrom !== void 0 && at >= bases;
+@@ -1425,7 +1426,7 @@
+       history: () => constructedAt(firstSeed, index)
+     }))
+   ];
+-  const sampled = () => fc.sample(source.arbitrary, { seed: firstSeed, numRuns: 3 });
++  const sampled = () => sample(source.arbitrary, { seed: firstSeed, numRuns: 3 });
+   const determinism = [
+     ...namedHistories(),
+     ...[0, 1, 2].map((index) => ({
+@@ -1442,7 +1443,7 @@
+       name,
+       history: history()
+     })),
+-    ...fc.sample(source.arbitrary, { seed: firstSeed, numRuns: 100 }).map((history, index) => ({ name: `sample ${index}`, history }))
++    ...sample(source.arbitrary, { seed: firstSeed, numRuns: 100 }).map((history, index) => ({ name: `sample ${index}`, history }))
+   ]);
+   const tests = [
+     ...fixedUnits,
+--- a/dist/esm/oracle-replay-witness.d.ts
++++ b/dist/esm/oracle-replay-witness.d.ts
+@@ -1,4 +1,4 @@
+-import { RunDetails } from 'fast-check';
++import type { Plugin, RunDetails } from 'fast-check';
+ export type OracleReplayWitness = {
+     property: string;
+     seed: number;
+@@ -32,6 +32,6 @@
+  * into a second assertion engine.
+  */
+ export declare function oracleReplayReporter(property: string, seed: number, path: string): {
+-    asyncReporter?: <T>(details: RunDetails<T>) => Promise<void>;
+-    reporter?: <T>(details: RunDetails<T>) => void;
++    noDefaultPlugins?: boolean;
++    plugins?: Plugin<unknown>[];
+ };
+--- a/dist/esm/oracle-replay-witness.js
++++ b/dist/esm/oracle-replay-witness.js
+@@ -1,5 +1,5 @@
+ import { appendFileSync } from "node:fs";
+-import { defaultReportMessage, asyncDefaultReportMessage } from "fast-check";
++import { defaultReporter } from "fast-check";
+ import { replayConfig } from "./oracle-environment.js";
+ import { runningTestFile } from "./oracle-test-file.js";
+ function witnessChannel(property, seed, path) {
+@@ -52,29 +52,17 @@
+   const channel = witnessChannel(property, seed, path);
+   if (channel === void 0) return {};
+   const record = (details) => appendWitness(channel, runWitness(property, details));
+-  const rethrow = (details, message) => {
+-    if (message === void 0) return;
+-    const error = new Error(message);
+-    Object.defineProperty(error, `cause`, {
+-      value: details.errorInstance,
+-      configurable: true,
+-      writable: true
+-    });
+-    throw error;
+-  };
+-  if (replayConfig().witnessMode === `sync`) {
+-    return {
+-      reporter: (details) => {
+-        record(details);
+-        rethrow(details, defaultReportMessage(details));
+-      }
+-    };
+-  }
++  const report = defaultReporter();
+   return {
+-    asyncReporter: async (details) => {
+-      record(details);
+-      rethrow(details, await asyncDefaultReportMessage(details));
+-    }
++    noDefaultPlugins: true,
++    plugins: [
++      (index, store) => ({
++        onAllRunsComplete: (details) => {
++          record(details);
++          return report(index, store).onAllRunsComplete(details);
++        }
++      })
++    ]
+   };
+ }
+ export {

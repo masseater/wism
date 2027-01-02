@@ -9,14 +9,14 @@ const DEPTH: usize = 4;
 struct Draw(u64);
 
 impl Draw {
-    const fn below(&mut self, end: usize) -> usize {
+    fn below(&mut self, end: usize) -> usize {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
-        (self.0 % end as u64) as usize
+        usize::try_from(self.0 % end as u64).expect("the rest is below the end")
     }
 
-    const fn one<'a>(&mut self, all: &[&'a str]) -> &'a str {
+    fn one<'a>(&mut self, all: &[&'a str]) -> &'a str {
         all[self.below(all.len())]
     }
 }
@@ -128,9 +128,9 @@ fn write(draw: &mut Draw, modules: &[Module], index: usize, source: &mut Source)
         let line = source.text.lines().count() + 1;
         let column = lead.encode_utf16().count() + before.encode_utf16().count() + 1;
         let names: Vec<&str> = target.names.iter().map(|name| plain(name)).collect();
-        let named = [names, vec!["go"]].concat().join("::");
+        let reached = [names, vec!["go"]].concat().join("::");
         source.edges.push(format!(
-            "{}:{line}:{column} {named} @ {}",
+            "{}:{line}:{column} {reached} @ {}",
             source.path, target.file
         ));
         source.text.extend([lead, before, &path, after, "\n"]);
