@@ -1506,8 +1506,8 @@ dependencies = [
 
 [[package]]
 name = "vpa-lintframe"
-version = "0.18.4"
-source = "git+https://github.com/masseater/vpa?tag=vpa-lintframe-v0.18.4#0b386085fd2f5538cdaf31f4055861268789904b"
+version = "0.18.6"
+source = "git+https://github.com/masseater/vpa?tag=vpa-lintframe-v0.18.6#6b8c0b24a637541dd835e6a024c632d7c14fcc90"
 dependencies = [
  "memchr",
  "napi",
