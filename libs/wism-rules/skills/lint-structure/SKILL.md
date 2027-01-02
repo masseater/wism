@@ -51,7 +51,7 @@ Where a file may sit follows the nearest directory above it that a kind applies 
 | `moduleTree({ language: "rust" })` | `Cargo.toml`   | `.rs` files sit under `src/`; only `build.rs`, `benches/**` and `tests/**` may sit outside. A module is used through its `mod.rs` or `<module>.rs`.                                                                                        |
 | `skill()`                          | `SKILL.md`     | A skill directory holds only `SKILL.md`, `usecases/`, `references/`, `scripts/`, `assets/` and `evals/`.                                                                                                                                   |
 
-`index.*` is `index` with the extension of a script (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) or of a declaration (`.d.ts`, `.d.mts`, `.d.cts`), so `index.test.ts` and `index.css` are no entry files.
+`index.*` is `index`, `index.server` or `index.client` with the extension of a script (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`) or of a declaration (`.d.ts`, `.d.mts`, `.d.cts`), so `index.test.ts` and `index.css` are no entry files.
 
 `moduleTree({ dir: "" })` takes the directory itself as the module tree, for a workspace without `src/`. Nothing of it lies outside the tree then, so `placement` has nothing to report. `dir` takes no other value than `"src"` and `""`.
 

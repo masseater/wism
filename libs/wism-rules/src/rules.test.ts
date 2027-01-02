@@ -157,7 +157,14 @@ const observedFindings = (observations: readonly Observation[]): unknown =>
 const RUNS = 300;
 
 /** @hime5 wism-rules.test.rules.index-files */
-const INDEX_FILES: readonly string[] = ["index.ts", "index.tsx", "index.js", "index.d.ts"];
+const INDEX_FILES: readonly string[] = [
+  "index.ts",
+  "index.tsx",
+  "index.js",
+  "index.d.ts",
+  "index.server.ts",
+  "index.client.tsx",
+];
 
 const joined = (...parts: readonly string[]): string =>
   pipe(parts, Arr.filter(Str.isNonEmpty), Arr.join("/"));
@@ -840,6 +847,7 @@ const NAMES: Readonly<Record<Language, readonly string[]>> = {
     "index.ts",
     "index.tsx",
     "index.d.ts",
+    "index.server.ts",
     "index.test.ts",
     "read.ts",
     "run.ts",
@@ -1690,6 +1698,9 @@ const part = constantFrom(
   "index.tsx",
   "index.js",
   "index.d.ts",
+  "index.server.ts",
+  "index.client.tsx",
+  "index.server.test.ts",
   "index.test.ts",
   "index.stories.tsx",
   "index.json",
@@ -1714,7 +1725,7 @@ oracleProperty({
   owns: ["src/kind/module-path.ts#isPublicEntry"],
   law: {
     statement:
-      "A public entry of a TypeScript workspace is bin/<file>, a file directly in src, or the index file of a module directly in src, which is index with the extension of a script or a declaration.",
+      "A public entry of a TypeScript workspace is bin/<file>, a file directly in src, or the index file of a module directly in src, which is index, index.server or index.client with the extension of a script or a declaration.",
     authority: IMPORT_AUTHORITY,
     limits: "Evaluated on up to eight paths of up to four parts.",
   },
