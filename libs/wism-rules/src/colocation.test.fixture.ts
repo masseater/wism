@@ -32,6 +32,36 @@ const DECLARING =
 /** @hime5 wism-rules.test.colocation.cases */
 export const CASES: readonly Case[] = [
   {
+    name: "takes index.ts, index.server.ts and index.client.tsx for entry files of one module",
+    tree: {
+      "libs/kit/package.json": PACKAGE,
+      "libs/kit/src/index.ts": `export { ask } from "./ask/index.ts";\nexport { run } from "./run/index.ts";\n`,
+      "libs/kit/src/ask/index.ts": `export { ask } from "./ask.ts";\n`,
+      "libs/kit/src/ask/ask.ts": `import { save } from "#/store/index.server.ts";\nexport const ask = () => save();\n`,
+      "libs/kit/src/run/index.ts": RUN_ENTRY,
+      "libs/kit/src/run/run.ts": `import { lex } from "#/parse/index.ts";\nimport { parse } from "#/parse/index.server.ts";\nimport { show } from "#/store/index.client.tsx";\nimport { load } from "#/store/index.ts";\nexport const run = () => [lex(), load(), parse(), show()];\n`,
+      "libs/kit/src/parse/index.ts": `export { lex } from "./lex.ts";\n`,
+      "libs/kit/src/parse/index.server.ts": `export { parse } from "./parse.ts";\n`,
+      "libs/kit/src/parse/lex.ts": "export const lex = () => 1;\n",
+      "libs/kit/src/parse/parse.ts": "export const parse = () => 1;\n",
+      "libs/kit/src/store/index.ts": `export { load } from "./load.ts";\n`,
+      "libs/kit/src/store/index.server.ts": `export { save } from "./save.ts";\n`,
+      "libs/kit/src/store/index.client.tsx": `export { show } from "./show.ts";\n`,
+      "libs/kit/src/store/load.ts": "export const load = () => 1;\n",
+      "libs/kit/src/store/save.ts": "export const save = () => 1;\n",
+      "libs/kit/src/store/show.ts": "export const show = () => 1;\n",
+    },
+    expected: [
+      {
+        rule: "structure/module-lca",
+        file: "libs/kit/src/parse/index.ts",
+        line: 1,
+        message:
+          "is the entry file of libs/kit/src/parse, used only inside libs/kit/src/run. Move the directory into libs/kit/src/run.",
+      },
+    ],
+  },
+  {
     name: "counts what a crate opens to other crates as used from outside",
     tree: {
       "crates/core/Cargo.toml": CRATE,

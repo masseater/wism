@@ -7,11 +7,15 @@ import { SOURCE } from "./types.ts";
 /** @hime5 wism-rules.module-path.commands */
 const COMMANDS = "bin";
 
+/** @hime5 wism-rules.module-path.index-names */
+const INDEX_NAMES = ["index", "index.server", "index.client"] as const;
+
 /** @hime5 wism-rules.module-path.index-files */
 const INDEX_FILES: ReadonlySet<string> = new Set(
-  pipe(
+  Arr.cartesianWith(
+    INDEX_NAMES,
     [...SCRIPT_EXTENSIONS, ".d.ts", ".d.mts", ".d.cts"],
-    Arr.map((extension) => `index${extension}`),
+    (name, extension) => `${name}${extension}`,
   ),
 );
 
