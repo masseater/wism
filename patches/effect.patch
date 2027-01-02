@@ -1,0 +1,162 @@
+diff --git a/dist/internal/effect.js b/dist/internal/effect.js
+index 7de5eaa6fc3a82120e97948c5b87bf991b33117d..a0a4f4279a7f221736d990ceaa198d258daa6365 100644
+--- a/dist/internal/effect.js
++++ b/dist/internal/effect.js
+@@ -1014,12 +1014,46 @@ const defineFunctionLength = (length, fn) => Object.defineProperty(fn, "length",
+   configurable: true
+ });
+ const fnStackCleaner = /*#__PURE__*/makeStackCleaner(2);
++const filePath = name => {
++  if (!URL.canParse(name)) return name;
++  const url = new URL(name);
++  return url.protocol === "file:" ? decodeURIComponent(url.pathname) : name;
++};
++const definitionSite = () => {
++  const ErrorConstructor = globalThis.Error;
++  const limit = getStackTraceLimit();
++  if (typeof ErrorConstructor.captureStackTrace !== "function" || limit === 0 || Object.isFrozen(ErrorConstructor)) return undefined;
++  const prepare = ErrorConstructor.prepareStackTrace;
++  const holder = {};
++  setStackTraceLimit(1);
++  ErrorConstructor.prepareStackTrace = (_, sites) => sites;
++  ErrorConstructor.captureStackTrace(holder, fn);
++  const sites = holder.stack;
++  ErrorConstructor.prepareStackTrace = prepare;
++  setStackTraceLimit(limit);
++  const site = Array.isArray(sites) ? sites[0] : undefined;
++  const file = site?.getFileName?.();
++  return file ? {
++    "code.file.path": filePath(file),
++    "code.line.number": site.getLineNumber()
++  } : undefined;
++};
++const withDefinitionSite = options => {
++  const site = definitionSite();
++  return site === undefined ? options : {
++    ...options,
++    attributes: {
++      ...site,
++      ...options?.attributes
++    }
++  };
++};
+ /** @internal */
+ export const fn = function () {
+   const nameFirst = typeof arguments[0] === "string";
+   const curried = nameFirst || arguments.length === 1 && typeof arguments[0] === "object";
+   const name = nameFirst ? arguments[0] : "Effect.fn";
+-  const options = nameFirst ? arguments[1] : curried ? arguments[0] : undefined;
++  const options = withDefinitionSite(nameFirst ? arguments[1] : curried ? arguments[0] : undefined);
+   const prevLimit = getStackTraceLimit();
+   let defError;
+   if (prevLimit !== 0) {
+@@ -1035,8 +1069,11 @@ export const fn = function () {
+   }
+   return makeFn(name, arguments[0], defError, Array.prototype.slice.call(arguments, 1), nameFirst, options);
+ };
+-const makeFn = (name, bodyOrOptions, defError, pipeables, addSpan, options) => {
++const makeFn = (explicitName, bodyOrOptions, defError, pipeables, explicitSpan, options) => {
++  const source = typeof bodyOrOptions === "function" ? bodyOrOptions : pipeables[0];
+   const body = fnBody(bodyOrOptions, pipeables);
++  const addSpan = explicitSpan || source.name !== "";
++  const name = explicitSpan ? explicitName : source.name || explicitName;
+   const definitionName = `${name} (definition)`;
+   const definitionStack = defError ? fnStackCleaner(() => defError.stack) : constUndefined;
+   const definitionFrame = prev => ({
+diff --git a/dist/ui/html/BrowserRouter.js b/dist/ui/html/BrowserRouter.js
+index 1d83862c497bd558412bdbd681768edf928c2230..1e29f9aad5892dc692d8caf9883fb26d23f2003d 100644
+--- a/dist/ui/html/BrowserRouter.js
++++ b/dist/ui/html/BrowserRouter.js
+@@ -365,7 +365,7 @@ const make = (options, inFragment) => Layer.effectContext(Effect.gen(function* (
+     const live = document.createElement("div");
+     live.setAttribute("aria-live", "polite");
+     live.setAttribute("aria-atomic", "true");
+-    live.setAttribute("style", "position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0");
++    live.style.cssText = "position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0";
+     document.body.appendChild(live);
+     region = live;
+     yield* Effect.addFinalizer(() => Effect.sync(() => live.remove()));
+diff --git a/src/internal/effect.ts b/src/internal/effect.ts
+index d6b902b5adadf897ca56bbb2642066117a6dda01..4493ad415b54dd2bf71d82fa515f3cf83658d4d6 100644
+--- a/src/internal/effect.ts
++++ b/src/internal/effect.ts
+@@ -1454,12 +1454,42 @@ const defineFunctionLength = <F extends Function>(length: number, fn: F): F =>
+ 
+ const fnStackCleaner = makeStackCleaner(2)
+ 
++const filePath = (name: string): string => {
++  if (!URL.canParse(name)) return name
++  const url = new URL(name)
++  return url.protocol === "file:" ? decodeURIComponent(url.pathname) : name
++}
++
++const definitionSite = (): Record<string, unknown> | undefined => {
++  const ErrorConstructor: any = globalThis.Error
++  const limit = getStackTraceLimit()
++  if (
++    typeof ErrorConstructor.captureStackTrace !== "function" || limit === 0 || Object.isFrozen(ErrorConstructor)
++  ) return undefined
++  const prepare = ErrorConstructor.prepareStackTrace
++  const holder: { stack?: unknown } = {}
++  setStackTraceLimit(1)
++  ErrorConstructor.prepareStackTrace = (_: unknown, sites: unknown) => sites
++  ErrorConstructor.captureStackTrace(holder, fn)
++  const sites = holder.stack
++  ErrorConstructor.prepareStackTrace = prepare
++  setStackTraceLimit(limit)
++  const site: any = Array.isArray(sites) ? sites[0] : undefined
++  const file = site?.getFileName?.()
++  return file ? { "code.file.path": filePath(file), "code.line.number": site.getLineNumber() } : undefined
++}
++
++const withDefinitionSite = (options: any) => {
++  const site = definitionSite()
++  return site === undefined ? options : { ...options, attributes: { ...site, ...options?.attributes } }
++}
++
+ /** @internal */
+ export const fn: typeof Effect.fn = function() {
+   const nameFirst = typeof arguments[0] === "string"
+   const curried = nameFirst || (arguments.length === 1 && typeof arguments[0] === "object")
+   const name = nameFirst ? arguments[0] : "Effect.fn"
+-  const options = nameFirst ? arguments[1] : curried ? arguments[0] : undefined
++  const options = withDefinitionSite(nameFirst ? arguments[1] : curried ? arguments[0] : undefined)
+ 
+   const prevLimit = getStackTraceLimit()
+   let defError: Error | undefined
+@@ -1488,14 +1518,17 @@ export const fn: typeof Effect.fn = function() {
+ } as any
+ 
+ const makeFn = (
+-  name: string,
++  explicitName: string,
+   bodyOrOptions: Function | { readonly self: any },
+   defError: Error | undefined,
+   pipeables: Array<Function>,
+-  addSpan: boolean,
++  explicitSpan: boolean,
+   options: (Tracer.SpanOptionsNoTrace & { readonly captureStackTrace?: boolean | undefined }) | undefined
+ ) => {
++  const source = typeof bodyOrOptions === "function" ? bodyOrOptions : pipeables[0]
+   const body = fnBody(bodyOrOptions, pipeables)
++  const addSpan = explicitSpan || source.name !== ""
++  const name = explicitSpan ? explicitName : source.name || explicitName
+   const definitionName = `${name} (definition)`
+   const definitionStack = defError ? fnStackCleaner(() => defError.stack) : constUndefined
+   const definitionFrame = (prev: StackFrame | undefined): StackFrame => ({
+diff --git a/src/ui/html/BrowserRouter.ts b/src/ui/html/BrowserRouter.ts
+index 2aa0a41061bab6a3077cb2cd5afaa3fadc5768e8..8ae32494109333ad7b3f80bcb50c95090d70c580 100644
+--- a/src/ui/html/BrowserRouter.ts
++++ b/src/ui/html/BrowserRouter.ts
+@@ -434,10 +434,7 @@ const make = (
+       const live = document.createElement("div")
+       live.setAttribute("aria-live", "polite")
+       live.setAttribute("aria-atomic", "true")
+-      live.setAttribute(
+-        "style",
+-        "position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0"
+-      )
++      live.style.cssText = "position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0"
+       document.body.appendChild(live)
+       region = live
+       yield* Effect.addFinalizer(() => Effect.sync(() => live.remove()))
