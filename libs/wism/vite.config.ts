@@ -3,8 +3,8 @@ import { library } from "@r_masseater/msch/library";
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
-  msch: {
-    publish: { installSize: "0 B" },
+  presets: {
+    "published-library": { installSize: "0 B" },
   },
   run: {
     tasks: {

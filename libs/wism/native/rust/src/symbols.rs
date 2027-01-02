@@ -71,22 +71,20 @@ impl<'t> Symbols<'t> {
                 kind,
                 scope,
             } = one;
-            let named = |is: fn(ItemKind) -> bool| {
+            let declared = |is: fn(ItemKind) -> bool| {
                 let mut items = self.code.items_named(name);
                 items.find(|(_, item)| is(item.kind)).map(|(item, _)| item)
             };
             let own = match kind {
-                UseKind::Macro => named(|kind| kind == ItemKind::Macro),
-                UseKind::Pattern => named(|kind| kind == ItemKind::Constant),
+                UseKind::Macro => declared(|kind| kind == ItemKind::Macro),
+                UseKind::Pattern => declared(|kind| kind == ItemKind::Constant),
                 UseKind::Name | UseKind::Type => {
                     let node = self.modules.nodes_of(self.file, *scope).next();
-                    match node.and_then(|node| names.used(node, name)) {
-                        Some(reached) => {
-                            self.join(*item, &reached);
-                            None
-                        }
-                        None => named(|kind| kind != ItemKind::Macro),
+                    if let Some(reached) = node.and_then(|node| names.used(node, name)) {
+                        self.join(*item, &reached);
+                        continue;
                     }
+                    declared(|kind| kind != ItemKind::Macro)
                 }
             };
             if let Some(own) = own {

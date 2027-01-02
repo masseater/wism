@@ -14,15 +14,15 @@ catalog:
   "@effect/platform-node-shared": 4.2.3
   "@effect/platform-node": 4.2.3
   "@effect/vitest": 4.2.3
-  "@r_masseater/msch": 0.224.0
+  "@r_masseater/msch": 0.226.2
   "@r_masseater/glossary": 0.3.1
   "@r_masseater/node-repo": 0.21.4
   "@r_masseater/quinvaro": 0.5.6
   "@r_masseater/vpa": 0.11.3
-  "@r_masseater/vpa-lintframe": 0.18.0
+  "@r_masseater/vpa-lintframe": 0.18.2
   "@tanstack/oracles": 0.0.11
   "@types/node": 26.6.12
-  fast-check: 4.11.1
+  fast-check: 5.0.1
   publint: 0.3.25
   vite: npm:@voidzero-dev/vite-plus-core@8.4.5000
 catalogs:
@@ -38,6 +38,7 @@ overrides:
   vite@*: "catalog:" # exit: unused
   glob@>=9.2.0 <15.0.14: ^15.0.14 # exit: unused
 patchedDependencies:
+  "@tanstack/oracles@>=0.0.11 <1": patches/tanstack-oracles.patch # exit: npm:@tanstack/oracles@>0.0.11
   "@effect/tsgo@>=0.81.1 <1": patches/effect-tsgo.patch # exit: npm:@effect/tsgo@>0.81.1
   "effect@^4.2.2": patches/effect.patch # exit: npm:effect@>=4.3.0
 permissions:

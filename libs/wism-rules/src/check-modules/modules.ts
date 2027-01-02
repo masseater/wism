@@ -6,11 +6,16 @@ import { crossingsOf } from "./crossings.ts";
 import { moduleCycles } from "./cycles.ts";
 import { deepImports, wildcardExports } from "./entries.ts";
 
+/** @hime5 wism-rules.check-modules.found */
+interface ModuleFindings {
+  readonly "public-api": readonly Finding[];
+  readonly "wildcard-export": readonly Finding[];
+  readonly "module-cycle": readonly Finding[];
+}
+
 export const checkModules =
   ({ edges }: Pick<Graph, "edges">) =>
-  (
-    layout: Layout,
-  ): Readonly<Record<"public-api" | "wildcard-export" | "module-cycle", readonly Finding[]>> => {
+  (layout: Layout): ModuleFindings => {
     const crossings = crossingsOf(edges)(layout);
     return {
       "public-api": deepImports(crossings),

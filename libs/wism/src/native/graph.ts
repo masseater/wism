@@ -44,8 +44,8 @@ const EXPORT_WORDS = Rec.size(EXPORT);
 /** @hime5 wism.graph.test-words */
 const TEST_WORDS = 1;
 
-/** @hime5 wism.graph.none */
-const NONE = 4_294_967_295;
+/** @hime5 wism.graph.no-alias */
+const NO_ALIAS = 4_294_967_295;
 
 /** @hime5 wism.graph.problem */
 const PROBLEM = { file: 0, rule: 1, line: 2, column: 3, message: 4 } as const;
@@ -135,7 +135,7 @@ const nameAt =
   ({ word, text }: Reader) =>
   (row: number): ImportedName => {
     const name = text(row + NAME.name);
-    if (word(row + NAME.as) === NONE) {
+    if (word(row + NAME.as) === NO_ALIAS) {
       return { name };
     }
     return { name, as: text(row + NAME.as) };

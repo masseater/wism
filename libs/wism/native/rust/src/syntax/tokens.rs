@@ -20,6 +20,10 @@ pub struct Tokens<'t> {
     has_errors: bool,
 }
 
+pub fn narrowed(place: usize) -> u32 {
+    u32::try_from(place).unwrap_or(u32::MAX)
+}
+
 const fn closer_of(kind: SyntaxKind) -> Option<SyntaxKind> {
     match kind {
         T!['('] => Some(T![')']),
@@ -53,7 +57,7 @@ impl<'t> Tokens<'t> {
             } else if closes(kind) {
                 match open.pop() {
                     Some((opener, closer)) if closer == kind => {
-                        list[opener].link = at as u32;
+                        list[opener].link = narrowed(at);
                         link = opener;
                     }
                     _ => has_errors = true,
@@ -61,9 +65,9 @@ impl<'t> Tokens<'t> {
             }
             list.push(Token {
                 kind,
-                start: start as u32,
-                end: end as u32,
-                link: link as u32,
+                start: narrowed(start),
+                end: narrowed(end),
+                link: narrowed(link),
             });
         }
         Self {

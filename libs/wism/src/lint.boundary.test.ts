@@ -492,7 +492,6 @@ layer(fixtureLayer)("wism without details", (it) => {
   it.effect("hands empty settings when the config has none", () => handsNoSettings);
 });
 
-/** @hime5 wism.test.write-rules.is-test */
 const isTest = Str.includes(".test.");
 
 /** @hime5 wism.test.write-rules.support-folder */

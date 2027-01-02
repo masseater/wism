@@ -400,14 +400,14 @@ impl<'t> Modules<'t> {
             self.plant_root(file);
             return;
         };
-        let named = |name| NodeKind::Module {
+        let module_of = |name| NodeKind::Module {
             name,
             visibility: Visibility::Restricted,
         };
         let holder = above.iter().fold(trunk, |node, name| {
             let known = self.children(node, name).first().copied();
             known.unwrap_or_else(|| {
-                let missing = self.add(Some(node), named(name), None);
+                let missing = self.add(Some(node), module_of(name), None);
                 self.list(node, name, missing);
                 missing
             })
@@ -419,7 +419,7 @@ impl<'t> Modules<'t> {
             folder,
             is_test: false,
         };
-        let node = self.plant(&found, Some(holder), named(name), &mut Vec::new());
+        let node = self.plant(&found, Some(holder), module_of(name), &mut Vec::new());
         if is_listed {
             self.list(holder, name, node);
         }

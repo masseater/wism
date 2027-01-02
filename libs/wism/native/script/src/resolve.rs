@@ -174,10 +174,7 @@ impl Scripts {
 
     fn target(&self, reached: &Path) -> Option<String> {
         let named = self.relative(reached)?;
-        match running(reached) {
-            Some(beside) => self.relative(&beside),
-            None => Some(named),
-        }
+        running(reached).map_or(Some(named), |beside| self.relative(&beside))
     }
 
     fn broken(&self, error: &ResolveError) -> Option<Problem> {

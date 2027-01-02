@@ -1,4 +1,4 @@
-import { SCRIPT_EXTENSIONS } from "@r_masseater/glossary";
+import { DECLARATION_EXTENSIONS, SCRIPT_EXTENSIONS } from "@r_masseater/glossary";
 import { baseName, below, isInside, parent, segments } from "@r_masseater/quinvaro";
 import { Array as Arr, Option, pipe } from "effect";
 
@@ -14,7 +14,7 @@ const INDEX_NAMES = ["index", "index.server", "index.client"] as const;
 const INDEX_FILES: ReadonlySet<string> = new Set(
   Arr.cartesianWith(
     INDEX_NAMES,
-    [...SCRIPT_EXTENSIONS, ".d.ts", ".d.mts", ".d.cts"],
+    [...SCRIPT_EXTENSIONS, ...DECLARATION_EXTENSIONS],
     (name, extension) => `${name}${extension}`,
   ),
 );

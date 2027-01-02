@@ -52,7 +52,6 @@ const REPORTED = "reported";
 /** @hime5 wism-rules.test.rules.findings */
 const FINDINGS = "findings";
 
-/** @hime5 wism-rules.test.rules.by-position */
 const ByPosition = Order.combineAll([
   Order.mapInput(Order.String, ({ file }: Found) => file),
   Order.mapInput(Order.Number, ({ line }: Found) => line),
@@ -370,7 +369,6 @@ const homesWith = ({ choice, files }: Plan, kind: KindName): readonly string[] =
 const isAbove = (dir: string, file: string): boolean =>
   dir === "" || Str.startsWith(`${dir}/`)(file);
 
-/** @hime5 wism-rules.test.placement.innermost-first */
 const InnermostFirst = Order.flip(Order.mapInput(Order.Number, Str.length));
 
 const markedAt =

@@ -63,8 +63,8 @@ impl Subpath<'_> {
 
 fn matched_in<'f>(pattern: &str, file: &'f str) -> Option<&'f str> {
     let start = pattern.find(ANY)?;
-    let stars = pattern.matches(ANY).count();
-    let length = file.len().checked_sub(pattern.len() - stars)? / stars;
+    let gaps = pattern.matches(ANY).count();
+    let length = file.len().checked_sub(pattern.len() - gaps)? / gaps;
     let matched = file.get(start..start + length)?;
     (!matched.is_empty() && pattern.replace(ANY, matched) == file).then_some(matched)
 }
