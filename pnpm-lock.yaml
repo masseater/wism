@@ -199,8 +199,8 @@ catalogs:
       specifier: 0.3.1
       version: 0.3.1
     '@r_masseater/msch':
-      specifier: 0.226.2
-      version: 0.226.2
+      specifier: 0.227.1
+      version: 0.227.1
     '@r_masseater/node-repo':
       specifier: 0.21.4
       version: 0.21.4
@@ -269,7 +269,7 @@ importers:
         version: 0.81.1(patch_hash=28995f7b120c2c9337f962a43e6a4637629948e5a2bf626bb4bccc05a26c02bd)
       '@r_masseater/msch':
         specifier: 'catalog:'
-        version: 0.226.2(f52fc6f43f04a8088f6b1c52963a0632)
+        version: 0.227.1(f52fc6f43f04a8088f6b1c52963a0632)
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -1323,8 +1323,8 @@ packages:
       string-width: ^9.0.0
       vite-plus: '>=1.10.0'
 
-  '@r_masseater/msch@0.226.2':
-    resolution: {integrity: sha512-eAm5eavwc5jT9e9N/rjANADySrw66FYADUOG7OxGkvi1TD6m2OnS1FTQWwxti4pCpXhMC7MJHgRci9rAiPyNeg==}
+  '@r_masseater/msch@0.227.1':
+    resolution: {integrity: sha512-xEIF965f+rphiBA5LNdMD9xY0uQ+oqUNm02KKxWqRRIltltRsFbdllAfLNjNvk5TSFWbf4lT9/Ujv8fHTdaF/w==}
     engines: {node: '>=26.13.1'}
     hasBin: true
     peerDependencies:
@@ -5715,7 +5715,7 @@ snapshots:
       string-width: 9.0.0
       vite-plus: 1.12.0(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/ui@5.1.2)(jiti@2.7.0)(publint@0.3.25)(typescript@7.1.2)(yaml@2.9.1)
 
-  '@r_masseater/msch@0.226.2(f52fc6f43f04a8088f6b1c52963a0632)':
+  '@r_masseater/msch@0.227.1(f52fc6f43f04a8088f6b1c52963a0632)':
     dependencies:
       '@commitlint/config-conventional': 21.3.0
       '@effect/platform-node-shared': 4.2.3(effect@4.2.3(patch_hash=9112bdfaaefdd1a16fba31bb4ff72b89c7dec32a2b0bd44085bb3c9395ab66a1))
